@@ -63,5 +63,7 @@ export function useUndoDelete(commit: (ids: string[]) => void, delayMs = 4500) {
   }, [flush])
 
   const hidden = useMemo(() => new Set(pending?.ids ?? []), [pending])
-  return { hidden, pending, remove, undo }
+  /** Delete the waiting rows now (e.g. before re-adding one of them). */
+  const commitNow = flush
+  return { hidden, pending, remove, undo, commitNow }
 }

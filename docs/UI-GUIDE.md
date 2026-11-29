@@ -9,13 +9,15 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 1. **One job per screen.** The page shows the list/content; details and secondary tasks open in a **Sheet** from the bottom.
 2. **Thumb zone.** The main action lives at the **bottom** (like the add bar). Top of the screen = large title + context only.
 3. **Compact but tappable.** Every tap target is at least **44 × 44 px** (`--tap`); list rows are ~46 px high. Keep padding tight.
-4. **Tap the thing itself.** Tapping a row does the obvious action (tick off); the amount on the right opens the amount picker;
+4. **Instant and physical.** A tap changes the screen immediately (optimistic updates, no spinners); things move
+   with short ease-out transitions; sheets can be dragged down to close; nothing jumps or flickers.
+5. **Tap the thing itself.** Tapping a row does the obvious action (tick off); the amount on the right opens the amount picker;
    swiping a row to the left deletes it (with "Fortryd"); `⋯` opens the details sheet.
-5. **Dark first.** Design in dark mode (the default, pure black), then check light. Never hard-code a colour.
-6. **One accent, used for actions.** The amber `--accent` marks what you act on (check marks, the add button, the chosen amount).
+6. **Dark first.** Design in dark mode (the default, pure black), then check light. Never hard-code a colour.
+7. **One accent, used for actions.** The amber `--accent` marks what you act on (check marks, the add button, the chosen amount).
    Everything else is greys. Secondary info in `muted` text.
-7. **Icons, not emoji.** Use `<Icon name>` from the kit (thin line icons, `currentColor`). No emoji in the interface.
-8. **Short Danish labels.** The app is in Danish. Buttons are verbs ("Tilføj", "Ryd købte", "Gem", "Fortryd");
+8. **Icons, not emoji.** Use `<Icon name>` from the kit (thin line icons, `currentColor`). No emoji in the interface.
+9. **Short Danish labels.** The app is in Danish. Buttons are verbs ("Tilføj", "Ryd købte", "Gem", "Fortryd");
    sentence case, no all-caps labels, no jargon.
 
 ## Page anatomy
@@ -23,8 +25,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 ```
 ┌───────────────────────────────┐
 │ Indkøb                  (me)  │  large title (provided by the shell)
-│ 12 varer          ☁ Gemmer…   │  muted one-liner: count, sync state
-│ [Netto][Meny][Rema] →         │  optional: Chips to switch context
+│ Netto ⌄              12 varer │  context picker (Dropdown) + muted count/sync state
 │                               │
 │ Frugt & grønt                 │  small muted group label, sentence case
 │ ┌───────────────────────────┐ │
@@ -37,21 +38,22 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 
 ## The UI kit (`src/ui`) [CI: use it, don't copy it]
 
-| Need                                | Use                                                           |
-| ----------------------------------- | ------------------------------------------------------------- |
-| Any button with text                | `<Button variant="primary/secondary/ghost/danger" size wide>` |
-| Icon-only button                    | `<IconButton label="…"><Icon name="…" /></IconButton>`        |
-| An icon                             | `<Icon name size filled>` (add new shapes to `Icon.tsx`)      |
-| Details / secondary task            | `<Sheet title onClose toolbar footer tall>`                   |
-| A group of settings or content      | `<Card title hint>`                                           |
-| Pick one of several (stores, weeks) | `<Chips>` (scrolling row) / `<Segmented>` (2–3 equal options) |
-| On/off setting                      | `<Toggle label hint checked onChange>`                        |
-| Form input with label               | `<Field>` / `<SelectField>`; inline input: `<TextInput>`      |
-| Swipe-to-delete list row            | `<SwipeRow onSwipe actionLabel="Slet">`                       |
-| Short message / undo                | `<Toast message actionLabel="Fortryd" onAction>`              |
-| A family member                     | `<Avatar member>`                                             |
-| Nothing to show / loading           | `<EmptyState icon title>`                                     |
-| Member colour choices               | `MEMBER_COLORS`                                               |
+| Need                               | Use                                                           |
+| ---------------------------------- | ------------------------------------------------------------- |
+| Any button with text               | `<Button variant="primary/secondary/ghost/danger" size wide>` |
+| Icon-only button                   | `<IconButton label="…"><Icon name="…" /></IconButton>`        |
+| An icon                            | `<Icon name size filled>` (add new shapes to `Icon.tsx`)      |
+| Details / secondary task           | `<Sheet title onClose toolbar footer tall>`                   |
+| A group of settings or content     | `<Card title hint>`                                           |
+| Switch context at the top (store…) | `<Dropdown label options value onChange>` (native picker)     |
+| Pick one of several in a card      | `<Chips>` / `<Segmented>` (2–3 equal options)                 |
+| On/off setting                     | `<Toggle label hint checked onChange>`                        |
+| Form input with label              | `<Field>` / `<SelectField>`; inline input: `<TextInput>`      |
+| Swipe-to-delete list row           | `<SwipeRow onSwipe actionLabel="Slet">`                       |
+| Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`              |
+| A family member                    | `<Avatar member>`                                             |
+| Nothing to show / loading          | `<EmptyState icon title>`                                     |
+| Member colour choices              | `MEMBER_COLORS`                                               |
 
 Utility classes available everywhere: `muted`, `small`, `tiny`, `error`, `spacer`, `row`, `stack`.
 Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles) so every module gets it, rather than building a one-off.

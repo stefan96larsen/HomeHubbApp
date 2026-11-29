@@ -51,7 +51,7 @@ Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, a
 - `@supabase/supabase-js` for auth, queries, and **Realtime** (postgres_changes) so checking off an item updates every phone instantly
 - Mobile-first, compact UI for one-handed use in the store that should feel like a native, paid iPhone app: pure-black dark mode by default (Settings → Udseende), one amber accent, thin line icons (no emoji); **UI language: Danish** (changed from English on 29 Nov 2026; the category guesser knows Danish and English item names)
 - Layers `src/core` · `src/ui` (UI kit + design tokens) · `src/app` (shell) · `src/modules/<id>` (features, each exporting a `HubModule` from `index.ts`). See `docs/ARCHITECTURE.md` and `docs/UI-GUIDE.md`.
-- Hosting: Cloudflare **Workers static assets** (`wrangler.jsonc`, Worker `homehubb`), built by Cloudflare on every push; preview builds for PR branches.
+- Hosting: Cloudflare **Workers static assets** (`wrangler.jsonc`, Worker `homehubb`). Deploy pipeline = Cloudflare Workers Builds: every push runs **`npm run check`** as the build command (failing checks = no deploy); `main` → `wrangler deploy` → https://homehubb.stefan96larsen.workers.dev; other branches → `wrangler preview` → `https://<branch>-homehubb.stefan96larsen.workers.dev`. To ship a feature: branch → PR (CI + preview) → merge to main.
 - Supabase URL + publishable key are committed in `src/core/config.ts` (public by design; env vars `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` override). No Cloudflare env vars needed.
 - Supabase project: **HiveMind**, ref `wxhxahlpatcsiteurcza`, region eu-west-1
 

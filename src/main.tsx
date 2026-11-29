@@ -10,6 +10,10 @@ import './app/app.css'
 
 applyTheme(getTheme())
 
+// iOS Safari only shows :active (pressed) styles when a touch listener exists;
+// without it taps feel dead. Passive, so it never delays scrolling.
+document.addEventListener('touchstart', () => undefined, { passive: true })
+
 // Service worker: caches the app so it opens without signal and updates itself.
 registerSW({ immediate: true })
 

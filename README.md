@@ -18,8 +18,22 @@ Our family hub. Version 1 is a shared shopping list that works like an app on ev
 ## 1. Put it online (Cloudflare, one-time, ~5 min)
 
 1. Sign up at <https://dash.cloudflare.com> (free) and go to **Workers & Pages → Create → Import a repository**; authorise GitHub for **HomeHubbApp** only.
-2. Settings: project name **`homehubb`** (must match `wrangler.jsonc`), build command `npm run build`, deploy command `npx wrangler deploy`, preview builds **on**, Cloudflare Access off, path `/`, API token "Create new token".
-3. **Deploy.** The app is served at `https://homehubb.<your-account>.workers.dev`. Every push to `main` redeploys; every other branch gets a **preview URL** (see the Worker's _Deployments / Versions_ tab) so a pull request can be tried on a phone before merging.
+2. Settings: project name **`homehubb`** (must match `wrangler.jsonc`), build command **`npm run check`**, deploy command `npx wrangler deploy`, non-production deploy command `npx wrangler preview`, preview builds **on**, Cloudflare Access off, path `/`, API token "Create new token". Under the Worker's **Domains**, switch on the **Preview** URLs.
+3. **Deploy.** The app is served at **<https://homehubb.stefan96larsen.workers.dev>**.
+
+### How new features get deployed
+
+```
+branch + pull request ──► CI (GitHub) + Cloudflare preview build ──► try it on the preview URL
+        │
+   merge to main ──────► Cloudflare: npm run check ──pass──► wrangler deploy ──► live for everyone
+                                              └─fail──► nothing is deployed, the live app stays as it was
+```
+
+- Build command `npm run check` runs every quality gate (format, lint, types, tests, DB and architecture guardrails) and then builds, so **code that fails a check is never deployed**, even if it lands on `main`.
+- Every branch gets its own preview: `https://<branch-name>-homehubb.stefan96larsen.workers.dev` (slashes become dashes).
+- Phones pick up a new version by themselves: the app checks for updates when it opens and reloads once the new version is downloaded.
+- Roll back: Worker → **Deployments** → pick an earlier version → **Deploy**, or revert the commit on `main`.
 
 No environment variables or secrets are needed (the Supabase URL and publishable key are in `src/core/config.ts`; they are public by design). Static files, unknown paths fall back to the app (`not_found_handling: single-page-application`).
 

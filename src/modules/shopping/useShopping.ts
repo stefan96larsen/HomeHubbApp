@@ -87,6 +87,9 @@ export function useShopping(householdId: string | null, userId: string | null) {
     flushingRef.current = true
     setFlushing(true)
     try {
+      // After iOS has frozen the app the login token may have expired:
+      // getSession() refreshes it first, so the queued writes are accepted.
+      if (queueRef.current.length > 0) await supabase.auth.getSession()
       while (queueRef.current.length > 0) {
         const op = queueRef.current[0]
         let error: { code?: string; message?: string } | null = null
@@ -101,6 +104,10 @@ export function useShopping(householdId: string | null, userId: string | null) {
         }
         if (error && isRetryable(error)) break // try again later
         if (error) console.warn('Dropped change the server refused:', error)
+        // Move the saved change into the server copy in the same render as it
+        // leaves the queue, so the row never flickers back to its old state
+        // while we wait for the realtime echo / refetch.
+        if (!error) setServerItems((list) => applyOps(list, [op]))
         const next = queueRef.current.slice(1)
         queueRef.current = next
         setQueue(next)
@@ -356,6 +363,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
 
   const defaultFor = useCallback((itemName: string) => defaults.find((d) => d.name_key === nameKey(itemName))?.quantity ?? null, [defaults])
 
+  const sortedFavorites = useMemo(() => sortFavorites(favorites), [favorites])
+
   const syncState: SyncState = !online ? 'offline' : queue.length > 0 || flushing ? 'syncing' : 'synced'
 
   return {
@@ -364,7 +373,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
     categories,
     history,
     stores,
-    favorites: sortFavorites(favorites),
+    favorites: sortedFavorites,
     syncState,
     pendingCount: queue.length,
     addItem,

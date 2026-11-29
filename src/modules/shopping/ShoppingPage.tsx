@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useHome } from '../../core/home'
 import { load, save } from '../../core/storage'
 import type { ModuleProps } from '../../core/module'
 import type { ShoppingItem } from '../../core/types'
-import { Button, Chips, EmptyState, Icon, Toast } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, Toast } from '../../ui'
 import { nameKey } from './amount'
 import { AddBar } from './AddBar'
 import { AmountSheet } from './AmountSheet'
@@ -24,6 +24,25 @@ interface Section {
 /** Who the amount picker is for: a new item, or one already on the list. */
 type AmountTarget = { name: string; item: ShoppingItem | null }
 
+/** A ticked item stays in place this long (showing its check) before moving to "Købt". */
+const SETTLE_MS = 650
+/** Only show "Gemmer…" if saving takes longer than this, so it doesn't flash on every tap. */
+const SYNC_LABEL_DELAY_MS = 1200
+
+/** true once `on` has been true for `ms` (resets as soon as it turns false). */
+function useDelayedFlag(on: boolean, ms: number): boolean {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    const t = window.setTimeout(() => setShown(true), ms)
+    return () => {
+      window.clearTimeout(t)
+      setShown(false)
+    }
+  }, [on, ms])
+  return on && shown
+}
+
 export function ShoppingPage({ householdId }: ModuleProps) {
   const { session, members } = useHome()
   const shop = useShopping(householdId, session?.user.id ?? null)
@@ -36,6 +55,15 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   useEffect(() => save(`store:${householdId}`, storeId), [householdId, storeId])
   const store = shop.stores.find((s) => s.id === storeId) ?? shop.stores[0] ?? null
   const undo = useUndoDelete(shop.deleteItems)
+  const showSaving = useDelayedFlag(shop.syncState === 'syncing', SYNC_LABEL_DELAY_MS)
+
+  // Items just ticked off: shown checked but kept in their section for a moment.
+  const [settling, setSettling] = useState<ReadonlySet<string>>(() => new Set())
+  const settleTimers = useRef(new Map<string, number>())
+  useEffect(() => {
+    const timers = settleTimers.current
+    return () => timers.forEach((t) => window.clearTimeout(t))
+  }, [])
 
   useEffect(() => {
     if (!notice) return
@@ -49,8 +77,10 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const favoriteKeys = useMemo(() => new Set(shop.favorites.map((f) => f.name_key)), [shop.favorites])
 
   const { sections, bought, toBuyCount } = useMemo(() => {
-    const open = visible.filter((i) => !i.checked)
-    const done = visible.filter((i) => i.checked).sort((a, b) => (b.checked_at ?? '').localeCompare(a.checked_at ?? ''))
+    const open = visible.filter((i) => !i.checked || settling.has(i.id))
+    const done = visible
+      .filter((i) => i.checked && !settling.has(i.id))
+      .sort((a, b) => (b.checked_at ?? '').localeCompare(a.checked_at ?? ''))
     const byCat = new Map<string, ShoppingItem[]>()
     for (const item of open) {
       const k = item.category_id ?? 'none'
@@ -63,8 +93,8 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     const rest = open.filter((i) => !i.category_id || !known.has(i.category_id))
     if (rest.length) ordered.push({ key: 'none', title: 'Uden kategori', items: rest })
     for (const s of ordered) s.items.sort((a, b) => a.created_at.localeCompare(b.created_at))
-    return { sections: ordered, bought: done, toBuyCount: open.length }
-  }, [visible, shop.categories, store])
+    return { sections: ordered, bought: done, toBuyCount: open.filter((i) => !i.checked).length }
+  }, [visible, shop.categories, store, settling])
 
   const add = (name: string, quantity: string) => {
     shop.addItem({ name, quantity, category_id: guessCategory(name, shop.categories, shop.history) })
@@ -72,11 +102,14 @@ export function ShoppingPage({ householdId }: ModuleProps) {
 
   /** Add an item: typed amount > remembered default > ask. Returns false when asking. */
   const requestAdd = (name: string, quantity: string | null): boolean => {
+    // Re-adding something that was just deleted (and can still be undone):
+    // finish that delete first, so the new item isn't swept away with it.
+    if (shop.items.some((i) => undo.hidden.has(i.id) && nameKey(i.name) === nameKey(name))) undo.commitNow()
     if (quantity) {
       add(name, quantity)
       return true
     }
-    const onList = shop.items.find((i) => !i.checked && nameKey(i.name) === nameKey(name)) ?? null
+    const onList = visible.find((i) => !i.checked && nameKey(i.name) === nameKey(name)) ?? null
     const saved = shop.defaultFor(name)
     if (saved && !onList) {
       add(name, saved)
@@ -86,46 +119,82 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     return false
   }
 
-  const deleteItem = (item: ShoppingItem) => undo.remove([item.id], `${item.name} er slettet`)
+  // Stable handlers, so memoised rows don't re-render when something else changes.
+  const removeLater = undo.remove
+  const deleteItem = useCallback((item: ShoppingItem) => removeLater([item.id], `${item.name} er slettet`), [removeLater])
+  const toggle = shop.toggleItem
+  const onToggle = useCallback(
+    (item: ShoppingItem) => {
+      const timers = settleTimers.current
+      window.clearTimeout(timers.get(item.id))
+      if (!item.checked) {
+        setSettling((set) => new Set(set).add(item.id))
+        timers.set(
+          item.id,
+          window.setTimeout(() => {
+            timers.delete(item.id)
+            setSettling((set) => {
+              const next = new Set(set)
+              next.delete(item.id)
+              return next
+            })
+          }, SETTLE_MS),
+        )
+      } else {
+        timers.delete(item.id)
+        setSettling((set) => {
+          if (!set.has(item.id)) return set
+          const next = new Set(set)
+          next.delete(item.id)
+          return next
+        })
+      }
+      toggle(item)
+    },
+    [toggle],
+  )
+  const onAmount = useCallback((item: ShoppingItem) => setAmountFor({ name: item.name, item }), [])
+  const onEdit = useCallback((item: ShoppingItem) => setEditing(item), [])
 
   const renderRow = (item: ShoppingItem) => (
     <ItemRow
       key={item.id}
       item={item}
+      checked={item.checked}
       adder={item.added_by ? memberById.get(item.added_by) : undefined}
-      onToggle={() => shop.toggleItem(item)}
-      onAmount={() => setAmountFor({ name: item.name, item })}
-      onEdit={() => setEditing(item)}
-      onDelete={() => deleteItem(item)}
+      onToggle={onToggle}
+      onAmount={onAmount}
+      onEdit={onEdit}
+      onDelete={deleteItem}
     />
   )
 
   return (
     <>
       <div className="shopping-head">
+        {shop.stores.length > 0 && (
+          <Dropdown
+            label="Butik"
+            value={store?.id ?? null}
+            onChange={setStoreId}
+            options={shop.stores.map((s) => ({ value: s.id, label: s.name }))}
+          />
+        )}
+        <span className="spacer" />
+        {(shop.syncState === 'offline' || showSaving) && (
+          <span className={`shopping-sync is-${shop.syncState}`}>
+            <Icon name={shop.syncState === 'offline' ? 'cloud-off' : 'cloud'} size={15} />
+            {shop.syncState === 'offline' ? 'Offline' : 'Gemmer…'}
+          </span>
+        )}
         <p className="shopping-head__count">
           {toBuyCount === 0 ? 'Intet at købe' : `${toBuyCount} ${toBuyCount === 1 ? 'vare' : 'varer'}`}
         </p>
-        {shop.syncState !== 'synced' && (
-          <span className={`shopping-sync is-${shop.syncState}`}>
-            <Icon name={shop.syncState === 'offline' ? 'cloud-off' : 'cloud'} size={15} />
-            {shop.syncState === 'offline' ? 'Offline – gemmes senere' : 'Gemmer…'}
-          </span>
-        )}
       </div>
-
-      {shop.stores.length > 1 && (
-        <Chips
-          label="Butik"
-          value={store?.id ?? null}
-          onChange={setStoreId}
-          options={shop.stores.map((s) => ({ value: s.id, label: s.name }))}
-        />
-      )}
 
       <main className="shopping-list">
         {!shop.loaded && <EmptyState title="Henter listen…" />}
-        {shop.loaded && toBuyCount === 0 && bought.length === 0 && (
+        {shop.loaded && sections.length === 0 && bought.length === 0 && (
           <EmptyState icon="basket" title="Listen er tom">
             Tilføj en vare nedenfor, eller tryk på stjernen for jeres favoritter.
           </EmptyState>
@@ -167,7 +236,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         categories={shop.categories}
         history={shop.history}
         favorites={shop.favorites}
-        items={shop.items}
+        items={visible}
         onAdd={requestAdd}
         onForget={(k) => void shop.forgetSuggestion(k)}
         onOpenFavorites={() => setFavoritesOpen(true)}
@@ -179,7 +248,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       {favoritesOpen && (
         <FavoritesSheet
           favorites={shop.favorites}
-          items={shop.items}
+          items={visible}
           history={shop.history}
           onPick={(name) => void requestAdd(name, null)}
           onAddFavorite={shop.addFavorite}

@@ -5,13 +5,14 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0 var(--page-x) 0.7rem;
+  padding: 0 calc(var(--page-x) - 0.25rem) 0.25rem;
   color: var(--muted);
   font-size: var(--text-sub);
+  min-height: var(--tap);
 }
 .shopping-head__count {
-  flex: 1;
   font-variant-numeric: tabular-nums;
+  padding-right: 0.25rem;
 }
 .shopping-sync {
   display: inline-flex;
@@ -25,10 +26,13 @@
 
 /* ---------- list (inset grouped) ---------- */
 .shopping-list {
-  padding: 0.25rem var(--page-x) calc(120px + var(--safe-bottom));
+  padding: 0 var(--page-x) calc(120px + var(--safe-bottom));
 }
 .shopping-group {
-  margin-top: 1.1rem;
+  margin-top: 1rem;
+}
+.shopping-group:first-child {
+  margin-top: 0.25rem;
 }
 .shopping-group h3 {
   font-size: var(--text-label);
@@ -109,9 +113,18 @@
 .shopping-item__main:active .shopping-item__check {
   transform: scale(0.88);
 }
+/* The check mark is always rendered and just scales in, so ticking is instant. */
+.shopping-item__tick {
+  display: grid;
+  transform: scale(0);
+  transition: transform 0.2s var(--ease);
+}
 .shopping-item.is-checked .shopping-item__check {
   background: var(--accent);
   border-color: var(--accent);
+}
+.shopping-item.is-checked .shopping-item__tick {
+  transform: scale(1);
 }
 .shopping-item__text {
   display: flex;
@@ -125,6 +138,9 @@
 .shopping-item__note {
   font-size: var(--text-label);
   color: var(--muted);
+}
+.shopping-item__name {
+  transition: color 0.2s;
 }
 .shopping-item.is-checked .shopping-item__name {
   color: var(--muted);
