@@ -2,7 +2,7 @@
  * HomeHubb Worker. Static files are served straight from the assets (free, no
  * Worker run); only /api/* reaches this code (`run_worker_first` in wrangler.jsonc).
  *
- * POST /api/receipt  { image: "data:image/jpeg;base64,…", categories: string[] }
+ * POST /api/receipt  { images: ["data:image/jpeg;base64,…", …] (1–4 photos of ONE receipt, top to bottom), categories: string[] }
  *   -> 200 ReadReceipt | 400 bad input | 401 not signed in | 413 too big | 422 unreadable | 502 AI error
  *
  * Security: the caller must send their Supabase session (Authorization: Bearer
@@ -11,7 +11,7 @@
  * Worker holds no secrets, never stores the photo and never writes to the
  * database; the app saves the result under Row Level Security.
  */
-import { buildPrompt, extractJson, sanitizeReceipt } from './receipt'
+import { buildPrompt, extractJson, mergeParts, sanitizeReceipt, type ReadReceipt } from './receipt'
 
 interface Env {
   AI: { run(model: string, input: unknown): Promise<unknown> }
@@ -21,8 +21,9 @@ interface Env {
 
 /** Mistral Small 3.1: reads images, Apache-2.0 licence (fine for EU users), zero data retention on Workers AI. */
 const MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct'
-/** The app shrinks photos to ≤ 2000 px JPEG (≈ 0.5–1.5 MB); base64 adds a third. */
-const MAX_BODY_BYTES = 3_000_000
+/** The app shrinks photos to ≤ 1600 px JPEG (≈ 0.3–1 MB); base64 adds a third; up to 4 photos. */
+const MAX_BODY_BYTES = 8_000_000
+const MAX_IMAGES = 4
 const IMAGE_PREFIX = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/
 
 const json = (body: unknown, status = 200) =>
@@ -86,39 +87,45 @@ async function readReceipt(request: Request, env: Env): Promise<Response> {
     return json({ error: 'Ugyldig forespørgsel.' }, 400)
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return json({ error: 'Ugyldig forespørgsel.' }, 400)
-  const body = parsed as { image?: unknown; categories?: unknown }
-  const image = typeof body.image === 'string' ? body.image : ''
+  const body = parsed as { image?: unknown; images?: unknown; categories?: unknown }
+  const images = (Array.isArray(body.images) ? body.images : [body.image]).filter((i): i is string => typeof i === 'string')
   const categories = Array.isArray(body.categories)
     ? body.categories.filter((c): c is string => typeof c === 'string' && c.length <= 60).slice(0, 40)
     : []
-  if (!IMAGE_PREFIX.test(image)) return json({ error: 'Send et billede (JPEG, PNG eller WebP).' }, 400)
+  if (images.length === 0 || images.length > MAX_IMAGES || !images.every((i) => IMAGE_PREFIX.test(i)))
+    return json({ error: `Send 1–${MAX_IMAGES} billeder (JPEG, PNG eller WebP).` }, 400)
 
-  let reply: unknown
+  // One AI call per photo, in parallel; the parts are stitched together in code.
+  let parts: (ReadReceipt | null)[]
   try {
-    reply = await env.AI.run(MODEL, {
-      messages: [
-        { role: 'system', content: buildPrompt(categories) },
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: 'Read this receipt.' },
-            { type: 'image_url', image_url: { url: image } },
-          ],
-        },
-      ],
-      max_tokens: 4096,
-      temperature: 0,
-    })
+    parts = await Promise.all(images.map((image) => readPhoto(image, categories, env)))
   } catch (e) {
     console.error('AI error', e)
     return json({ error: 'Kvitteringslæseren svarer ikke. Prøv igen om lidt.' }, 502)
   }
-
-  const out = (reply ?? {}) as { response?: unknown }
-  const raw = typeof out.response === 'string' ? extractJson(out.response) : out.response
-  const receipt = sanitizeReceipt(raw, categories)
+  const receipt = mergeParts(parts.filter((p): p is ReadReceipt => p !== null))
   if (!receipt || receipt.lines.length === 0) return json({ error: 'Kunne ikke læse kvitteringen – prøv i bedre lys.' }, 422)
   return json(receipt)
+}
+
+async function readPhoto(image: string, categories: string[], env: Env): Promise<ReadReceipt | null> {
+  const reply = await env.AI.run(MODEL, {
+    messages: [
+      { role: 'system', content: buildPrompt(categories) },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Read this receipt.' },
+          { type: 'image_url', image_url: { url: image } },
+        ],
+      },
+    ],
+    max_tokens: 4096,
+    temperature: 0,
+  })
+  const out = (reply ?? {}) as { response?: unknown }
+  const raw = typeof out.response === 'string' ? extractJson(out.response) : out.response
+  return sanitizeReceipt(raw, categories)
 }
 
 export default {

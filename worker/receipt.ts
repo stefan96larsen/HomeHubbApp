@@ -41,6 +41,7 @@ export function buildPrompt(categories: string[]): string {
     `- "category" must be exactly one of: ${categories.map((c) => JSON.stringify(c)).join(', ')}; or null for discount, deposit and non-product lines.`,
     '- Do NOT include lines for subtotal, TOTAL/I ALT, MOMS, payment (DANKORT, MOBILEPAY, KONTANT, BYTTEPENGE), card details or bonus points.',
     '- "total" is the amount paid (TOTAL / I ALT / AT BETALE). "store" is the chain name. "date" is the purchase date.',
+    '- The photo may show only part of a long receipt (top, middle or bottom). Read only what is visible; use null for store, date or total when they are not in this photo.',
     '- If the photo is not a receipt, reply {"store": null, "date": null, "total": null, "lines": []}.',
   ].join('\n')
 }
@@ -115,5 +116,36 @@ export function sanitizeReceipt(raw: unknown, categories: string[]): ReadReceipt
     date: isoDate(r.date),
     total: total !== null && Math.abs(total) <= 100000 ? Math.round(total * 100) / 100 : null,
     lines,
+  }
+}
+
+const lineKey = (l: ReceiptLine) => `${(l.text || l.name).toLowerCase().replace(/[^a-z0-9æøå]/g, '')}|${l.amount}`
+
+/**
+ * A long receipt photographed in several overlapping parts (top to bottom):
+ * join the lines, dropping lines that appear at the end of one photo and again
+ * at the start of the next. Store/date come from the first photo that has them,
+ * the total from the last one that has it.
+ */
+export function mergeParts(parts: ReadReceipt[]): ReadReceipt | null {
+  if (parts.length === 0) return null
+  const lines: ReceiptLine[] = []
+  for (const part of parts) {
+    const keys = lines.map(lineKey)
+    const next = part.lines.map(lineKey)
+    let overlap = 0
+    for (let k = Math.min(keys.length, next.length); k > 0; k--) {
+      if (keys.slice(keys.length - k).every((key, i) => key === next[i])) {
+        overlap = k
+        break
+      }
+    }
+    lines.push(...part.lines.slice(overlap))
+  }
+  return {
+    store: parts.find((p) => p.store)?.store ?? null,
+    date: parts.find((p) => p.date)?.date ?? null,
+    total: [...parts].reverse().find((p) => p.total !== null)?.total ?? null,
+    lines: lines.slice(0, MAX_LINES),
   }
 }
