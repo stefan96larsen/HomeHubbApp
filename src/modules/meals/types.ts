@@ -1,4 +1,6 @@
-/** Rows of the meal-plan tables (supabase/migrations/0009_meals.sql). */
+import type { Contribution } from './plan'
+
+/** Rows of the meal-plan tables (supabase/migrations/0009_meals.sql, 0010). */
 export interface DishIngredient {
   id: string
   position: number
@@ -21,6 +23,6 @@ export interface PlanRow {
   /** YYYY-MM-DD */
   day: string
   dish_id: string
-  /** Shopping-list rows this plan created (removed again when un-planned, if not bought). */
-  added_item_ids: string[]
+  /** What this plan added to each shopping-list row (taken back again when un-planned, if not bought). */
+  contributions: Contribution[]
 }

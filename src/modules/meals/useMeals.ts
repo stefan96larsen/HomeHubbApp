@@ -1,26 +1,51 @@
 import { useCallback, useEffect, useState } from 'react'
+import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { guessCategory } from '../../core/categorize'
 import { addDays, isoDay } from '../../core/dates'
+import { refreshListCache } from '../../core/listCache'
 import { load, save } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import type { Category, HistoryEntry } from '../../core/types'
-import { planIngredients, type Ingredient } from './plan'
+import { addDish, diffList, removeDish, type Contribution, type Ingredient, type ListRow } from './plan'
 import type { Dish, PlanRow } from './types'
 
 const DISH_COLUMNS = 'id, household_id, name, use_count, ingredients:meals_ingredients(id, position, name, quantity, note)'
+const PLAN_COLUMNS = 'id, household_id, day, dish_id, contributions'
+/** Another phone changed the list or plan between our read and our write: read again and retry. */
+const CONFLICT = '40001'
+const ATTEMPTS = 3
 
 const capitalise = (s: string) => {
   const t = s.trim()
   return t.charAt(0).toLocaleUpperCase('da') + t.slice(1)
 }
+const sortIngredients = (d: Dish): Dish => ({ ...d, ingredients: [...d.ingredients].sort((a, b) => a.position - b.position) })
+const othersThan = (plans: PlanRow[], skip: Set<string>): Contribution[] =>
+  plans.filter((p) => !skip.has(p.id)).flatMap((p) => p.contributions)
 
 /** What planning did, for the toast. */
 export type PlanResult = { added: number; updated: number } | { error: string }
 
+type Snapshot = { list: ListRow[]; plans: PlanRow[] }
+/** A change to the plan and the shopping list it leads to. */
+interface Built {
+  /** Plans to remove (checked against the contributions we read). */
+  remove: PlanRow[]
+  /** Plan to add, with what it contributed to the list. */
+  add?: { day: string; dish_id: string; contributions: Contribution[] }
+  deleteDish?: string
+  /** The unbought list afterwards. */
+  list: ListRow[]
+  /** Category for each new row. */
+  categories?: Map<string, string | null>
+}
+
 /**
- * The meal plan. Viewing works offline from a cached copy; planning needs
- * internet because it writes to the shared shopping list at the same moment.
- * Every write is awaited and its error reported; a refetch repairs the view.
+ * The meal plan. Viewing works offline from a cached copy; changing the plan
+ * needs internet because it changes the shared shopping list at the same time.
+ * Each change reads the current list and plans, works out the new list (plan.ts)
+ * and writes the difference in one transaction (public.meals_apply), checked
+ * against what was read; if another phone got there first it reads again.
  */
 export function useMeals(householdId: string, userId: string | null) {
   const [dishes, setDishes] = useState<Dish[]>(() => load(`dishes:${householdId}`, []))
@@ -34,30 +59,27 @@ export function useMeals(householdId: string, userId: string | null) {
     const since = isoDay(addDays(new Date(), -63)) // the last ~9 weeks are plenty to browse back
     const [d, p] = await Promise.all([
       supabase.from('meals_dishes').select(DISH_COLUMNS).eq('household_id', householdId).order('name'),
-      supabase
-        .from('meals_plan')
-        .select('id, household_id, day, dish_id, added_item_ids')
-        .eq('household_id', householdId)
-        .gte('day', since),
+      supabase.from('meals_plan').select(PLAN_COLUMNS).eq('household_id', householdId).gte('day', since),
     ])
-    if (!d.error) {
-      const rows = d.data as unknown as Dish[]
-      setDishes(rows.map((x) => ({ ...x, ingredients: [...x.ingredients].sort((a, b) => a.position - b.position) })))
+    if (d.error) console.warn('Could not load dishes', d.error)
+    else {
+      setDishes((d.data as unknown as Dish[]).map(sortIngredients))
       setLoaded(true)
     }
-    if (!p.error) setPlan(p.data)
+    if (p.error) console.warn('Could not load the meal plan', p.error)
+    else setPlan(p.data)
   }, [householdId])
 
   useEffect(() => {
-    // Async fetch: state is only set after the network call resolves.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void fetchAll()
     const channel = supabase
       .channel(`meals:${householdId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meals_plan', filter: `household_id=eq.${householdId}` }, () => {
         void fetchAll()
       })
-      .subscribe()
+      .subscribe((status) => {
+        // Runs on first connect and after every reconnect, when events may have been missed.
+        if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) void fetchAll()
+      })
     const onVisible = () => {
       if (document.visibilityState === 'visible') void fetchAll()
     }
@@ -76,134 +98,153 @@ export function useMeals(householdId: string, userId: string | null) {
     [fetchAll],
   )
 
-  /** Create or update a dish with its ingredients. Returns the dish id, or an error message. */
+  /** The unbought list and every plan, as they are right now. */
+  const snapshot = useCallback(async (): Promise<Snapshot | { error: string }> => {
+    const [items, plans] = await Promise.all([
+      supabase.from('shopping_items').select('id, name, quantity, note, from_meal').eq('household_id', householdId).eq('checked', false),
+      supabase.from('meals_plan').select(PLAN_COLUMNS).eq('household_id', householdId),
+    ])
+    if (items.error) return { error: items.error.message }
+    if (plans.error) return { error: plans.error.message }
+    return { list: items.data, plans: plans.data as unknown as PlanRow[] }
+  }, [householdId])
+
+  /** Work out a change from a fresh snapshot and write it in one transaction; retried on a conflict. */
+  const apply = useCallback(
+    async (
+      build: (s: Snapshot) => Built | { error: string } | Promise<Built | { error: string }>,
+    ): Promise<{ added: number; updated: number } | { error: string }> => {
+      if (!navigator.onLine) return { error: 'Det kræver internet at ændre madplanen.' }
+      for (let attempt = 1; ; attempt++) {
+        const snap = await snapshot()
+        if ('error' in snap) return { error: await fail(snap.error) }
+        const built = await build(snap)
+        if ('error' in built) return { error: await fail(built.error) }
+        const diff = diffList(snap.list, built.list)
+        const { error } = await supabase.rpc('meals_apply', {
+          p_household: householdId,
+          p_ops: {
+            plan_deletes: built.remove.map((p) => ({ id: p.id, contributions: p.contributions })),
+            item_deletes: diff.deletes,
+            item_updates: diff.updates,
+            item_inserts: diff.inserts.map((r) => ({
+              id: r.id,
+              name: r.name,
+              quantity: r.quantity,
+              note: r.note,
+              category_id: built.categories?.get(r.id) ?? null,
+            })),
+            ...(built.add ? { plan_insert: built.add } : {}),
+            ...(built.deleteDish ? { dish_delete: built.deleteDish } : {}),
+          },
+        })
+        if (error?.code === CONFLICT && attempt < ATTEMPTS) continue
+        if (error) {
+          const message =
+            error.code === '23505'
+              ? 'Dagen har lige fået en ret på en anden telefon.'
+              : error.code === CONFLICT
+                ? 'Listen blev ændret imens. Prøv igen.'
+                : error.message
+          return { error: await fail(message) }
+        }
+        // Keep the shopping list's offline copy current too (Indkøb isn't mounted right now).
+        await Promise.all([fetchAll(), refreshListCache(householdId)])
+        return { added: diff.inserts.length, updated: diff.updates.length }
+      }
+    },
+    [householdId, snapshot, fail, fetchAll],
+  )
+
+  /** Create or update a dish with its ingredients (one transaction). Returns the dish id, or an error message. */
   const saveDish = useCallback(
     async (input: { id?: string; name: string; ingredients: Ingredient[] }): Promise<{ id: string } | { error: string }> => {
       const name = capitalise(input.name).slice(0, 80)
       if (!name) return { error: 'Giv retten et navn.' }
       const id = input.id ?? crypto.randomUUID()
-      const { error } = input.id
-        ? await supabase.from('meals_dishes').update({ name }).eq('id', id)
-        : await supabase.from('meals_dishes').insert({ id, household_id: householdId, name })
-      if (error) return { error: await fail(error.code === '23505' ? `Der findes allerede en ret, der hedder ${name}.` : error.message) }
-      // Replace the ingredient list (a recipe is small; this keeps it simple and exact).
-      const del = await supabase.from('meals_ingredients').delete().eq('dish_id', id)
-      if (del.error) return { error: await fail(del.error.message) }
-      if (input.ingredients.length) {
-        const rows = input.ingredients.map((ing, position) => ({
-          household_id: householdId,
-          dish_id: id,
-          position,
+      const { error } = await supabase.rpc('meals_save_dish', {
+        p_household: householdId,
+        p_id: id,
+        p_name: name,
+        p_ingredients: input.ingredients.map((ing) => ({
           name: capitalise(ing.name).slice(0, 120),
           quantity: ing.quantity,
           note: ing.note,
-        }))
-        const ins = await supabase.from('meals_ingredients').insert(rows)
-        if (ins.error) return { error: await fail(ins.error.message) }
-      }
+        })),
+      })
+      if (error) return { error: await fail(error.code === '23505' ? `Der findes allerede en ret, der hedder ${name}.` : error.message) }
       await fetchAll()
       return { id }
     },
     [householdId, fail, fetchAll],
   )
 
-  const deleteDish = useCallback(
-    async (id: string) => {
-      setDishes((list) => list.filter((d) => d.id !== id))
-      setPlan((list) => list.filter((p) => p.dish_id !== id))
-      const { error } = await supabase.from('meals_dishes').delete().eq('id', id)
-      return error ? fail(error.message) : null
-    },
-    [fail],
-  )
-
-  /** Take a day's dish off the plan, and its not-yet-bought ingredients off the shopping list. */
+  /** Take a day's dish off the plan, and its share of the unbought list with it. */
   const unplan = useCallback(
     async (day: string): Promise<string | null> => {
-      const row = plan.find((p) => p.day === day)
-      if (!row) return null
-      setPlan((list) => list.filter((p) => p.id !== row.id))
-      if (row.added_item_ids.length) {
-        const { error } = await supabase.from('shopping_items').delete().in('id', row.added_item_ids).eq('checked', false)
-        if (error) return fail(error.message)
-      }
-      const { error } = await supabase.from('meals_plan').delete().eq('id', row.id)
-      return error ? fail(error.message) : null
+      const res = await apply(({ list, plans }) => {
+        const row = plans.find((p) => p.day === day)
+        if (!row) return { remove: [], list }
+        return { remove: [row], list: removeDish(list, row.contributions, othersThan(plans, new Set([row.id]))) }
+      })
+      return 'error' in res ? res.error : null
     },
-    [plan, fail],
+    [apply],
   )
 
-  /** Put a dish on a day and its ingredients on the shopping list. */
-  const planDish = useCallback(
-    async (day: string, dish: Dish): Promise<PlanResult> => {
-      if (!navigator.onLine) return { error: 'Det kræver internet at planlægge.' }
-      if (!userId) return { error: 'Log ind igen.' }
-      const existing = plan.find((p) => p.day === day)
-      if (existing?.dish_id === dish.id) return { added: 0, updated: 0 }
-      if (existing) {
-        const err = await unplan(day)
-        if (err) return { error: err }
-      }
-
-      // The list as it is right now, plus what we need to guess categories.
-      const [items, cats, hist] = await Promise.all([
-        supabase.from('shopping_items').select('id, name, quantity, note').eq('household_id', householdId).eq('checked', false),
-        supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId),
-        supabase
-          .from('item_history')
-          .select('household_id, name_key, name, category_id, use_count, last_used_at')
-          .eq('household_id', householdId)
-          .limit(500),
-      ])
-      if (items.error) return { error: await fail(items.error.message) }
-      const categories: Category[] = cats.error ? [] : cats.data
-      const history: HistoryEntry[] = hist.error ? [] : hist.data
-
-      const changes = planIngredients(items.data, dish.ingredients, dish.name)
-      const inserts = changes.inserts.map((ing) => ({
-        id: crypto.randomUUID(),
-        household_id: householdId,
-        name: capitalise(ing.name),
-        quantity: ing.quantity,
-        note: ing.note,
-        category_id: guessCategory(ing.name, categories, history),
-        added_by: userId,
-        checked: false,
-      }))
-      if (inserts.length) {
-        const { error } = await supabase.from('shopping_items').insert(inserts)
-        if (error) return { error: await fail(error.message) }
-      }
-      const updates = await Promise.all(
-        changes.updates.map((u) => supabase.from('shopping_items').update({ quantity: u.quantity, note: u.note }).eq('id', u.id)),
-      )
-      const updateError = updates.find((u) => u.error)?.error
-      if (updateError) console.warn('Could not merge an ingredient into the list', updateError)
-
-      const row = { household_id: householdId, day, dish_id: dish.id, added_item_ids: inserts.map((i) => i.id) }
-      const { data, error } = await supabase
-        .from('meals_plan')
-        .insert(row)
-        .select('id, household_id, day, dish_id, added_item_ids')
-        .single<PlanRow>()
-      if (error) {
-        // Don't leave ingredients on the list for a plan that wasn't saved.
-        if (inserts.length) {
-          const { error: undoErr } = await supabase.from('shopping_items').delete().in('id', row.added_item_ids)
-          if (undoErr) console.warn('Could not remove ingredients again', undoErr)
-        }
-        return { error: await fail(error.message) }
-      }
-      setPlan((list) => [...list.filter((p) => p.day !== day), data])
-      const { error: countErr } = await supabase
-        .from('meals_dishes')
-        .update({ use_count: dish.use_count + 1 })
-        .eq('id', dish.id)
-      if (countErr) console.warn('Could not count dish use', countErr)
-      setDishes((list) => list.map((d) => (d.id === dish.id ? { ...d, use_count: d.use_count + 1 } : d)))
-      return { added: inserts.length, updated: changes.updates.length - (updateError ? 1 : 0) }
+  /** Delete a dish; days from today on that have it are taken off the plan (and the list) first. */
+  const deleteDish = useCallback(
+    async (id: string): Promise<string | null> => {
+      const today = isoDay(new Date())
+      const res = await apply(({ list, plans }) => {
+        const going = plans.filter((p) => p.dish_id === id && p.day >= today)
+        const skip = new Set(going.map((p) => p.id))
+        let rows = list
+        for (const p of going) rows = removeDish(rows, p.contributions, othersThan(plans, skip))
+        return { remove: going, deleteDish: id, list: rows }
+      })
+      return 'error' in res ? res.error : null
     },
-    [householdId, userId, plan, unplan, fail],
+    [apply],
+  )
+
+  /** Put a dish on a day (replacing what was there) and its ingredients on the shopping list. */
+  const planDish = useCallback(
+    async (day: string, dish: Pick<Dish, 'id'>): Promise<PlanResult> => {
+      if (!userId) return { error: 'Log ind igen.' }
+      return apply(async ({ list, plans }) => {
+        // The recipe as it is now (someone may have edited it on another phone).
+        const [fresh, cats, hist] = await Promise.all([
+          supabase.from('meals_dishes').select(DISH_COLUMNS).eq('id', dish.id).single(),
+          supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId),
+          supabase
+            .from('item_history')
+            .select('household_id, name_key, name, category_id, use_count, last_used_at')
+            .eq('household_id', householdId)
+            .limit(500),
+        ])
+        if (fresh.error) return { error: fresh.error.code === 'PGRST116' ? 'Retten findes ikke længere.' : fresh.error.message }
+        const current = sortIngredients(fresh.data)
+        const categories: Category[] = cats.error ? [] : cats.data
+        const history: HistoryEntry[] = hist.error ? [] : hist.data
+
+        const existing = plans.find((p) => p.day === day)
+        const skip = new Set(existing ? [existing.id] : [])
+        const others = othersThan(plans, skip)
+        const cleared = existing ? removeDish(list, existing.contributions, others) : list
+        const recipe = current.ingredients.map((i) => ({ ...i, name: capitalise(i.name) }))
+        const added = addDish(cleared, recipe, current.name, others, () => crypto.randomUUID())
+        const known = new Set(list.map((r) => r.id))
+        const guessed = new Map(added.list.filter((r) => !known.has(r.id)).map((r) => [r.id, guessCategory(r.name, categories, history)]))
+        return {
+          remove: existing ? [existing] : [],
+          add: { day, dish_id: current.id, contributions: added.contributions },
+          list: added.list,
+          categories: guessed,
+        }
+      })
+    },
+    [householdId, userId, apply],
   )
 
   return { loaded, dishes, plan, saveDish, deleteDish, planDish, unplan, refresh: fetchAll }

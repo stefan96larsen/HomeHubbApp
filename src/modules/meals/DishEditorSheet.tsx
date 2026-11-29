@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { nameKey } from '../../core/amount'
 import { parseUtterance } from '../../core/utterance'
-import { Button, Field, Sheet, SwipeRow, TextInput } from '../../ui'
+import { Button, Field, Icon, IconButton, Sheet, SwipeRow, TextInput } from '../../ui'
 import type { Ingredient } from './plan'
 
 interface Props {
@@ -27,16 +27,19 @@ export function DishEditorSheet({ dish, initialName, planFor, busy, error, onSav
   const [text, setText] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const addFromText = () => {
+  /** The list with whatever is still in the input added (a later mention of an ingredient wins). */
+  const withPending = (list: Ingredient[]) => {
     const parsed = parseUtterance(text)
-    if (parsed.length === 0) return
-    setIngredients((list) => {
-      const keys = new Set(parsed.map((p) => nameKey(p.name)))
-      return [...list.filter((i) => !keys.has(nameKey(i.name))), ...parsed]
-    })
+    const keys = new Set(parsed.map((p) => nameKey(p.name)))
+    return [...list.filter((i) => !keys.has(nameKey(i.name))), ...parsed]
+  }
+  const addFromText = () => {
+    if (!text.trim()) return
+    setIngredients(withPending)
     setText('')
     inputRef.current?.focus()
   }
+  const remove = (ing: Ingredient) => setIngredients((list) => list.filter((i) => nameKey(i.name) !== nameKey(ing.name)))
 
   return (
     <Sheet
@@ -67,7 +70,12 @@ export function DishEditorSheet({ dish, initialName, planFor, busy, error, onSav
         </form>
       }
       footer={
-        <Button variant="primary" wide disabled={busy || !name.trim()} onClick={() => onSave({ name, ingredients })}>
+        <Button
+          variant="primary"
+          wide
+          disabled={busy || !name.trim()}
+          onClick={() => onSave({ name, ingredients: withPending(ingredients) })}
+        >
           {busy ? 'Gemmer…' : planFor ? `Gem og planlæg ${planFor}` : 'Gem'}
         </Button>
       }
@@ -79,22 +87,19 @@ export function DishEditorSheet({ dish, initialName, planFor, busy, error, onSav
       ) : (
         <ul className="meals-ingredients" aria-label="Ingredienser">
           {ingredients.map((ing) => (
-            <SwipeRow
-              key={nameKey(ing.name)}
-              className="meals-ingredient"
-              actionLabel="Fjern"
-              onSwipe={() => setIngredients((list) => list.filter((i) => nameKey(i.name) !== nameKey(ing.name)))}
-            >
+            <SwipeRow key={nameKey(ing.name)} className="meals-ingredient" actionLabel="Fjern" onSwipe={() => remove(ing)}>
               <div className="meals-ingredient__row">
                 {ing.quantity && <b>{ing.quantity}</b>}
                 <span className="spacer">{ing.name}</span>
                 {ing.note && <span className="muted small">{ing.note}</span>}
+                <IconButton label={`Fjern ${ing.name}`} className="meals-ingredient__remove" onClick={() => remove(ing)}>
+                  <Icon name="close" size={16} />
+                </IconButton>
               </div>
             </SwipeRow>
           ))}
         </ul>
       )}
-      {ingredients.length > 0 && <p className="muted tiny">Stryg til venstre for at fjerne en ingrediens.</p>}
       {onDelete && (
         <Button
           variant="ghost"

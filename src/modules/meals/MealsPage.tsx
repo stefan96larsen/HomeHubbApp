@@ -46,7 +46,7 @@ export function MealsPage({ householdId }: ModuleProps) {
   const weekLabel = `Uge ${isoWeek(parseDay(monday))}`
   const range = `${dateNum(days[0])}. ${parseDay(days[0]).toLocaleDateString('da-DK', { month: 'short' })} – ${dateNum(days[6])}. ${parseDay(days[6]).toLocaleDateString('da-DK', { month: 'short' })}`
 
-  const plan = async (day: string, dish: Dish) => {
+  const plan = async (day: string, dish: Pick<Dish, 'id' | 'name'>) => {
     setSheet(null)
     const res = await m.planDish(day, dish)
     if ('error' in res) setNotice(res.error)
@@ -65,14 +65,7 @@ export function MealsPage({ householdId }: ModuleProps) {
       return
     }
     if (state.day) {
-      const dish: Dish = {
-        id: res.id,
-        household_id: householdId,
-        name: input.name.trim(),
-        use_count: dishById.get(res.id)?.use_count ?? 0,
-        ingredients: input.ingredients.map((ing, position) => ({ id: `${res.id}-${position}`, position, ...ing })),
-      }
-      await plan(state.day, dish)
+      await plan(state.day, { id: res.id, name: input.name.trim() })
     } else {
       setSheet(null)
     }
