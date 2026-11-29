@@ -13,4 +13,6 @@
   // Branch/PR builds run `npx wrangler preview`, which needs this block (it may be empty:
   // previews inherit assets and compatibility settings from the config above).
   "previews": {},
+  // Give each branch preview its own https://<branch>-homehubb.<subdomain>.workers.dev URL.
+  "preview_urls": true,
 }
