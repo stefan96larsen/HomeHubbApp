@@ -1,0 +1,250 @@
+/* Forbrug (spending) module. Every class starts with `.spending-`; colours only via tokens. */
+
+.spending-page {
+  padding: 0.25rem var(--page-x) calc(110px + var(--safe-bottom));
+  display: grid;
+  gap: 1.1rem;
+}
+
+/* ---------- big number ---------- */
+.spending-total {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.25rem 0.25rem 0;
+}
+.spending-total__amount {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+/* ---------- grouped lists ---------- */
+.spending-section {
+  display: grid;
+  gap: 0.35rem;
+}
+.spending-section h3 {
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--muted);
+  padding: 0 1rem;
+}
+.spending-section h3::first-letter {
+  text-transform: uppercase;
+}
+.spending-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.spending-list > li + li {
+  border-top: 0.5px solid var(--line);
+}
+.spending-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.spending-bar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 0.75rem;
+  padding: 0.6rem 1rem;
+}
+.spending-bar__meter {
+  grid-column: 1 / -1;
+}
+.spending-bar.is-muted {
+  color: var(--muted);
+}
+.spending-bar__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spending-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 1rem;
+  min-height: var(--tap);
+}
+.spending-item__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spending-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  min-height: 52px;
+  color: var(--text);
+}
+.spending-row:active {
+  background: var(--surface-2);
+}
+.spending-chevron {
+  color: var(--muted);
+  display: grid;
+}
+.spending-row--link {
+  color: var(--accent);
+  min-height: var(--tap);
+}
+.spending-row__text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.spending-row__meta {
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+
+/* ---------- scan bar (thumb zone) ---------- */
+.spending-scanbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem var(--page-x) calc(0.5rem + var(--safe-bottom));
+  background: linear-gradient(to top, var(--bg) 70%, transparent);
+}
+.spending-file {
+  display: none;
+}
+
+/* ---------- capture session ---------- */
+.spending-photos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+.spending-photo {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.spending-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.spending-photo figcaption {
+  position: absolute;
+  left: 0.4rem;
+  bottom: 0.4rem;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--backdrop);
+  color: var(--on-color);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+.spending-photo__remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--on-color);
+}
+.spending-photo--add {
+  border: 1.5px dashed var(--surface-3);
+  background: none;
+  color: var(--accent);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.35rem;
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+.spending-reading {
+  animation: spending-pulse 1.6s ease-in-out infinite;
+}
+@keyframes spending-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ---------- receipt sheet ---------- */
+.spending-receipt-head {
+  margin: -0.4rem 0 -0.2rem -0.25rem;
+}
+.spending-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+.spending-warning {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  color: var(--warn);
+  font-size: var(--text-sub);
+}
+.spending-warning__icon {
+  margin-top: 0.15rem;
+  display: grid;
+}
+.spending-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 0.5px solid var(--line);
+  border-bottom: 0.5px solid var(--line);
+}
+.spending-line + .spending-line {
+  border-top: 0.5px solid var(--line);
+}
+.spending-line__main {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 0.45rem 0.1rem;
+  min-height: 50px;
+  color: var(--text);
+}
+.spending-line__text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.spending-line__meta {
+  font-size: var(--text-label);
+  color: var(--muted);
+}

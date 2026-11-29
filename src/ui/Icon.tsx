@@ -18,6 +18,10 @@ const PATHS = {
   basket: 'M3 9h18l-1.6 9.1a2 2 0 01-2 1.9H6.6a2 2 0 01-2-1.9zM8 9l3-5M16 9l-3-5',
   cloud: 'M7 18a4.5 4.5 0 01-.6-8.96A6 6 0 0118 9.5 4.25 4.25 0 0117.5 18z',
   'cloud-off': 'M3 3l18 18M8.5 6.2A6 6 0 0118 9.5a4.25 4.25 0 012 6.5M17 18H7a4.5 4.5 0 01-1.6-8.7',
+  camera: 'M4 8h3l1.5-2.5h7L17 8h3v11H4zM12 16.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
+  image: 'M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17.5M15.5 9.5h.01',
+  receipt: 'M6 3h12v18l-2.5-1.5L13 21l-2-1.5L9 21l-2.5-1.5L6 21zM9 8h6M9 12h6M9 16h3',
+  alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
 } as const
 
 export type IconName = keyof typeof PATHS

@@ -1,0 +1,194 @@
+import { useState } from 'react'
+import type { Category, Store } from '../../core/types'
+import { Button, Dropdown, Field, Icon, SelectField, Sheet, SwipeRow } from '../../ui'
+import { formatKr, krInput, lineGap, parseKr } from './receipt'
+import type { SpendingLine, SpendingReceipt } from './types'
+
+interface Props {
+  receipt: SpendingReceipt
+  stores: Store[]
+  categories: Category[]
+  onUpdate: (patch: Partial<Pick<SpendingReceipt, 'store_id' | 'store_name' | 'bought_on' | 'total_ore'>>) => void
+  onUpdateLine: (line: SpendingLine, patch: Partial<Pick<SpendingLine, 'name' | 'amount_ore' | 'category_id'>>) => void
+  onDeleteLine: (line: SpendingLine) => void
+  onDelete: () => void
+  onClose: () => void
+}
+
+const OTHER = 'other'
+
+/** "Kvittering": already saved; fix a misread line with a tap, swipe junk away. */
+export function ReceiptSheet({ receipt, stores, categories, onUpdate, onUpdateLine, onDeleteLine, onDelete, onClose }: Props) {
+  const [editing, setEditing] = useState<SpendingLine | null>(null)
+  const catName = new Map(categories.map((c) => [c.id, c.name]))
+  const gap = lineGap(receipt.total_ore, receipt.lines)
+
+  if (editing) {
+    return (
+      <LineEditor
+        line={editing}
+        categories={categories}
+        onSave={(patch) => {
+          onUpdateLine(editing, patch)
+          setEditing(null)
+        }}
+        onDelete={() => {
+          onDeleteLine(editing)
+          setEditing(null)
+        }}
+        onBack={() => setEditing(null)}
+        onClose={onClose}
+      />
+    )
+  }
+
+  return (
+    <Sheet
+      title="Kvittering"
+      tall
+      onClose={onClose}
+      footer={
+        <Button
+          variant="danger"
+          wide
+          onClick={() => {
+            if (window.confirm('Slet kvitteringen? Det kan ikke fortrydes.')) onDelete()
+          }}
+        >
+          Slet kvittering
+        </Button>
+      }
+    >
+      <div className="spending-receipt-head">
+        <Dropdown
+          label="Butik"
+          value={receipt.store_id ?? OTHER}
+          onChange={(v) =>
+            onUpdate(v === OTHER ? { store_id: null } : { store_id: v, store_name: stores.find((s) => s.id === v)?.name ?? null })
+          }
+          options={[
+            ...stores.map((s) => ({ value: s.id, label: s.name })),
+            { value: OTHER, label: receipt.store_id ? 'Anden butik' : receipt.store_name || 'Anden butik' },
+          ]}
+        />
+      </div>
+      <div className="spending-pair">
+        <Field
+          label="Dato"
+          type="date"
+          value={receipt.bought_on}
+          onChange={(e) => e.target.value && onUpdate({ bought_on: e.target.value })}
+        />
+        <Field
+          key={receipt.total_ore}
+          label="I alt (kr)"
+          inputMode="decimal"
+          defaultValue={krInput(receipt.total_ore)}
+          onBlur={(e) => {
+            const ore = parseKr(e.target.value)
+            if (ore !== null && ore !== receipt.total_ore) onUpdate({ total_ore: ore })
+          }}
+        />
+      </div>
+      {Math.abs(gap) >= 100 && (
+        <p className="spending-warning">
+          <span className="spending-warning__icon">
+            <Icon name="alert" size={16} />
+          </span>
+          {gap > 0
+            ? `Linjerne giver ${formatKr(receipt.total_ore - gap)} – ${formatKr(gap)} er ikke fordelt.`
+            : `Linjerne giver ${formatKr(receipt.total_ore - gap)}, mere end totalen.`}
+        </p>
+      )}
+      <ul className="spending-lines">
+        {receipt.lines.map((l) => (
+          <SwipeRow key={l.id} className="spending-line" actionLabel="Slet" onSwipe={() => onDeleteLine(l)}>
+            <button type="button" className="spending-line__main" onClick={() => setEditing(l)}>
+              <span className="spending-line__text">
+                <span>{l.name}</span>
+                <span className="spending-line__meta">
+                  {[
+                    l.quantity ? `${String(l.quantity).replace('.', ',')}${l.unit ? ` ${l.unit}` : ' stk'}` : null,
+                    l.category_id ? catName.get(l.category_id) : 'Uden kategori',
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </span>
+              </span>
+              <span className="spending-amount">{formatKr(l.amount_ore)}</span>
+            </button>
+          </SwipeRow>
+        ))}
+      </ul>
+      <p className="muted tiny">Tryk på en linje for at rette den. Stryg til venstre for at slette den.</p>
+    </Sheet>
+  )
+}
+
+function LineEditor({
+  line,
+  categories,
+  onSave,
+  onDelete,
+  onBack,
+  onClose,
+}: {
+  line: SpendingLine
+  categories: Category[]
+  onSave: (patch: Partial<Pick<SpendingLine, 'name' | 'amount_ore' | 'category_id'>>) => void
+  onDelete: () => void
+  onBack: () => void
+  onClose: () => void
+}) {
+  const [name, setName] = useState(line.name)
+  const [amount, setAmount] = useState(krInput(line.amount_ore))
+  const [categoryId, setCategoryId] = useState(line.category_id ?? '')
+  const ore = parseKr(amount)
+  return (
+    <Sheet
+      title="Ret linje"
+      onClose={onClose}
+      headerExtra={
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <Icon name="chevron-left" size={16} strokeWidth={2.2} />
+          Tilbage
+        </Button>
+      }
+      footer={
+        <>
+          <Button variant="danger" onClick={onDelete}>
+            Slet linje
+          </Button>
+          <span className="spacer" />
+          <Button type="submit" form="spending-line" variant="primary" disabled={!name.trim() || ore === null}>
+            Gem
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="spending-line"
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!name.trim() || ore === null) return
+          onSave({ name: name.trim(), amount_ore: ore, category_id: categoryId || null })
+        }}
+      >
+        <Field label="Navn" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
+        <div className="spending-pair">
+          <Field label="Beløb (kr)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <SelectField label="Kategori" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <option value="">Uden kategori</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        {line.raw_text && <p className="muted tiny">På kvitteringen: {line.raw_text}</p>}
+      </form>
+    </Sheet>
+  )
+}

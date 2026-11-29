@@ -1,5 +1,6 @@
 import type { HubModule } from '../core/module'
 import { shoppingModule } from '../modules/shopping'
+import { spendingModule } from '../modules/spending'
 
 /**
  * Every feature of the hub, in tab order. Add new modules with
@@ -8,5 +9,6 @@ import { shoppingModule } from '../modules/shopping'
  */
 export const MODULES: HubModule[] = [
   shoppingModule,
+  spendingModule,
   // new modules are inserted above this line
 ]
