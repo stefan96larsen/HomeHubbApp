@@ -15,7 +15,8 @@ export function isoDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
-const daysBetween = (a: Date, b: Date) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000)
+const daysBetween = (a: Date, b: Date) =>
+  Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000)
 
 function startOf(kind: PeriodKind, today: Date): Date {
   if (kind === 'month') return new Date(today.getFullYear(), today.getMonth(), 1)
@@ -58,7 +59,9 @@ const MAX_CATEGORIES = 6
 const MAX_ITEMS = 5
 
 export function summarise(all: SpendingReceipt[], categories: Category[], range: Range): Summary {
-  const receipts = all.filter((r) => inRange(r.bought_on, range)).sort((a, b) => b.bought_on.localeCompare(a.bought_on) || b.created_at.localeCompare(a.created_at))
+  const receipts = all
+    .filter((r) => inRange(r.bought_on, range))
+    .sort((a, b) => b.bought_on.localeCompare(a.bought_on) || b.created_at.localeCompare(a.created_at))
   const names = new Map(categories.map((c) => [c.id, c.name]))
   const byCat = new Map<string, number>()
   const byItem = new Map<string, { name: string; count: number; ore: number }>()
@@ -79,9 +82,7 @@ export function summarise(all: SpendingReceipt[], categories: Category[], range:
     }
     unassigned += Math.max(0, r.total_ore - lineSum)
   }
-  const sorted = [...byCat.entries()]
-    .filter(([key, ore]) => key !== 'other' && ore > 0)
-    .sort((a, b) => b[1] - a[1])
+  const sorted = [...byCat.entries()].filter(([key, ore]) => key !== 'other' && ore > 0).sort((a, b) => b[1] - a[1])
   const shown = sorted.slice(0, MAX_CATEGORIES).map(([key, ore]) => ({ key, name: names.get(key) ?? '', ore }))
   const rest = sorted.slice(MAX_CATEGORIES).reduce((s, [, ore]) => s + ore, 0) + Math.max(0, byCat.get('other') ?? 0)
   if (rest > 0) shown.push({ key: 'other', name: 'Andet', ore: rest })

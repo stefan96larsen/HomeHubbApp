@@ -5,7 +5,14 @@ import type { ReadReceipt } from './types'
 
 const cat = (id: string, name: string): Category => ({ id, household_id: 'h', name, emoji: '', sort_order: 0 })
 const categories = [cat('fg', 'Frugt & grønt'), cat('dr', 'Drikkevarer'), cat('me', 'Mejeri & æg')]
-const line = (text: string, amount: number, name = '', category: string | null = null, qty: number | null = null, unit: string | null = null) => ({
+const line = (
+  text: string,
+  amount: number,
+  name = '',
+  category: string | null = null,
+  qty: number | null = null,
+  unit: string | null = null,
+) => ({
   text,
   name,
   qty,
@@ -13,7 +20,12 @@ const line = (text: string, amount: number, name = '', category: string | null =
   amount,
   category,
 })
-const read = (lines: ReadReceipt['lines'], total: number | null = null): ReadReceipt => ({ store: 'NETTO', date: '2026-11-28', total, lines })
+const read = (lines: ReadReceipt['lines'], total: number | null = null): ReadReceipt => ({
+  store: 'NETTO',
+  date: '2026-11-28',
+  total,
+  lines,
+})
 
 describe('parseKr / formatKr', () => {
   it('reads Danish amounts', () => {
@@ -56,7 +68,10 @@ describe('cleanReceipt', () => {
   })
 
   it('adds deposit (pant) to the drink above, but keeps deposit returns', () => {
-    const out = cleanReceipt(read([line('COCA COLA 1,5L', 18, 'Coca-Cola 1,5 l', 'Drikkevarer'), line('PANT B', 3), line('PANT RETUR', -6)]), categories)
+    const out = cleanReceipt(
+      read([line('COCA COLA 1,5L', 18, 'Coca-Cola 1,5 l', 'Drikkevarer'), line('PANT B', 3), line('PANT RETUR', -6)]),
+      categories,
+    )
     expect(out.lines.map((l) => [l.name, l.amount_ore])).toEqual([
       ['Coca-Cola 1,5 l', 2100],
       ['Pantretur', -600],
@@ -64,7 +79,10 @@ describe('cleanReceipt', () => {
   })
 
   it('keeps weight lines and returns of products', () => {
-    const out = cleanReceipt(read([line('HAKKET OKSEKØD', 39, 'Hakket oksekød', null, 0.5, 'kg'), line('RETUR SKYR', -15, 'Skyr')]), categories)
+    const out = cleanReceipt(
+      read([line('HAKKET OKSEKØD', 39, 'Hakket oksekød', null, 0.5, 'kg'), line('RETUR SKYR', -15, 'Skyr')]),
+      categories,
+    )
     expect(out.lines.map((l) => [l.name, l.quantity, l.unit, l.amount_ore])).toEqual([
       ['Hakket oksekød', 0.5, 'kg', 3900],
       ['Skyr', null, null, -1500],
@@ -87,9 +105,13 @@ describe('cleanReceipt', () => {
 })
 
 describe('matchStore', () => {
-  const stores = ['Netto', 'Meny', 'Rema 1000', '365discount'].map(
-    (name, i): Store => ({ id: `s${i}`, household_id: 'h', name, category_order: [], sort_order: i }),
-  )
+  const stores = ['Netto', 'Meny', 'Rema 1000', '365discount'].map((name, i): Store => ({
+    id: `s${i}`,
+    household_id: 'h',
+    name,
+    category_order: [],
+    sort_order: i,
+  }))
   it('finds the household store in what the receipt says', () => {
     expect(matchStore('NETTO Aarhus C', stores)?.name).toBe('Netto')
     expect(matchStore('REMA 1000', stores)?.name).toBe('Rema 1000')

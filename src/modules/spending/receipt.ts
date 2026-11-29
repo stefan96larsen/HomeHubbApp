@@ -28,7 +28,8 @@ export function krInput(ore: number): string {
   return (ore / 100).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })
 }
 
-const JUNK = /\b(?:sub)?total\b|\bi alt\b|at betale|\bmoms\b|dankort|mobile ?pay|kontant|byttepenge|\bvisa\b|mastercard|kortnr|kort nr|\bpoint\b|bonus|afrunding/i
+const JUNK =
+  /\b(?:sub)?total\b|\bi alt\b|at betale|\bmoms\b|dankort|mobile ?pay|kontant|byttepenge|\bvisa\b|mastercard|kortnr|kort nr|\bpoint\b|bonus|afrunding/i
 const DISCOUNT = /rabat|\bspar\b|tilbud|kampagne|mængde|discount/i
 const DEPOSIT = /\bpant\b/i
 const DEPOSIT_RETURN = /pant.*retur|retur.*pant|flaskeretur/i

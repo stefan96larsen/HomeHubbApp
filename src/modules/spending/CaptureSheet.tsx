@@ -1,0 +1,73 @@
+import { Button, EmptyState, Icon, IconButton, Sheet } from '../../ui'
+
+export const MAX_PHOTOS = 4
+
+interface Props {
+  photos: string[]
+  reading: boolean
+  error: string | null
+  onAddPhoto: () => void
+  onRemovePhoto: (index: number) => void
+  onRead: () => void
+  onClose: () => void
+}
+
+/**
+ * "Ny kvittering": collect the photos of ONE receipt, then read them together.
+ * A short receipt is one photo; a long one is photographed top to bottom in
+ * a few overlapping parts.
+ */
+export function CaptureSheet({ photos, reading, error, onAddPhoto, onRemovePhoto, onRead, onClose }: Props) {
+  return (
+    <Sheet
+      title="Ny kvittering"
+      closeLabel="Annuller"
+      onClose={onClose}
+      footer={
+        !reading && (
+          <Button variant="primary" wide disabled={photos.length === 0} onClick={onRead}>
+            <Icon name="receipt" size={20} />
+            Læs kvittering
+          </Button>
+        )
+      }
+    >
+      {reading ? (
+        <div className="spending-reading">
+          <EmptyState icon="receipt" title="Læser kvitteringen…">
+            Det tager typisk 5–15 sekunder.
+          </EmptyState>
+        </div>
+      ) : (
+        <>
+          {error && (
+            <p className="spending-warning" role="alert">
+              <span className="spending-warning__icon">
+                <Icon name="alert" size={16} />
+              </span>
+              {error}
+            </p>
+          )}
+          <div className="spending-photos">
+            {photos.map((src, i) => (
+              <figure key={src.slice(-32) + i} className="spending-photo">
+                <img src={src} alt={`Billede ${i + 1}`} />
+                <figcaption>{i + 1}</figcaption>
+                <IconButton label={`Fjern billede ${i + 1}`} className="spending-photo__remove" onClick={() => onRemovePhoto(i)}>
+                  <Icon name="close" size={16} strokeWidth={2.4} />
+                </IconButton>
+              </figure>
+            ))}
+            {photos.length < MAX_PHOTOS && (
+              <button type="button" className="spending-photo spending-photo--add" onClick={onAddPhoto}>
+                <Icon name="camera" size={26} />
+                <span>{photos.length === 0 ? 'Tag billede' : 'Tilføj billede'}</span>
+              </button>
+            )}
+          </div>
+          <p className="muted tiny">Lang kvittering? Tag op til {MAX_PHOTOS} billeder oppefra og ned, så de overlapper lidt.</p>
+        </>
+      )}
+    </Sheet>
+  )
+}

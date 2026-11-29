@@ -18,6 +18,18 @@ Hard constraint: **no paid Apple Developer account** → no App Store / TestFlig
 | Auth               | **Email + password**, accounts created manually by the admin; **"Confirm email" off**; **public sign-ups disabled** after creating family accounts                            | Supabase's default SMTP only delivers to project team members, so no magic links / confirmation emails.                                                                                                                                       |
 | Rejected           | Sideloading with free Apple ID (7-day expiry, 3-app limit), TestFlight/AltStore PAL (need paid dev account), Home Assistant / KitchenOwl (not a platform for custom features) |                                                                                                                                                                                                                                               |
 
+## Working agreement (owner ↔ Claude), set 29 Nov 2026
+
+- **Stefan is the owner**: decides features and priorities. **Claude orchestrates the tech stack**: designs, builds, reviews and
+  **merges PRs itself** when CI + Cloudflare checks are green and the review (incl. bot reviewers' findings) is addressed;
+  `main` deploys automatically. No owner approval needed for routine merges.
+- **Draw the owner in** (message him, don't just log it) for: security issues or suspected data exposure; risk of data loss;
+  free-tier limits getting close (Supabase DB/storage/egress, Workers AI daily neurons, Cloudflare builds/requests, GitHub
+  Actions minutes); outages or a broken deploy on `main`; anything that would cost money; irreversible actions (dropping
+  tables/columns, deleting real data).
+- **Free tier first**, with privacy and performance as the priorities (no tracking, no data sold or used for training,
+  zero-retention AI, small fast app).
+
 ## Supabase project settings (chosen at creation)
 
 - Region: Europe (Frankfurt preferred)
@@ -68,7 +80,8 @@ Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, a
 - `offers` (**paused 29 Nov 2026**: removed from the app and cron job `fetch-offers` unscheduled in 0005; tables, data and `private.offers_tick()` kept — re-enable with the `cron.schedule` line in 0005) (Tjek offer id, dealer_id, dealer_name, heading, description, price, pre_price, quantity_text, image_url, run_from, run_till) — read-only for signed-in users; filled by `private.offers_tick()` (pg_cron job `fetch-offers`, Mon+Thu 05:00–05:55 UTC every 5 min; state machine idle→catalogs→offers using pg_net). `offer_runs` logs each run. `stores.tjek_dealer_id` links a store to its eTilbudsavis dealer (Netto 9ba51, Meny 267e1m, Rema 1000 11deC, 365discount DWZE1w).
   - Edge Functions can NOT reach squid-api.tjek.com (401), pg_net can — that's why fetching lives in the database. The `fetch-offers` Edge Function is a retired stub.
 - `spending_receipts` (id client uuid, household_id, store_id → stores, store_name, bought_on, total_ore, scanned_by) and `spending_lines` (receipt_id, position, name, name_key, raw_text, quantity, unit, amount_ore net/may be negative, category_id) — migration 0007; amounts in øre; photos are never stored; line insert/update policies also require the receipt to be in the same household
-- Receipt Worker: `worker/index.ts` (`main` in wrangler.jsonc, `run_worker_first: ["/api/*"]`, AI binding). `POST /api/receipt {image data URI, categories}` → checks the caller's Supabase session via `/auth/v1/user` (no secrets in the Worker), calls `@cf/mistralai/mistral-small-3.1-24b-instruct`, returns sanitised JSON (`worker/receipt.ts`, tested). Never writes to the DB.
+- Forbrug module (`src/modules/spending`): scan bar (camera / photo library) → capture session of 1–4 photos of one receipt → "Læs kvittering" → saved at once and opened for fixing (tap a line to edit, swipe to delete) → stats per week/month (total vs same point last period, categories with "Ikke fordelt", top items) and "Alle kvitteringer" archive (newest first). Totals use the receipt total; `cleanReceipt()` folds RABAT/PANT/multi-buy lines and drops TOTAL/MOMS/payment lines. Everyone in the household sees Forbrug (owner's decision).
+- Receipt Worker: `worker/index.ts` (`main` in wrangler.jsonc, `run_worker_first: ["/api/*"]`, AI binding). `POST /api/receipt {images: 1–4 data URIs of one receipt, categories}` (one AI call per photo in parallel, `mergeParts()` drops the overlap) → checks the caller's Supabase session via `/auth/v1/user` (no secrets in the Worker), calls `@cf/mistralai/mistral-small-3.1-24b-instruct`, returns sanitised JSON (`worker/receipt.ts`, tested). Never writes to the DB.
 - New auth users auto-join the (single) household via trigger `private.handle_new_user`
 - Helper SQL function `private.is_member(household_id)` (private schema, not exposed) used by RLS policies
 - Add `shopping_items` to the `supabase_realtime` publication

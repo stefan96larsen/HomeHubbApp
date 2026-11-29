@@ -9,6 +9,7 @@ Our family hub. Version 1 is a shared shopping list that works like an app on ev
 - **Antal**: adding something asks how many (1–5 or another amount). Switch on **Husk antal** and it's added with that amount from then on; switch it off to be asked again. Tap the amount on a row to change it.
 - Swipe a row to the left to delete it (**Fortryd** brings it back).
 - Type `2 mælk` or `500 g hakket oksekød` and the amount is split out automatically; the category is guessed (Danish or English) and remembered when you correct it.
+- **Forbrug** (spending): tap **Scan kvittering**, take a photo (long receipt? take up to 4 overlapping photos), tap **Læs kvittering**. The receipt is read by AI, saved, and opened so you can fix a misread line (tap it) or swipe junk away. The tab shows what you spent this week/month compared with the same point last period, per category, your top items, and **Alle kvitteringer** (newest first). Photos are never stored.
 - Works without signal in the store; changes are saved when you're back online.
 
 **Stack:** Vite + React + TypeScript PWA · Supabase (Postgres, Auth, Realtime, pg_cron, pg_net) · Cloudflare Workers (static assets) · GitHub Actions keep-alive.

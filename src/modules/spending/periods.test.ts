@@ -85,7 +85,13 @@ describe('summarise', () => {
 
   it('folds categories beyond the sixth into "Andet"', () => {
     const many = summarise(
-      [receipt('2026-12-01', 2800, cats.map((c, i) => line(c.name, 100 * (i + 1), c.id)))],
+      [
+        receipt(
+          '2026-12-01',
+          2800,
+          cats.map((c, i) => line(c.name, 100 * (i + 1), c.id)),
+        ),
+      ],
       cats,
       { start: '2026-12-01', end: '2027-01-01' },
     )
