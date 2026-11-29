@@ -3,7 +3,7 @@ import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { isRetryable, supabase } from '../../core/supabase'
 import { load, save } from '../../core/storage'
 import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
-import { nameKey, normaliseAmount } from './amount'
+import { nameKey, normaliseAmount } from '../../core/amount'
 import { nextSortOrder, renumber, sortFavorites } from './favorites'
 import { applyOps, upsertById, type Op } from './queue'
 

@@ -1,5 +1,5 @@
 import type { Favorite, HistoryEntry } from '../../core/types'
-import { nameKey } from './amount'
+import { nameKey } from '../../core/amount'
 
 /** The favourites list, pure helpers (unit-tested). */
 
