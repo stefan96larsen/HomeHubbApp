@@ -1,5 +1,5 @@
 // Cloudflare Workers static-assets deployment (free plan).
-// Cloudflare runs `npm run build`, then `npx wrangler deploy`, on every push.
+// Cloudflare runs `npm run build`, then `npx wrangler deploy` (main) or `npx wrangler preview` (other branches).
 // The name must match the Worker created in the Cloudflare dashboard.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -10,4 +10,7 @@
     // The app handles its own screens: unknown paths serve index.html.
     "not_found_handling": "single-page-application",
   },
+  // Branch/PR builds run `npx wrangler preview`, which needs this block (it may be empty:
+  // previews inherit assets and compatibility settings from the config above).
+  "previews": {},
 }
