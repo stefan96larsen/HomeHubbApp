@@ -29,6 +29,8 @@ export default defineConfig({
         // App shell is cached so the app opens without signal in the store.
         globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
         navigateFallback: '/index.html',
+        // /api/* is the receipt Worker: never answer it from the offline cache.
+        navigateFallbackDenylist: [/^\/api\//],
         // Never cache Supabase API calls; the app keeps its own offline copy.
         runtimeCaching: [],
       },

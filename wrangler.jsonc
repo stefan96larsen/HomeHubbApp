@@ -7,11 +7,16 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "homehubb",
+  // Tiny Worker for /api/* (receipt reading); everything else is static assets.
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   // Serve production on the free workers.dev address.
   "workers_dev": true,
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    // Only API calls run the Worker; the app's files are served directly (free, fastest).
+    "run_worker_first": ["/api/*"],
     // The app handles its own screens: unknown paths serve index.html.
     "not_found_handling": "single-page-application",
   },
@@ -20,4 +25,8 @@
   "previews": {},
   // Give each branch preview its own https://<branch>-homehubb.<subdomain>.workers.dev URL.
   "preview_urls": true,
+  // Workers AI (free daily allowance) for reading receipt photos.
+  "ai": { "binding": "AI" },
+  // Public project URL (not a secret); the Worker checks logins against it.
+  "vars": { "SUPABASE_URL": "https://wxhxahlpatcsiteurcza.supabase.co" },
 }
