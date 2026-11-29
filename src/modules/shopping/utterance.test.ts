@@ -49,6 +49,12 @@ describe('parseUtterance', () => {
     expect(short('mælk x2')).toEqual([['2', 'Mælk', null]])
     expect(short('500 g hakket oksekød')).toEqual([['500 g', 'Hakket oksekød', null]])
     expect(short('Bananer')).toEqual([[null, 'Bananer', null]])
+    expect(short('250 ml fløde')).toEqual([['250 ml', 'Fløde', null]])
+    expect(short('2 x skyr')).toEqual([['2', 'Skyr', null]])
+    expect(short('2 dl piskefløde, 3 pk gær')).toEqual([
+      ['2 dl', 'Piskefløde', null],
+      ['3 pk', 'Gær', null],
+    ])
   })
 
   it('keeps the last mention of a duplicate', () => {

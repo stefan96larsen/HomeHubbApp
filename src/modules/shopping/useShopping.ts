@@ -39,6 +39,12 @@ export function useShopping(householdId: string | null, userId: string | null) {
 
   // Source of truth for the flush loop; kept in sync by enqueue() and flush().
   const queueRef = useRef(queue)
+  // Latest server copy for callbacks that must see changes made earlier in the
+  // same tap (e.g. a pending delete committed just before re-adding an item).
+  const serverRef = useRef(serverItems)
+  useEffect(() => {
+    serverRef.current = serverItems
+  }, [serverItems])
   const flushingRef = useRef(false)
 
   // Persist the offline copy.
@@ -201,8 +207,11 @@ export function useShopping(householdId: string | null, userId: string | null) {
       const note = input.note?.trim() || null
       const k = nameKey(name)
       const now = new Date().toISOString()
+      // Look at the very latest state (server copy + every queued change, including
+      // ones queued moments ago in this same tap), not the last render's.
+      const current = applyOps(serverRef.current, queueRef.current)
       // Same item already on the list (not bought)? Don't add a duplicate.
-      const existing = items.find((i) => !i.checked && nameKey(i.name) === k)
+      const existing = current.find((i) => !i.checked && nameKey(i.name) === k)
       if (existing) {
         const patch: Partial<ShoppingItem> = {}
         if (quantity && quantity !== existing.quantity) patch.quantity = quantity
@@ -211,7 +220,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
         return null
       }
       // Already bought earlier (still in "Bought")? Put it back on the list.
-      const bought = items.find((i) => i.checked && nameKey(i.name) === k)
+      const bought = current.find((i) => i.checked && nameKey(i.name) === k)
       if (bought) {
         enqueue({
           kind: 'update',
@@ -246,7 +255,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       })
       return item.id
     },
-    [householdId, userId, items, enqueue],
+    [householdId, userId, enqueue],
   )
 
   const toggleItem = useCallback(

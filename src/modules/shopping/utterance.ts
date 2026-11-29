@@ -68,6 +68,14 @@ const UNITS: Record<string, string> = {
   stk: 'stk',
   'stk.': 'stk',
   styk: 'stk',
+  // Typed shorthands that parseQuantity always understood:
+  x: 'x',
+  pcs: 'stk',
+  ml: 'ml',
+  cl: 'cl',
+  dl: 'dl',
+  pk: 'pk',
+  ds: 'dåse',
 }
 
 const capitalise = (s: string) => s.charAt(0).toLocaleUpperCase('da') + s.slice(1)

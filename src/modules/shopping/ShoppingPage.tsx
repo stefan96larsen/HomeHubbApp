@@ -300,7 +300,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
           current={amountFor.item?.quantity ?? null}
           savedDefault={shop.defaultFor(amountFor.name)}
           onPick={(quantity, remember) => {
-            if (amountFor.item) shop.updateItem(amountFor.item.id, { quantity })
+            if (amountFor.item) shop.updateItem(amountFor.item.id, amountFor.note ? { quantity, note: amountFor.note } : { quantity })
             else add(amountFor.name, quantity, amountFor.note)
             if (remember && shop.defaultFor(amountFor.name) !== quantity) report(shop.setDefaultAmount(amountFor.name, quantity))
             setAmountFor(null)
