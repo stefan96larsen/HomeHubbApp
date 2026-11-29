@@ -14,6 +14,7 @@ import { ItemRow } from './ItemRow'
 import { orderCategories } from './order'
 import { useShopping } from './useShopping'
 import { useUndoDelete } from './useUndoDelete'
+import type { ParsedItem } from './utterance'
 
 interface Section {
   key: string
@@ -22,7 +23,10 @@ interface Section {
 }
 
 /** Who the amount picker is for: a new item, or one already on the list. */
-type AmountTarget = { name: string; item: ShoppingItem | null }
+type AmountTarget = { name: string; note: string | null; item: ShoppingItem | null }
+
+/** Items added in one go (a dictated sentence), so "Fortryd" can take exactly those back. */
+type AddedBatch = { ids: string[]; label: string }
 
 /** A ticked item stays in place this long (showing its check) before moving to "Købt". */
 const SETTLE_MS = 650
@@ -51,6 +55,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const [favoritesOpen, setFavoritesOpen] = useState(false)
   const [showBought, setShowBought] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
+  const [added, setAdded] = useState<AddedBatch | null>(null)
   const [storeId, setStoreId] = useState<string | null>(() => load(`store:${householdId}`, null))
   useEffect(() => save(`store:${householdId}`, storeId), [householdId, storeId])
   const store = shop.stores.find((s) => s.id === storeId) ?? shop.stores[0] ?? null
@@ -64,6 +69,12 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     const timers = settleTimers.current
     return () => timers.forEach((t) => window.clearTimeout(t))
   }, [])
+
+  useEffect(() => {
+    if (!added) return
+    const t = window.setTimeout(() => setAdded(null), 5000)
+    return () => window.clearTimeout(t)
+  }, [added])
 
   useEffect(() => {
     if (!notice) return
@@ -96,27 +107,38 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     return { sections: ordered, bought: done, toBuyCount: open.filter((i) => !i.checked).length }
   }, [visible, shop.categories, store, settling])
 
-  const add = (name: string, quantity: string) => {
-    shop.addItem({ name, quantity, category_id: guessCategory(name, shop.categories, shop.history) })
+  const add = (name: string, quantity: string | null, note: string | null = null) =>
+    shop.addItem({ name, quantity, note, category_id: guessCategory(name, shop.categories, shop.history) })
+
+  // Re-adding something that was just deleted (and can still be undone):
+  // finish that delete first, so the new item isn't swept away with it.
+  const finishDeletesOf = (names: string[]) => {
+    const keys = new Set(names.map(nameKey))
+    if (shop.items.some((i) => undo.hidden.has(i.id) && keys.has(nameKey(i.name)))) undo.commitNow()
   }
 
-  /** Add an item: typed amount > remembered default > ask. Returns false when asking. */
-  const requestAdd = (name: string, quantity: string | null): boolean => {
-    // Re-adding something that was just deleted (and can still be undone):
-    // finish that delete first, so the new item isn't swept away with it.
-    if (shop.items.some((i) => undo.hidden.has(i.id) && nameKey(i.name) === nameKey(name))) undo.commitNow()
+  /** Add one item: typed/spoken amount > remembered default > ask. Returns false when asking. */
+  const requestAdd = (name: string, quantity: string | null, note: string | null = null): boolean => {
+    finishDeletesOf([name])
     if (quantity) {
-      add(name, quantity)
+      add(name, quantity, note)
       return true
     }
     const onList = visible.find((i) => !i.checked && nameKey(i.name) === nameKey(name)) ?? null
     const saved = shop.defaultFor(name)
     if (saved && !onList) {
-      add(name, saved)
+      add(name, saved, note)
       return true
     }
-    setAmountFor({ name: onList?.name ?? name, item: onList })
+    setAmountFor({ name: onList?.name ?? name, note, item: onList })
     return false
+  }
+
+  /** Several items at once: never asks; spoken amount > remembered default > none. */
+  const addMany = (list: ParsedItem[]) => {
+    finishDeletesOf(list.map((p) => p.name))
+    const ids = list.map((p) => add(p.name, p.quantity ?? shop.defaultFor(p.name), p.note)).filter((id): id is string => id !== null)
+    setAdded({ ids, label: `${list.length} varer tilføjet` })
   }
 
   // Stable handlers, so memoised rows don't re-render when something else changes.
@@ -153,7 +175,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     },
     [toggle],
   )
-  const onAmount = useCallback((item: ShoppingItem) => setAmountFor({ name: item.name, item }), [])
+  const onAmount = useCallback((item: ShoppingItem) => setAmountFor({ name: item.name, note: null, item }), [])
   const onEdit = useCallback((item: ShoppingItem) => setEditing(item), [])
 
   const renderRow = (item: ShoppingItem) => (
@@ -238,12 +260,25 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         favorites={shop.favorites}
         items={visible}
         onAdd={requestAdd}
+        onAddMany={addMany}
         onForget={(k) => void shop.forgetSuggestion(k)}
         onOpenFavorites={() => setFavoritesOpen(true)}
       />
 
-      {undo.pending && <Toast message={undo.pending.label} actionLabel="Fortryd" onAction={undo.undo} />}
-      {!undo.pending && notice && <Toast message={notice} />}
+      {undo.pending ? (
+        <Toast message={undo.pending.label} actionLabel="Fortryd" onAction={undo.undo} />
+      ) : added ? (
+        <Toast
+          message={added.label}
+          actionLabel={added.ids.length ? 'Fortryd' : undefined}
+          onAction={() => {
+            shop.deleteItems(added.ids)
+            setAdded(null)
+          }}
+        />
+      ) : (
+        notice && <Toast message={notice} />
+      )}
 
       {favoritesOpen && (
         <FavoritesSheet
@@ -266,7 +301,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
           savedDefault={shop.defaultFor(amountFor.name)}
           onPick={(quantity, remember) => {
             if (amountFor.item) shop.updateItem(amountFor.item.id, { quantity })
-            else add(amountFor.name, quantity)
+            else add(amountFor.name, quantity, amountFor.note)
             if (remember && shop.defaultFor(amountFor.name) !== quantity) report(shop.setDefaultAmount(amountFor.name, quantity))
             setAmountFor(null)
           }}

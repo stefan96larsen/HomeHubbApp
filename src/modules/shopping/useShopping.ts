@@ -190,22 +190,25 @@ export function useShopping(householdId: string | null, userId: string | null) {
   // ---------------------------------------------------------------- actions
   const items = useMemo(() => applyOps(serverItems, queue), [serverItems, queue])
 
+  /** Adds an item (or updates the one already on the list). Returns the new item's id, or null if nothing new was inserted. */
   const addItem = useCallback(
-    (input: { name: string; quantity?: string | null; note?: string | null; category_id: string | null }) => {
-      if (!householdId || !userId) return
+    (input: { name: string; quantity?: string | null; note?: string | null; category_id: string | null }): string | null => {
+      if (!householdId || !userId) return null
       const trimmed = input.name.trim()
-      if (!trimmed) return
+      if (!trimmed) return null
       const name = trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1)
       const quantity = normaliseAmount(input.quantity)
+      const note = input.note?.trim() || null
       const k = nameKey(name)
       const now = new Date().toISOString()
       // Same item already on the list (not bought)? Don't add a duplicate.
       const existing = items.find((i) => !i.checked && nameKey(i.name) === k)
       if (existing) {
-        if (quantity && quantity !== existing.quantity) {
-          enqueue({ kind: 'update', id: existing.id, patch: { quantity } })
-        }
-        return
+        const patch: Partial<ShoppingItem> = {}
+        if (quantity && quantity !== existing.quantity) patch.quantity = quantity
+        if (note && note !== existing.note) patch.note = note
+        if (Object.keys(patch).length) enqueue({ kind: 'update', id: existing.id, patch })
+        return null
       }
       // Already bought earlier (still in "Bought")? Put it back on the list.
       const bought = items.find((i) => i.checked && nameKey(i.name) === k)
@@ -213,16 +216,16 @@ export function useShopping(householdId: string | null, userId: string | null) {
         enqueue({
           kind: 'update',
           id: bought.id,
-          patch: { checked: false, checked_by: null, checked_at: null, quantity },
+          patch: { checked: false, checked_by: null, checked_at: null, quantity, ...(note ? { note } : {}) },
         })
-        return
+        return null
       }
       const item: ShoppingItem = {
         id: crypto.randomUUID(),
         household_id: householdId,
         name,
         quantity,
-        note: input.note?.trim() || null,
+        note,
         category_id: input.category_id,
         added_by: userId,
         checked: false,
@@ -241,6 +244,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
           )
         return [...h, { household_id: householdId, name_key: k, name, category_id: input.category_id, use_count: 1, last_used_at: now }]
       })
+      return item.id
     },
     [householdId, userId, items, enqueue],
   )

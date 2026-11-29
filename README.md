@@ -8,6 +8,7 @@ Our family hub. Version 1 is a shared shopping list that works like an app on ev
 - **Favoritter**: the star in the add bar opens your fixed list of everyday groceries; one tap adds one.
 - **Antal**: adding something asks how many (1–5 or another amount). Switch on **Husk antal** and it's added with that amount from then on; switch it off to be asked again. Tap the amount on a row to change it.
 - Swipe a row to the left to delete it (**Fortryd** brings it back).
+- **Say several things at once**: tap the add field, tap the microphone on the iPhone keyboard and say e.g. _"jeg skal bruge 5 bananer, et rugbrød af Schulstad og en pose chiafrø"_. A preview shows what will be added; **Udført** adds them all (amounts, brand as a note, categories), and **Fortryd** takes the batch back. Typing a list with commas works the same way.
 - Type `2 mælk` or `500 g hakket oksekød` and the amount is split out automatically; the category is guessed (Danish or English) and remembered when you correct it.
 - Works without signal in the store; changes are saved when you're back online.
 
