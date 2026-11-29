@@ -80,9 +80,11 @@ function isoDate(v: unknown): string | null {
       : null
   if (!parts) return null
   const [y, m, d] = parts
-  const date = new Date(`${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}T12:00:00Z`)
-  if (Number.isNaN(date.getTime())) return null
-  return date.toISOString().slice(0, 10)
+  const wanted = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
+  const date = new Date(`${wanted}T12:00:00Z`)
+  // Reject dates JavaScript would roll over (31 Feb -> 3 Mar): a misread date must become null.
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== wanted) return null
+  return wanted
 }
 
 /** Strict, bounded shape for the app; null when nothing usable was read. */

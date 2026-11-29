@@ -81,6 +81,9 @@ describe('sanitizeReceipt', () => {
 
   it('ignores impossible dates', () => {
     expect(sanitizeReceipt({ total: 1, date: 'yesterday', lines: [] }, cats)?.date).toBeNull()
+    expect(sanitizeReceipt({ total: 1, date: '2026-02-31', lines: [] }, cats)?.date).toBeNull()
+    expect(sanitizeReceipt({ total: 1, date: '31.11.2026', lines: [] }, cats)?.date).toBeNull()
+    expect(sanitizeReceipt({ total: 1, date: '29.2.24', lines: [] }, cats)?.date).toBe('2024-02-29')
   })
 })
 
