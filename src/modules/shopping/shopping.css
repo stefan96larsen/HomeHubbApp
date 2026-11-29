@@ -282,6 +282,21 @@
   min-height: var(--tap);
 }
 
+/* Dictated sentence: what will be added when you tap Udført. */
+.shopping-preview {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  background: var(--surface-2);
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  font-size: var(--text-sub);
+}
+.shopping-preview b {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- amount picker ---------- */
 .shopping-amounts {
   display: grid;
