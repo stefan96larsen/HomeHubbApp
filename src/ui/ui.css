@@ -1,0 +1,310 @@
+/* Base + UI kit. Only src/ui/* components use the .ui-* classes. */
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+/* ---------- utilities (allowed everywhere) ---------- */
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 0.85rem;
+}
+.tiny {
+  font-size: 0.75rem;
+}
+.error {
+  color: var(--danger);
+}
+.spacer {
+  flex: 1;
+}
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.stack {
+  display: grid;
+  gap: 0.8rem;
+}
+
+/* ---------- Button ---------- */
+.ui-btn {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 0.7rem 1rem;
+  font-weight: 600;
+  min-height: var(--tap);
+}
+.ui-btn--sm {
+  padding: 0.35rem 0.75rem;
+  min-height: 34px;
+  font-size: 0.85rem;
+}
+.ui-btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.ui-btn--danger {
+  color: var(--danger);
+}
+.ui-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.ui-btn--wide {
+  width: 100%;
+}
+.ui-btn:disabled {
+  opacity: 0.6;
+}
+
+/* ---------- IconButton ---------- */
+.ui-icon-btn {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  font-size: 1.1rem;
+}
+.ui-icon-btn:disabled {
+  opacity: 0.3;
+}
+.ui-icon-btn:active {
+  background: var(--surface-2);
+}
+.ui-icon-btn--accent {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 50%;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+.ui-icon-btn--accent:active {
+  background: var(--accent);
+  opacity: 0.85;
+}
+
+/* ---------- Avatar ---------- */
+.ui-avatar {
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--on-color);
+  font-weight: 700;
+}
+.ui-avatar--sm {
+  width: 26px;
+  height: 26px;
+  font-size: 0.75rem;
+}
+.ui-avatar--lg {
+  width: 34px;
+  height: 34px;
+  font-size: 0.95rem;
+}
+.ui-avatar--faded {
+  opacity: 0.5;
+}
+
+/* ---------- Card ---------- */
+.ui-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1rem;
+  display: grid;
+  gap: 0.7rem;
+}
+.ui-card h2 {
+  font-size: 1.05rem;
+}
+
+/* ---------- Chips & Segmented ---------- */
+.ui-chips {
+  display: flex;
+  gap: 0.4rem;
+}
+.ui-chips--scroll {
+  overflow-x: auto;
+  padding: 0 var(--page-x) 0.6rem;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.ui-chips--scroll::-webkit-scrollbar {
+  display: none;
+}
+.ui-chips--wrap {
+  flex-wrap: wrap;
+}
+.ui-chips button {
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.45rem 0.95rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  min-height: 38px;
+}
+.ui-chips button.is-active {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+.ui-segmented {
+  display: flex;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 3px;
+}
+.ui-segmented button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 0.5rem;
+  font-weight: 600;
+  color: var(--muted);
+  min-height: 38px;
+}
+.ui-segmented button.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-raised);
+}
+
+/* ---------- Field ---------- */
+.ui-field {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.ui-field input,
+.ui-field select,
+.ui-input {
+  width: 100%;
+  font-size: 16px; /* >= 16px stops iOS from zooming in */
+  color: var(--text);
+  font-weight: 400;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.75rem;
+  min-height: var(--tap);
+}
+
+/* ---------- Sheet ---------- */
+.ui-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--backdrop);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.ui-sheet {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90dvh;
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  padding: 0.5rem var(--page-x) calc(1rem + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  animation: ui-sheet-up 0.18s ease-out;
+}
+.ui-sheet--tall {
+  height: 85dvh;
+}
+@keyframes ui-sheet-up {
+  from {
+    transform: translateY(30px);
+    opacity: 0;
+  }
+}
+.ui-sheet__handle {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  margin: 0.25rem auto;
+}
+.ui-sheet__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ui-sheet__head h2 {
+  font-size: 1.2rem;
+  flex: 1;
+}
+.ui-sheet__body {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  display: grid;
+  gap: 0.7rem;
+  align-content: start;
+  -webkit-overflow-scrolling: touch;
+}
+.ui-sheet__foot {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* ---------- EmptyState ---------- */
+.ui-empty {
+  text-align: center;
+  padding: 3rem 1rem;
+  display: grid;
+  gap: 0.4rem;
+}
+.ui-empty__emoji {
+  font-size: 3rem;
+}

@@ -1,0 +1,86 @@
+# HomeHubb architecture
+
+HomeHubb is one app made of **modules** (Shopping today; Meal plan, Chores … later).
+The rules below keep every module looking and working the same, and keep the code easy to extend.
+Rules marked **[CI]** are enforced by `scripts/check-architecture.mjs` / `scripts/check-migrations.mjs` and fail the build.
+
+## Folder layout
+
+```
+src/
+  core/        app-wide logic: Supabase client, session, offline storage, theme, types, module contract
+  ui/          the UI kit: tokens.css (all colours), ui.css, and components (Button, Sheet, Card, …)
+  app/         the shell: App (top bar, tabs), LoginPage, SettingsPage, modules.ts (registry)
+  modules/
+    shopping/  one folder per feature
+  main.tsx     entry point
+supabase/migrations/   numbered SQL migrations (never edit an applied one; add a new file)
+docs/          this file and the UI guide
+scripts/       guardrails and the module scaffold
+```
+
+## Layers: who may import whom [CI]
+
+| From ↓ / may import → | core | ui                 | app | a module                                |
+| --------------------- | ---- | ------------------ | --- | --------------------------------------- |
+| **core**              | ✓    | –                  | –   | –                                       |
+| **ui**                | ✓    | ✓                  | –   | –                                       |
+| **app**               | ✓    | ✓ (via `ui/index`) | ✓   | only its **index** (`src/modules/<id>`) |
+| **a module**          | ✓    | ✓ (via `ui/index`) | –   | only **itself** (never another module)  |
+
+Code two modules both need goes into `src/core` (logic) or `src/ui` (visuals).
+
+## The module contract [CI]
+
+A module is a folder `src/modules/<id>/` with:
+
+| File                       | Purpose                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| `index.ts`                 | **The only public file.** Exports `<id>Module: HubModule` (`id` = folder name).          |
+| `<Name>Page.tsx`           | The main screen, receives `{ householdId }`.                                             |
+| `<Name>Settings.tsx` (opt) | Cards shown on the Settings screen (`HubModule.Settings`).                               |
+| `use<Thing>.ts`            | **All data access** (Supabase, realtime, offline cache). Components never call Supabase. |
+| `<logic>.ts`               | Pure functions (no React/Supabase), unit-tested.                                         |
+| `<logic>.test.ts`          | At least one test file per module.                                                       |
+| `<id>.css`                 | Styles; **every class starts with `.<id>-`**, colours only via tokens.                   |
+
+Register it in `src/app/modules.ts`. Easiest: `npm run new:module -- <id> "<Title>" <emoji>` generates all of the above, already passing every check.
+
+## Data patterns
+
+- **Hooks own data.** `use<Thing>(householdId)` loads, subscribes to realtime (`postgres_changes` filtered by `household_id`), and exposes actions. Every Supabase call is awaited or `void`ed and its `error` handled.
+- **Offline first where it matters in the store.** Keep a copy with `core/storage` (`load`/`save`), queue writes like `shopping/queue.ts` (client-generated ids, idempotent inserts, updates as `update`, never `upsert`).
+- **Refetch on resume.** iOS freezes web apps in the background; refetch on `visibilitychange` and on realtime `SUBSCRIBED`.
+
+## Database pattern [CI]
+
+Every new table follows this template (copy into a new `supabase/migrations/NNNN_<name>.sql`):
+
+```sql
+create table public.<module>_things (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households (id) on delete cascade,
+  -- … columns …
+  created_at   timestamptz not null default now()
+);
+create index <module>_things_household_idx on public.<module>_things (household_id);
+
+alter table public.<module>_things enable row level security;
+create policy "members read"   on public.<module>_things for select to authenticated using ((select private.is_member(household_id)));
+create policy "members add"    on public.<module>_things for insert to authenticated with check ((select private.is_member(household_id)));
+create policy "members edit"   on public.<module>_things for update to authenticated using ((select private.is_member(household_id))) with check ((select private.is_member(household_id)));
+create policy "members delete" on public.<module>_things for delete to authenticated using ((select private.is_member(household_id)));
+
+revoke all on public.<module>_things from anon;
+grant select, insert, update, delete on public.<module>_things to authenticated;
+-- optional live updates:
+alter publication supabase_realtime add table public.<module>_things;
+```
+
+- Tables are named `<module>_…` so it's obvious who owns them.
+- `security definer` functions live in the `private` schema (not exposed) and `set search_path = ''`.
+- Nothing is granted to `anon` except `public.ping()` (keep-alive).
+
+## Quality gates
+
+`npm run check` = Prettier · ESLint · TypeScript · Vitest · DB guardrails · architecture guardrails · build. CI runs the same plus `npm audit` and gitleaks, and Claude reviews each pull request against `CLAUDE.md` → _Review guidelines_.

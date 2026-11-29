@@ -1,0 +1,13 @@
+// Cloudflare Workers static-assets deployment (free plan).
+// Cloudflare runs `npm run build`, then `npx wrangler deploy`, on every push.
+// The name must match the Worker created in the Cloudflare dashboard.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "homehubb",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // The app handles its own screens: unknown paths serve index.html.
+    "not_found_handling": "single-page-application",
+  },
+}

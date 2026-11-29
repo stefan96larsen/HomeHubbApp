@@ -1,0 +1,105 @@
+# HomeHubb — project brief (family hub PWA)
+
+## Goal
+
+A private app for our family (all iPhones, Denmark) to coordinate a **shared grocery shopping list** first,
+then grow into a general "family hub" (meal plan, chores, shared calendar view, expenses, pantry…).
+Hard constraint: **no paid Apple Developer account** → no App Store / TestFlight / sideloading.
+
+## Decisions already made (and why)
+
+| Topic              | Decision                                                                                                                                                                      | Reason                                                                                                                                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App type           | **PWA** (installable web app: Safari → Share → Add to Home Screen)                                                                                                            | Free, works on all iPhones, no Apple account. iOS 26 opens every Home Screen site as a standalone web app. Web Push works for Home Screen web apps since iOS 16.4. Home Screen web apps work in the EU (Apple reversed its iOS 17.4 removal). |
+| Backend            | **Supabase free tier** (Postgres + Auth + Realtime)                                                                                                                           | User's choice.                                                                                                                                                                                                                                |
+| Inactivity pausing | Free projects pause after ~1 week of low activity → **scheduled keep-alive ping** every 2 days                                                                                | Daily family use usually suffices; ping covers holidays. Paused projects keep data and can be restored.                                                                                                                                       |
+| Keep-alive runner  | **GitHub Actions cron in a PRIVATE repo**                                                                                                                                     | Public repos auto-disable scheduled workflows after 60 days without activity; private repos don't.                                                                                                                                            |
+| Hosting            | **Cloudflare Workers (static assets)** connected to the private GitHub repo                                                                                                   | Free, works with private repos, builds on every push, preview builds per branch. Gives a `homehubb.<account>.workers.dev` HTTPS URL.                                                                                                          |
+| Auth               | **Email + password**, accounts created manually by the admin; **"Confirm email" off**; **public sign-ups disabled** after creating family accounts                            | Supabase's default SMTP only delivers to project team members, so no magic links / confirmation emails.                                                                                                                                       |
+| Rejected           | Sideloading with free Apple ID (7-day expiry, 3-app limit), TestFlight/AltStore PAL (need paid dev account), Home Assistant / KitchenOwl (not a platform for custom features) |                                                                                                                                                                                                                                               |
+
+## Supabase project settings (chosen at creation)
+
+- Region: Europe (Frankfurt preferred)
+- Data API: **enabled**
+- "Grant API access to new tables automatically": **OFF** → every table needs explicit `grant ... to authenticated`
+- "Enable RLS on new tables automatically": **ON**
+- Postgres type: default Postgres (not OrioleDB)
+
+## Security rules
+
+- Frontend uses only the **Project URL + publishable (anon) key**. Never commit or use the `service_role`/secret key or DB password.
+- Every table: RLS on, explicit grants, policies limiting access to members of the same household.
+
+## Review guidelines (used by humans and by the Claude PR review)
+
+Flag, in this order of importance:
+
+1. **Data leaks between households / to anonymous users** — every table: RLS enabled, explicit `grant … to authenticated` (never `anon`, except `public.ping()`), policies via `private.is_member(household_id)`. `security definer` functions must `set search_path = ''`.
+2. **Secrets** — only the Supabase _publishable_ key may appear in code. No `service_role`/`sb_secret_`/API keys anywhere (CI scans for them).
+3. **Lost or duplicated shopping data** — offline queue (`src/modules/shopping/queue.ts`) must stay idempotent; inserts use client-generated ids; never `upsert` an update (RLS insert check would fail for items added by someone else).
+4. **Unhandled promises** — every Supabase call is awaited or explicitly `void`ed and its `error` handled.
+5. **Consistency with the architecture** (`docs/ARCHITECTURE.md`) — modules only talk to each other through core/ui, data access lives in `use*.ts` hooks, new tables follow the RLS template, pure logic is unit-tested. Prefer extending existing patterns over inventing new ones.
+6. **Consistency with the UI guide** (`docs/UI-GUIDE.md`) — screens built from the `src/ui` kit (Button, Sheet, Card, Chips, Field…), one-handed layout with the main action at the bottom, tap targets ≥ 44px, works in dark and light, short verb-first English labels. A one-off component that duplicates a kit component is a finding: suggest adding it to the kit instead.
+7. Everything else (naming, small refactors) is a nit — mention briefly or skip.
+
+Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, architecture/UI guardrails, build). New pure logic gets a `*.test.ts` next to it. New modules: `npm run new:module -- <id> "<Title>" <emoji>`.
+
+## Stack (v1 built 29 Nov 2026)
+
+- Vite + React + TypeScript 6.0 (pinned: typescript-eslint does not support TS 7 yet), `vite-plugin-pwa` (manifest, icons incl. apple-touch-icon, service worker, offline cache)
+- `@supabase/supabase-js` for auth, queries, and **Realtime** (postgres_changes) so checking off an item updates every phone instantly
+- Mobile-first, very simple UI for one-handed use in the store; **dark mode by default** (Settings → Appearance); **UI language: English** (item names are often Danish; the category guesser knows both)
+- Layers `src/core` · `src/ui` (UI kit + design tokens) · `src/app` (shell) · `src/modules/<id>` (features, each exporting a `HubModule` from `index.ts`). See `docs/ARCHITECTURE.md` and `docs/UI-GUIDE.md`.
+- Hosting: Cloudflare **Workers static assets** (`wrangler.jsonc`, Worker `homehubb`), built by Cloudflare on every push; preview builds for PR branches.
+- Supabase URL + publishable key are committed in `src/core/config.ts` (public by design; env vars `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` override). No Cloudflare env vars needed.
+- Supabase project: **HiveMind**, ref `wxhxahlpatcsiteurcza`, region eu-west-1
+
+## Data model (v1, see supabase/migrations/)
+
+- `households` (id, name, created_at)
+- `members` (user_id → auth.users, household_id, display_name, color) — one row per family member
+- `categories` (id, household_id, name, sort_order) — sorted in store walking order
+- `shopping_items` (id, household_id, name, quantity, note, category_id, added_by, created_at, checked bool, checked_by, checked_at)
+- `item_history` (household_id, name_key, name, category_id, use_count) — filled by trigger; powers "Usual items", suggestions and remembered categories
+- `stores` (household_id, name, category_order uuid[], sort_order) — per-store walking order (Netto, Meny, Rema 1000, 365discount seeded)
+- `offers` (Tjek offer id, dealer_id, dealer_name, heading, description, price, pre_price, quantity_text, image_url, run_from, run_till) — read-only for signed-in users; filled by `private.offers_tick()` (pg_cron job `fetch-offers`, Mon+Thu 05:00–05:55 UTC every 5 min; state machine idle→catalogs→offers using pg_net). `offer_runs` logs each run. `stores.tjek_dealer_id` links a store to its eTilbudsavis dealer (Netto 9ba51, Meny 267e1m, Rema 1000 11deC, 365discount DWZE1w).
+  - Edge Functions can NOT reach squid-api.tjek.com (401), pg_net can — that's why fetching lives in the database. The `fetch-offers` Edge Function is a retired stub.
+- New auth users auto-join the (single) household via trigger `private.handle_new_user`
+- Helper SQL function `private.is_member(household_id)` (private schema, not exposed) used by RLS policies
+- Add `shopping_items` to the `supabase_realtime` publication
+- Keep-alive: `public.ping()` (security definer, granted to anon) upserts `private.heartbeat`; `.github/workflows/keep-alive.yml` calls it every 2nd day (no secrets needed)
+
+## v1 feature list
+
+1. Login (email + password), remembers session
+2. Shared shopping list, live sync, grouped by category in store order
+3. Add item (name, optional quantity/note), autocomplete from history, "added by" badge
+4. Tap to check off → moves to "bought"; "clear bought" action
+5. Offline: show cached list in the store; queue changes when signal returns
+6. Installable PWA with proper icon and standalone display
+
+## Phase 2+ (later)
+
+- Web Push notifications (VAPID keys + Supabase Edge Function / DB webhook) — e.g. "someone is shopping now"
+- Meal plan → generates shopping list, chores, shared expenses, pantry
+
+## Status / open items
+
+- [x] Supabase project created, migrations 0001 + 0002 applied, RLS verified with simulated users
+- [x] Private GitHub repo `stefan96larsen/HomeHubbApp` (Claude GitHub app has access)
+- [x] v1 app built (login, live list, store switcher, usual items, auto-category, offline queue, settings)
+- [x] Cloudflare Worker `homehubb` connected to the repo (first `main` build fails until PR #1 is merged)
+- [ ] Supabase: disable public sign-ups, add family users (README step 2)
+- [x] Weekly offers from eTilbudsavis (Netto, Meny, Rema 1000, 365discount), twice a week, 709 offers on first run
+- [ ] Verify end-to-end on a real iPhone; adjust store layouts in Settings
+- Family shops at: Netto (most), Meny, Rema 1000, 365discount
+
+- [x] Quality gates: CI (Prettier, ESLint, tsc, Vitest, DB guardrail script, build, npm audit, gitleaks), Claude PR review workflow, Dependabot
+- [ ] Add `CLAUDE_CODE_OAUTH_TOKEN` repo secret (from `claude setup-token`) to turn on AI review
+
+## Ideas for next versions
+
+- Salling Group official API (developer.sallinggroup.dev): near-expiry markdowns at the local Netto
+- Web Push: "someone is shopping now" / "Anna added 3 items"
+- Meal plan module that adds ingredients to the list; chores; shared expenses; pantry

@@ -1,0 +1,105 @@
+/* App shell: top bar, login, settings. Classes are prefixed `.app-`. */
+
+.app-splash {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+.app-shell {
+  max-width: 640px;
+  margin: 0 auto;
+  min-height: 100dvh;
+}
+
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + 0.75rem) var(--page-x) 0.5rem;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.app-topbar h1 {
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.app-me {
+  background: none;
+  border: 0;
+  padding: 5px;
+  min-width: var(--tap);
+  min-height: var(--tap);
+}
+
+.app-login {
+  min-height: 100dvh;
+  max-width: 380px;
+  margin: 0 auto;
+  padding: calc(var(--safe-top) + 3rem) 1.5rem 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+}
+.app-login h1 {
+  font-size: 2rem;
+  font-weight: 800;
+}
+.app-login__logo {
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+}
+.app-login__form {
+  width: 100%;
+  display: grid;
+  gap: 0.9rem;
+  margin: 1.5rem 0 1rem;
+  text-align: left;
+}
+
+.app-settings {
+  padding: 0 var(--page-x) calc(2rem + var(--safe-bottom));
+  display: grid;
+  gap: 1rem;
+}
+.app-settings__back {
+  justify-self: start;
+  color: var(--accent);
+  padding-left: 0;
+}
+.app-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.app-swatch {
+  background: none;
+  border: 3px solid transparent;
+  border-radius: 50%;
+  padding: 2px;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  display: grid;
+  place-items: center;
+}
+.app-swatch.is-active {
+  border-color: var(--text);
+}
+.app-members {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.app-members li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}

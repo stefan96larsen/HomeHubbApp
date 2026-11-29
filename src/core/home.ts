@@ -1,0 +1,26 @@
+import { createContext, useContext } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import type { Household, Member } from './types'
+
+export interface HomeState {
+  session: Session | null
+  ready: boolean
+  me: Member | null
+  household: Household | null
+  members: Member[]
+  /** Set when the logged-in user has no household membership row. */
+  setupError: string | null
+  refreshMembers: () => Promise<void>
+  updateMe: (patch: Partial<Pick<Member, 'display_name' | 'color'>>) => Promise<string | null>
+  /** Returns an error message, or null on success. */
+  signIn: (email: string, password: string) => Promise<string | null>
+  signOut: () => Promise<void>
+}
+
+export const HomeContext = createContext<HomeState | null>(null)
+
+export function useHome(): HomeState {
+  const ctx = useContext(HomeContext)
+  if (!ctx) throw new Error('useHome must be used inside <HomeProvider>')
+  return ctx
+}
