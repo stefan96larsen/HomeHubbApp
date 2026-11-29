@@ -597,3 +597,64 @@ p {
   background: var(--accent);
   transition: width 0.3s var(--ease);
 }
+
+/* ---------- SortableList ---------- */
+.ui-sortable {
+  position: relative; /* rows measure their offsetTop against the list */
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+.ui-sortable__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding-left: 0.85rem;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+.ui-sortable__row + .ui-sortable__row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0.85rem;
+  right: 0;
+  border-top: 0.5px solid var(--line);
+}
+.ui-sortable.is-sorting .ui-sortable__row {
+  transition: transform 0.2s var(--ease);
+}
+.ui-sortable.is-sorting .ui-sortable__row::before {
+  display: none;
+}
+.ui-sortable__row.is-dragging {
+  z-index: 2;
+  transition: none;
+  background: var(--surface-3);
+  box-shadow: var(--shadow-float);
+}
+.ui-sortable__content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.ui-sortable__handle {
+  width: var(--tap);
+  height: var(--tap);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  touch-action: none; /* the finger drags the row, not the page */
+  cursor: grab;
+}
+.ui-sortable.is-sorting .ui-sortable__handle {
+  cursor: grabbing;
+}

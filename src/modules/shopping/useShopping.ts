@@ -4,7 +4,7 @@ import { isRetryable, supabase } from '../../core/supabase'
 import { load, save } from '../../core/storage'
 import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
 import { nameKey, normaliseAmount } from './amount'
-import { moveFavorite as reorder, nextSortOrder, sortFavorites } from './favorites'
+import { nextSortOrder, renumber, sortFavorites } from './favorites'
 import { applyOps, upsertById, type Op } from './queue'
 
 /**
@@ -342,15 +342,26 @@ export function useShopping(householdId: string | null, userId: string | null) {
     [settle],
   )
 
-  const moveFavorite = useCallback(
-    async (id: string, dir: -1 | 1) => {
-      const changed = reorder(favorites, id, dir)
+  /** After dragging the favourites into a new order. */
+  const reorderFavorites = useCallback(
+    async (ordered: Favorite[]) => {
+      const changed = renumber(ordered)
       if (changed.length === 0) return null
-      setFavorites((list) => sortFavorites(list.map((f) => changed.find((c) => c.id === f.id) ?? f)))
+      setFavorites((list) => list.map((f) => changed.find((c) => c.id === f.id) ?? f))
       const results = await Promise.all(changed.map((f) => supabase.from('favorites').update({ sort_order: f.sort_order }).eq('id', f.id)))
       return settle(results.find((r) => r.error)?.error ?? null)
     },
-    [favorites, settle],
+    [settle],
+  )
+
+  /** A store's walking route: the category ids in the order you meet them. */
+  const setStoreOrder = useCallback(
+    async (storeId: string, categoryIds: string[]) => {
+      setStores((list) => list.map((s) => (s.id === storeId ? { ...s, category_order: categoryIds } : s)))
+      const { error } = await supabase.from('stores').update({ category_order: categoryIds }).eq('id', storeId)
+      return settle(error)
+    },
+    [settle],
   )
 
   /** Remember an amount for an item (added without asking next time), or forget it (null). */
@@ -397,7 +408,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
     forgetSuggestion,
     addFavorite,
     removeFavorite,
-    moveFavorite,
+    reorderFavorites,
+    setStoreOrder,
     setDefaultAmount,
     defaultFor,
     refresh: fetchAll,

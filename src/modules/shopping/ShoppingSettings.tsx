@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ModuleProps } from '../../core/module'
-import { Button, Card, Chips, Icon, IconButton, TextInput } from '../../ui'
+import { Button, Card, Chips, Icon, IconButton, SortableList, TextInput } from '../../ui'
 import { useStoreSettings } from './useStoreSettings'
 
 /** Shopping's cards on the Settings screen: store walking order and the list of stores. */
@@ -11,7 +11,10 @@ export function ShoppingSettings({ householdId }: ModuleProps) {
 
   return (
     <>
-      <Card title="Rækkefølge i butikken" hint="Vælg en butik, og sæt kategorierne i den rækkefølge, du går rundt i den.">
+      <Card
+        title="Rækkefølge i butikken"
+        hint="Vælg en butik, og træk i ≡, så afdelingerne står i den rækkefølge, du går rundt i den. Du kan også gøre det direkte fra Indkøb."
+      >
         {s.error && <p className="error small">{s.error}</p>}
         <Chips
           label="Butik"
@@ -20,9 +23,14 @@ export function ShoppingSettings({ householdId }: ModuleProps) {
           onChange={s.setStoreId}
           options={s.stores.map((st) => ({ value: st.id, label: st.name }))}
         />
-        <ul className="shopping-cats">
-          {s.ordered.map((c, i) => (
-            <li key={c.id}>
+        <SortableList
+          label={`Afdelinger i ${s.store?.name ?? 'butikken'}`}
+          items={s.ordered}
+          getKey={(c) => c.id}
+          getLabel={(c) => c.name}
+          onReorder={(list) => void s.reorder(list.map((c) => c.id))}
+          renderItem={(c) => (
+            <>
               <input
                 className="shopping-cats__name"
                 defaultValue={c.name}
@@ -30,12 +38,6 @@ export function ShoppingSettings({ householdId }: ModuleProps) {
                 aria-label="Kategoriens navn"
                 onBlur={(e) => void s.renameCategory(c, e.target.value)}
               />
-              <IconButton label={`Flyt ${c.name} op`} disabled={i === 0} onClick={() => void s.move(i, -1)}>
-                <Icon name="arrow-up" size={18} />
-              </IconButton>
-              <IconButton label={`Flyt ${c.name} ned`} disabled={i === s.ordered.length - 1} onClick={() => void s.move(i, 1)}>
-                <Icon name="arrow-down" size={18} />
-              </IconButton>
               <IconButton
                 label={`Slet ${c.name}`}
                 onClick={() => {
@@ -44,9 +46,9 @@ export function ShoppingSettings({ householdId }: ModuleProps) {
               >
                 <Icon name="close" size={18} />
               </IconButton>
-            </li>
-          ))}
-        </ul>
+            </>
+          )}
+        />
         <form
           className="row"
           onSubmit={(e) => {

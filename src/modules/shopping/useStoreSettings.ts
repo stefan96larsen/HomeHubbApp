@@ -40,11 +40,9 @@ export function useStoreSettings(householdId: string) {
     if (e) setError(e.message)
   }
 
-  const move = async (index: number, dir: -1 | 1) => {
-    const other = index + dir
-    if (!store || other < 0 || other >= ordered.length) return
-    const ids = ordered.map((c) => c.id)
-    ;[ids[index], ids[other]] = [ids[other], ids[index]]
+  /** After a drag: the store's categories in their new walking order. */
+  const reorder = async (ids: string[]) => {
+    if (!store) return
     setStores((list) => list.map((s) => (s.id === store.id ? { ...s, category_order: ids } : s)))
     const { error: e } = await supabase.from('stores').update({ category_order: ids }).eq('id', store.id)
     if (e) {
@@ -100,5 +98,5 @@ export function useStoreSettings(householdId: string) {
     await load()
   }
 
-  return { stores, store, ordered, error, setStoreId, move, renameCategory, removeCategory, addCategory, addStore, removeStore }
+  return { stores, store, ordered, error, setStoreId, reorder, renameCategory, removeCategory, addCategory, addStore, removeStore }
 }

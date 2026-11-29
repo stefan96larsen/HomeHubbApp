@@ -3,7 +3,7 @@
 Our family hub. Version 1 is a shared shopping list that works like an app on every iPhone, with no App Store needed.
 
 - Live sync: tick something off and it disappears on everyone's phone.
-- Grouped by category in the walking order of the store you pick (Netto, Meny, Rema 1000, 365discount; editable).
+- Grouped by category in the walking order of the store you pick (Netto, Meny, Rema 1000, 365discount). Tap the route icon next to the store name to drag the sections into the order you meet them, from **Indgang** to **Kasse** — the list follows at once.
 - In Danish, compact and native-looking, dark mode by default (Indstillinger → Udseende for Lys / Automatisk).
 - **Favoritter**: the star in the add bar opens your fixed list of everyday groceries; one tap adds one.
 - **Antal**: adding something asks how many (1–5 or another amount). Switch on **Husk antal** and it's added with that amount from then on; switch it off to be asked again. Tap the amount on a row to change it.
