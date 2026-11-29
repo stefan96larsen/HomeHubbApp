@@ -1,0 +1,6 @@
+/* Forbrug module. Every class starts with `.spending-`; colours only via tokens (var(--…)). */
+.spending-page {
+  padding: 0 var(--page-x) calc(2rem + var(--safe-bottom));
+  display: grid;
+  gap: 1rem;
+}
