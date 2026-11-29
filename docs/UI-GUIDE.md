@@ -50,6 +50,8 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | On/off setting                     | `<Toggle label hint checked onChange>`                        |
 | Form input with label              | `<Field>` / `<SelectField>`; inline input: `<TextInput>`      |
 | Swipe-to-delete list row           | `<SwipeRow onSwipe actionLabel="Slet">`                       |
+| User-defined order (drag ≡)        | `<SortableList items getKey getLabel renderItem onReorder>`   |
+| A share of a total (bar)           | `<Meter value label>`                                         |
 | Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`              |
 | A family member                    | `<Avatar member>`                                             |
 | Nothing to show / loading          | `<EmptyState icon title>`                                     |
@@ -74,6 +76,7 @@ Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles
 - [ ] Works one-handed: main action at the bottom, ≥ 44 px targets, compact rows
 - [ ] Built from kit components and kit icons; no emoji; no new colours; module-prefixed classes
 - [ ] Empty, loading, offline and error states handled (`EmptyState`, `error` text, `Toast`)
+- [ ] Ordering is done by dragging (`SortableList`), not ↑/↓ buttons; an "add" field for a growing list sits in the Sheet `toolbar` so it never scrolls away
 - [ ] Destructive actions can be undone (`Toast` with "Fortryd") or ask first
 - [ ] Looks right in dark **and** light, on a 390 px wide screen
 - [ ] Text is short, Danish, sentence case, verb-first buttons
