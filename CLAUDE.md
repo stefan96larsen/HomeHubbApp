@@ -89,8 +89,9 @@ Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, a
 - [x] Supabase project created, migrations 0001 + 0002 applied, RLS verified with simulated users
 - [x] Private GitHub repo `stefan96larsen/HomeHubbApp` (Claude GitHub app has access)
 - [x] v1 app built (login, live list, store switcher, usual items, auto-category, offline queue, settings)
-- [x] Cloudflare Worker `homehubb` connected to the repo (first `main` build fails until PR #1 is merged)
-- [ ] Supabase: disable public sign-ups, add family users (README step 2)
+- [x] Cloudflare Worker `homehubb` connected to the repo; branch previews work (`previews` + `preview_urls` in wrangler.jsonc, Preview URLs on), e.g. https://setup-project-brief-homehubb.stefan96larsen.workers.dev. First `main` build fails until PR #1 is merged.
+- [x] Supabase: public sign-ups disabled, "Confirm email" off
+- [ ] Supabase: add family users (Authentication → Users → Add user, auto-confirm)
 - [x] Weekly offers from eTilbudsavis (Netto, Meny, Rema 1000, 365discount), twice a week, 709 offers on first run
 - [ ] Verify end-to-end on a real iPhone; adjust store layouts in Settings
 - Family shops at: Netto (most), Meny, Rema 1000, 365discount
