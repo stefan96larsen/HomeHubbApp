@@ -4,13 +4,14 @@ import type { Category, HistoryEntry } from '../../core/types'
  * Guesses a category for a new item.
  * 1. If the family has added this item before, reuse the category it had last time
  *    (so a manual correction is remembered forever).
- * 2. Otherwise match Danish/English keywords against the default category names.
- * 3. Otherwise "Other".
+ * 2. Otherwise match Danish/English keywords against the default category names
+ *    (Danish names; the English names of the first version still work).
+ * 3. Otherwise "Andet".
  */
 
 const KEYWORDS: Array<[string, string[]]> = [
   [
-    'Baby & pets',
+    'Baby & kæledyr',
     [
       'ble',
       'bleer',
@@ -30,9 +31,9 @@ const KEYWORDS: Array<[string, string[]]> = [
       'godbidder',
     ],
   ],
-  ['Frozen', ['frost', 'frozen', 'frossen', 'frosne', 'is', 'ice cream', 'pizza', 'ærter', 'peas', 'pommes', 'fries', 'fiskepinde']],
+  ['Frost', ['frost', 'frozen', 'frossen', 'frosne', 'is', 'ice cream', 'pizza', 'ærter', 'peas', 'pommes', 'fries', 'fiskepinde']],
   [
-    'Pasta, rice & cans',
+    'Pasta, ris & konserves',
     [
       'pasta',
       'spaghetti',
@@ -66,9 +67,9 @@ const KEYWORDS: Array<[string, string[]]> = [
       'tomatpuré',
     ],
   ],
-  ['Cheese', ['ost', 'cheese', 'mozzarella', 'parmesan', 'feta', 'cheddar', 'brie', 'halloumi', 'flødeost', 'hytteost', 'cottage']],
+  ['Ost', ['ost', 'cheese', 'mozzarella', 'parmesan', 'feta', 'cheddar', 'brie', 'halloumi', 'flødeost', 'hytteost', 'cottage']],
   [
-    'Dairy & eggs',
+    'Mejeri & æg',
     [
       'mælk',
       'milk',
@@ -91,7 +92,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Cold cuts & ready meals',
+    'Pålæg & færdigretter',
     [
       'pålæg',
       'skinke',
@@ -108,7 +109,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Meat & fish',
+    'Kød & fisk',
     [
       'hakket',
       'hakkebøf',
@@ -145,7 +146,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Fruit & vegetables',
+    'Frugt & grønt',
     [
       'æble',
       'apple',
@@ -219,7 +220,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Bread & bakery',
+    'Brød & bagværk',
     [
       'brød',
       'bread',
@@ -241,7 +242,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Breakfast & baking',
+    'Morgenmad & bagning',
     [
       'havregryn',
       'oats',
@@ -275,7 +276,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Spices, oils & sauces',
+    'Krydderier, olie & saucer',
     [
       'salt',
       'peber',
@@ -310,7 +311,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Snacks & sweets',
+    'Snacks & slik',
     [
       'chips',
       'slik',
@@ -334,7 +335,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Drinks',
+    'Drikkevarer',
     [
       'vand',
       'water',
@@ -356,7 +357,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Household & cleaning',
+    'Husholdning & rengøring',
     [
       'toiletpapir',
       'toilet paper',
@@ -394,7 +395,7 @@ const KEYWORDS: Array<[string, string[]]> = [
     ],
   ],
   [
-    'Personal care',
+    'Personlig pleje',
     [
       'shampoo',
       'balsam',
@@ -469,6 +470,25 @@ function matches(text: string, keyword: string): boolean {
   })
 }
 
+/** Danish default category name -> its English name from the first version. */
+const ENGLISH_NAME: Record<string, string> = {
+  'Frugt & grønt': 'Fruit & vegetables',
+  'Brød & bagværk': 'Bread & bakery',
+  'Kød & fisk': 'Meat & fish',
+  'Pålæg & færdigretter': 'Cold cuts & ready meals',
+  'Mejeri & æg': 'Dairy & eggs',
+  Ost: 'Cheese',
+  'Pasta, ris & konserves': 'Pasta, rice & cans',
+  'Morgenmad & bagning': 'Breakfast & baking',
+  'Krydderier, olie & saucer': 'Spices, oils & sauces',
+  'Snacks & slik': 'Snacks & sweets',
+  Drikkevarer: 'Drinks',
+  Frost: 'Frozen',
+  'Husholdning & rengøring': 'Household & cleaning',
+  'Personlig pleje': 'Personal care',
+  'Baby & kæledyr': 'Baby & pets',
+}
+
 export function guessCategory(name: string, categories: Category[], history: HistoryEntry[]): string | null {
   const key = name.trim().toLowerCase()
   const known = history.find((h) => h.name_key === key)
@@ -476,11 +496,12 @@ export function guessCategory(name: string, categories: Category[], history: His
 
   const text = normalise(name)
   const byName = new Map(categories.map((c) => [c.name.toLowerCase(), c.id]))
+  const find = (danish: string) => byName.get(danish.toLowerCase()) ?? byName.get((ENGLISH_NAME[danish] ?? '').toLowerCase())
   for (const [catName, words] of KEYWORDS) {
-    const id = byName.get(catName.toLowerCase())
+    const id = find(catName)
     if (id && words.some((w) => matches(text, w))) return id
   }
-  return byName.get('other') ?? null
+  return byName.get('andet') ?? byName.get('other') ?? null
 }
 
 /** "2 milk", "2x milk", "500 g mince", "milk x2" -> { name, quantity } */

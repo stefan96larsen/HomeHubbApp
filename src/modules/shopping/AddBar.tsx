@@ -1,65 +1,87 @@
 import { useMemo, useRef, useState } from 'react'
-import type { Category, HistoryEntry, ShoppingItem } from '../../core/types'
-import { IconButton } from '../../ui'
+import type { Category, Favorite, HistoryEntry, ShoppingItem } from '../../core/types'
+import { Icon, IconButton } from '../../ui'
+import { nameKey } from './amount'
 import { guessCategory, parseQuantity } from './categorize'
 
 interface Props {
   categories: Category[]
   history: HistoryEntry[]
+  favorites: Favorite[]
   items: ShoppingItem[]
-  onAdd: (input: { name: string; quantity: string | null; category_id: string | null }) => void
+  /**
+   * quantity is null when none was typed: the page then asks (or uses the default).
+   * Returns false when it is asking, so the keyboard gets out of the way.
+   */
+  onAdd: (name: string, quantity: string | null) => boolean
   onForget: (nameKey: string) => void
+  onOpenFavorites: () => void
 }
 
-export function AddBar({ categories, history, items, onAdd, onForget }: Props) {
+interface Suggestion {
+  key: string
+  name: string
+}
+
+export function AddBar({ categories, history, favorites, items, onAdd, onForget, onOpenFavorites }: Props) {
   const [text, setText] = useState('')
   const [focused, setFocused] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const onList = useMemo(() => new Set(items.filter((i) => !i.checked).map((i) => i.name.trim().toLowerCase())), [items])
+  const onList = useMemo(() => new Set(items.filter((i) => !i.checked).map((i) => nameKey(i.name))), [items])
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories])
 
   const { name: typedName, quantity } = parseQuantity(text)
-  const query = typedName.trim().toLowerCase()
+  const query = nameKey(typedName)
 
-  const suggestions = useMemo(() => {
-    const pool = history.filter((h) => !onList.has(h.name_key))
-    // Empty input: the family's most-bought items first, one tap to add.
-    if (!query)
-      return pool
-        .slice()
+  // Empty input: the favourites (or, until there are some, the most-bought items).
+  // Typing: matching items the family has bought before.
+  const { title, list } = useMemo((): { title: string; list: Suggestion[] } => {
+    if (!query) {
+      const favs = favorites.filter((f) => !onList.has(f.name_key)).map((f) => ({ key: f.name_key, name: f.name }))
+      if (favorites.length > 0) return { title: 'Favoritter', list: favs }
+      const top = history
+        .filter((h) => !onList.has(h.name_key))
         .sort((a, b) => b.use_count - a.use_count)
-        .slice(0, 18)
-    return pool
-      .filter((h) => h.name_key.includes(query) && h.name_key !== query)
+        .slice(0, 12)
+      return { title: 'Ofte købt', list: top.map((h) => ({ key: h.name_key, name: h.name })) }
+    }
+    const matches = history
+      .filter((h) => !onList.has(h.name_key) && h.name_key.includes(query) && h.name_key !== query)
       .sort((a, b) => Number(b.name_key.startsWith(query)) - Number(a.name_key.startsWith(query)) || b.use_count - a.use_count)
       .slice(0, 6)
-  }, [history, onList, query])
+    return { title: 'Forslag', list: matches.map((h) => ({ key: h.name_key, name: h.name })) }
+  }, [favorites, history, onList, query])
 
   const submit = (name: string, qty: string | null) => {
     if (!name.trim()) return
-    onAdd({ name: name.trim(), quantity: qty, category_id: guessCategory(name, categories, history) })
+    const added = onAdd(name.trim(), qty)
     setText('')
-    inputRef.current?.focus()
+    if (added) inputRef.current?.focus()
+    else inputRef.current?.blur()
   }
 
   const guessed = query ? catById.get(guessCategory(typedName, categories, history) ?? '') : undefined
 
   return (
     <div className="shopping-addbar">
-      {focused && suggestions.length > 0 && (
+      {focused && list.length > 0 && (
         <div className="shopping-suggest" onMouseDown={(e) => e.preventDefault()}>
-          <div className="shopping-suggest__title">{query ? 'Suggestions' : 'Usual items'}</div>
+          <p className="shopping-suggest__title">{title}</p>
           <div className={query ? 'shopping-suggest__list' : 'shopping-suggest__chips'}>
-            {suggestions.map((s) => (
-              <span key={s.name_key} className={query ? 'shopping-suggest__row' : 'shopping-suggest__chip'}>
+            {list.map((s) => (
+              <span key={s.key} className={query ? 'shopping-suggest__row' : 'shopping-suggest__chip'}>
                 <button type="button" className="shopping-suggest__pick" onClick={() => submit(s.name, quantity)}>
-                  <span>{catById.get(s.category_id ?? '')?.emoji ?? '🛒'}</span>
+                  {!query && (
+                    <span className="shopping-plus">
+                      <Icon name="plus" size={14} strokeWidth={2.2} />
+                    </span>
+                  )}
                   {s.name}
                 </button>
                 {query && (
-                  <IconButton label={`Forget ${s.name}`} onClick={() => onForget(s.name_key)}>
-                    ×
+                  <IconButton label={`Glem ${s.name}`} onClick={() => onForget(s.key)}>
+                    <Icon name="close" size={16} />
                   </IconButton>
                 )}
               </span>
@@ -74,6 +96,9 @@ export function AddBar({ categories, history, items, onAdd, onForget }: Props) {
           submit(typedName, quantity)
         }}
       >
+        <IconButton label="Favoritter" className="shopping-addbar__fav" onClick={onOpenFavorites}>
+          <Icon name="star" size={22} />
+        </IconButton>
         <input
           ref={inputRef}
           value={text}
@@ -81,19 +106,15 @@ export function AddBar({ categories, history, items, onAdd, onForget }: Props) {
           onFocus={() => setFocused(true)}
           // Delay hiding so a tap on a suggestion still registers on iOS.
           onBlur={() => window.setTimeout(() => setFocused(document.activeElement === inputRef.current), 250)}
-          placeholder="Add item… (e.g. 2 milk)"
+          placeholder="Tilføj vare"
           enterKeyHint="done"
           autoComplete="off"
           autoCorrect="on"
-          aria-label="Add item"
+          aria-label="Tilføj vare"
         />
-        {guessed && (
-          <span className="shopping-addbar__guess" title="Category">
-            {guessed.emoji}
-          </span>
-        )}
-        <IconButton type="submit" tone="accent" className="shopping-addbar__add" label="Add" disabled={!query}>
-          +
+        {guessed && <span className="shopping-addbar__guess">{guessed.name}</span>}
+        <IconButton type="submit" tone="accent" className="shopping-addbar__add" label="Tilføj" disabled={!query}>
+          <Icon name="plus" size={20} strokeWidth={2.4} />
         </IconButton>
       </form>
     </div>

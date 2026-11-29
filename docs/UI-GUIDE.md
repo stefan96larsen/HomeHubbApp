@@ -1,32 +1,37 @@
 # HomeHubb UI guide
 
-HomeHubb is used **with one hand, in a shop, often in a hurry**. Every screen should feel like the Shopping list.
+HomeHubb is used **with one hand, in a shop, often in a hurry**. It should feel like a calm, native iPhone app
+you paid for, not a web page. Every screen should feel like the shopping list.
 Rules marked **[CI]** are enforced automatically; the rest are checked in review.
 
 ## Principles
 
 1. **One job per screen.** The page shows the list/content; details and secondary tasks open in a **Sheet** from the bottom.
-2. **Thumb zone.** The main action lives at the **bottom** (like the add bar). Top of the screen = title + context only.
-3. **Big targets.** Every tap target is at least **44 × 44 px** (`--tap`). Rows are ≥ 56 px high.
-4. **Tap the thing itself.** Tapping a row does the obvious action (tick off); the `⋯` button opens the details sheet.
-5. **Dark first.** Design in dark mode (the default), then check light. Never hard-code a colour.
-6. **Calm, not busy.** At most one accent-coloured element per row; secondary info in `muted` text; emojis for categories, not decoration.
-7. **Plain English, short.** Buttons are verbs ("Add", "Clear bought", "Save"); no jargon.
+2. **Thumb zone.** The main action lives at the **bottom** (like the add bar). Top of the screen = large title + context only.
+3. **Compact but tappable.** Every tap target is at least **44 × 44 px** (`--tap`); list rows are ~46 px high. Keep padding tight.
+4. **Tap the thing itself.** Tapping a row does the obvious action (tick off); the amount on the right opens the amount picker;
+   swiping a row to the left deletes it (with "Fortryd"); `⋯` opens the details sheet.
+5. **Dark first.** Design in dark mode (the default, pure black), then check light. Never hard-code a colour.
+6. **One accent, used for actions.** The amber `--accent` marks what you act on (check marks, the add button, the chosen amount).
+   Everything else is greys. Secondary info in `muted` text.
+7. **Icons, not emoji.** Use `<Icon name>` from the kit (thin line icons, `currentColor`). No emoji in the interface.
+8. **Short Danish labels.** The app is in Danish. Buttons are verbs ("Tilføj", "Ryd købte", "Gem", "Fortryd");
+   sentence case, no all-caps labels, no jargon.
 
 ## Page anatomy
 
 ```
 ┌───────────────────────────────┐
-│ Title                  (me)   │  app top bar (provided by the shell)
-│ [Chip][Chip][Chip] →          │  optional: Chips to switch context (store, week…)
-│ status line · small actions   │  optional: muted one-liner
+│ Indkøb                  (me)  │  large title (provided by the shell)
+│ 12 varer          ☁ Gemmer…   │  muted one-liner: count, sync state
+│ [Netto][Meny][Rema] →         │  optional: Chips to switch context
 │                               │
-│ GROUP TITLE                   │  content: grouped cards/lists
+│ Frugt & grønt                 │  small muted group label, sentence case
 │ ┌───────────────────────────┐ │
-│ │ ○ Row                 ⋯   │ │
+│ │ ○ Bananer          [5]  ⋯ │ │  inset grouped list, hairline dividers
 │ └───────────────────────────┘ │
 │                               │
-│ [ main action, bottom-fixed ] │  thumb zone
+│ (☆  Tilføj vare          (+)) │  main action, bottom-fixed (thumb zone)
 └───────────────────────────────┘
 ```
 
@@ -35,13 +40,17 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | Need                                | Use                                                           |
 | ----------------------------------- | ------------------------------------------------------------- |
 | Any button with text                | `<Button variant="primary/secondary/ghost/danger" size wide>` |
-| Icon-only button (⋯ ↑ × +)          | `<IconButton label="…">` (label is required for VoiceOver)    |
+| Icon-only button                    | `<IconButton label="…"><Icon name="…" /></IconButton>`        |
+| An icon                             | `<Icon name size filled>` (add new shapes to `Icon.tsx`)      |
 | Details / secondary task            | `<Sheet title onClose toolbar footer tall>`                   |
 | A group of settings or content      | `<Card title hint>`                                           |
 | Pick one of several (stores, weeks) | `<Chips>` (scrolling row) / `<Segmented>` (2–3 equal options) |
+| On/off setting                      | `<Toggle label hint checked onChange>`                        |
 | Form input with label               | `<Field>` / `<SelectField>`; inline input: `<TextInput>`      |
+| Swipe-to-delete list row            | `<SwipeRow onSwipe actionLabel="Slet">`                       |
+| Short message / undo                | `<Toast message actionLabel="Fortryd" onAction>`              |
 | A family member                     | `<Avatar member>`                                             |
-| Nothing to show / loading           | `<EmptyState emoji title>`                                    |
+| Nothing to show / loading           | `<EmptyState icon title>`                                     |
 | Member colour choices               | `MEMBER_COLORS`                                               |
 
 Utility classes available everywhere: `muted`, `small`, `tiny`, `error`, `spacer`, `row`, `stack`.
@@ -49,16 +58,20 @@ Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles
 
 ## Styling rules [CI]
 
-- **Colours only from tokens** (`var(--bg)`, `--surface`, `--surface-2`, `--text`, `--muted`, `--line`, `--accent`, `--deal`, `--warn`, `--danger`, …) defined in `src/ui/tokens.css`. No hex/rgb/named colours anywhere else.
+- **Colours only from tokens** (`var(--bg)`, `--surface`, `--surface-2`, `--surface-3`, `--text`, `--muted`, `--line`, `--accent`,
+  `--warn`, `--danger`, …) defined in `src/ui/tokens.css`. No hex/rgb/named colours anywhere else.
+- **Type sizes from tokens:** `--text-body` (17px), `--text-sub` (15px), `--text-label` (13px); the large title is 34px.
 - **Module classes are prefixed** with the module id: `.shopping-item`, `.meals-day`. State classes use `is-*` (`is-checked`, `is-active`).
+  Don't style kit classes (`.ui-*`) from a module; wrap the element in a module class instead.
 - **No bare element selectors** in module/app CSS (`button {}` would restyle every module).
 - **No inline `style=`** outside the kit.
-- Spacing/shape via tokens: `--page-x`, `--radius`, `--radius-sm`, `--tap`, `--safe-top`, `--safe-bottom`.
+- Spacing/shape via tokens: `--page-x`, `--radius`, `--radius-sm`, `--tap`, `--safe-top`, `--safe-bottom`, `--ease`.
 
 ## Checklist for a new screen
 
-- [ ] Works one-handed: main action at the bottom, ≥ 44 px targets
-- [ ] Built from kit components; no new colours; module-prefixed classes
-- [ ] Empty, loading, offline and error states handled (`EmptyState`, `error` text)
+- [ ] Works one-handed: main action at the bottom, ≥ 44 px targets, compact rows
+- [ ] Built from kit components and kit icons; no emoji; no new colours; module-prefixed classes
+- [ ] Empty, loading, offline and error states handled (`EmptyState`, `error` text, `Toast`)
+- [ ] Destructive actions can be undone (`Toast` with "Fortryd") or ask first
 - [ ] Looks right in dark **and** light, on a 390 px wide screen
-- [ ] Text is short, English, verb-first buttons
+- [ ] Text is short, Danish, sentence case, verb-first buttons

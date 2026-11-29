@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useHome } from '../core/home'
-import { Avatar, Button, Chips } from '../ui'
+import { Avatar, Button, Chips, Icon } from '../ui'
 import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
@@ -16,11 +16,11 @@ export function App() {
   if (setupError && !household) {
     return (
       <main className="app-login">
-        <h1>Almost there</h1>
+        <h1>Næsten klar</h1>
         <p>{setupError}</p>
-        <p className="muted small">Ask the admin to check the members table in Supabase.</p>
+        <p className="muted small">Bed den, der har sat HomeHubb op, om at tjekke medlemstabellen i Supabase.</p>
         <Button wide onClick={() => void signOut()}>
-          Sign out
+          Log ud
         </Button>
       </main>
     )
@@ -29,7 +29,7 @@ export function App() {
   if (!household) {
     return (
       <div className="app-splash">
-        <p className="muted">Loading…</p>
+        <p className="muted">Henter…</p>
       </div>
     )
   }
@@ -39,21 +39,16 @@ export function App() {
   return (
     <div className="app-shell">
       <header className="app-topbar">
-        <h1>{settingsOpen ? 'Settings' : active.title}</h1>
+        <h1>{settingsOpen ? 'Indstillinger' : active.title}</h1>
         {!settingsOpen && (
-          <button type="button" className="app-me" onClick={() => setSettingsOpen(true)} aria-label="Settings">
-            {me ? <Avatar member={me} size="lg" /> : '⚙️'}
+          <button type="button" className="app-me" onClick={() => setSettingsOpen(true)} aria-label="Indstillinger">
+            {me ? <Avatar member={me} size="lg" /> : <Icon name="more" />}
           </button>
         )}
       </header>
 
       {!settingsOpen && MODULES.length > 1 && (
-        <Chips
-          label="Section"
-          value={active.id}
-          onChange={setModuleId}
-          options={MODULES.map((m) => ({ value: m.id, label: `${m.icon} ${m.title}` }))}
-        />
+        <Chips label="Sektion" value={active.id} onChange={setModuleId} options={MODULES.map((m) => ({ value: m.id, label: m.title }))} />
       )}
 
       {settingsOpen ? (

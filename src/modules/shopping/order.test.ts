@@ -10,7 +10,6 @@ const store = (order: string[]): Store => ({
   name: 'Rema',
   category_order: order,
   sort_order: 0,
-  tjek_dealer_id: null,
 })
 
 describe('orderCategories', () => {

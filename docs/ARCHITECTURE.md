@@ -44,7 +44,7 @@ A module is a folder `src/modules/<id>/` with:
 | `<logic>.test.ts`          | At least one test file per module.                                                       |
 | `<id>.css`                 | Styles; **every class starts with `.<id>-`**, colours only via tokens.                   |
 
-Register it in `src/app/modules.ts`. Easiest: `npm run new:module -- <id> "<Title>" <emoji>` generates all of the above, already passing every check.
+Register it in `src/app/modules.ts`. Easiest: `npm run new:module -- <id> "<Title>"` generates all of the above, already passing every check.
 
 ## Data patterns
 

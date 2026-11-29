@@ -4,11 +4,12 @@ Our family hub. Version 1 is a shared shopping list that works like an app on ev
 
 - Live sync: tick something off and it disappears on everyone's phone.
 - Grouped by category in the walking order of the store you pick (Netto, Meny, Rema 1000, 365discount; editable).
-- "Usual items": your most-bought groceries appear first when you tap the add field.
-- Type `2 milk` or `500 g mince` and the amount is split out automatically; the category is guessed (Danish or English) and remembered when you correct it.
+- In Danish, compact and native-looking, dark mode by default (Indstillinger → Udseende for Lys / Automatisk).
+- **Favoritter**: the star in the add bar opens your fixed list of everyday groceries; one tap adds one.
+- **Antal**: adding something asks how many (1–5 or another amount). Switch on **Husk antal** and it's added with that amount from then on; switch it off to be asked again. Tap the amount on a row to change it.
+- Swipe a row to the left to delete it (**Fortryd** brings it back).
+- Type `2 mælk` or `500 g hakket oksekød` and the amount is split out automatically; the category is guessed (Danish or English) and remembered when you correct it.
 - Works without signal in the store; changes are saved when you're back online.
-- **Weekly offers** from Netto, Meny, Rema 1000 and 365discount: a 🏷 tag shows when something on the list is on offer, and **Deals** lists offers on your usual items (or search all offers).
-- Dark mode by default (Settings → Appearance for Light / Automatic).
 
 **Stack:** Vite + React + TypeScript PWA · Supabase (Postgres, Auth, Realtime, pg_cron, pg_net) · Cloudflare Workers (static assets) · GitHub Actions keep-alive.
 
@@ -46,9 +47,11 @@ Supabase pauses free projects after a week of inactivity. `.github/workflows/kee
 If a ping ever fails, GitHub emails you; open the Supabase dashboard and click **Restore project** (data is kept).
 You can run it by hand under **Actions → Keep Supabase awake → Run workflow**.
 
-## Weekly offers (tilbud)
+## Weekly offers (tilbud) — paused
 
-A database job (`pg_cron` job **fetch-offers**, see `supabase/migrations/0004_offers_in_database.sql`) runs every **Monday and Thursday from 06:00** Danish time. It reads the public eTilbudsavis leaflet data for every store that has a `tjek_dealer_id` and saves the offers in the `offers` table (old ones are removed automatically). It's free: it runs inside the Supabase database, no extra services or keys.
+The offers feature is switched off for now: it's gone from the app and the job was unscheduled in `supabase/migrations/0005_favorites_defaults_danish.sql` (the tables and fetch function are kept). To turn fetching back on, run in the SQL Editor: `select cron.schedule('fetch-offers', '*/5 5 * * 1,4', 'select private.offers_tick()');` and bring the UI back from git history (commit before 0005).
+
+How it worked: a database job (`pg_cron` job **fetch-offers**, see `supabase/migrations/0004_offers_in_database.sql`) runs every **Monday and Thursday from 06:00** Danish time. It reads the public eTilbudsavis leaflet data for every store that has a `tjek_dealer_id` and saves the offers in the `offers` table (old ones are removed automatically). It's free: it runs inside the Supabase database, no extra services or keys.
 
 - Check the last runs: Supabase → SQL Editor → `select * from offer_runs order by id desc limit 5;`
 - Run it by hand: `select private.offers_tick(true);` then `select private.offers_tick();` twice more, ~10 seconds apart.
@@ -66,7 +69,7 @@ Every pull request runs these checks (`.github/workflows/ci.yml`); merge only wh
 | Prettier                         | inconsistent formatting                                                                                                                                                                                        |
 | ESLint (`--max-warnings 0`)      | bugs such as unhandled promises, broken React hook usage                                                                                                                                                       |
 | TypeScript                       | type errors                                                                                                                                                                                                    |
-| Vitest                           | regressions in list logic, offline queue, category guessing, offer matching, store ordering                                                                                                                    |
+| Vitest                           | regressions in list logic, offline queue, category guessing, amounts, favourites, store ordering                                                                                                               |
 | `scripts/check-migrations.mjs`   | tables without Row Level Security, tables exposed to anonymous users, unsafe `security definer` functions, committed secret keys                                                                               |
 | `scripts/check-architecture.mjs` | modules reaching into each other, database calls inside components, colours outside the design tokens, inline styles, copies of UI-kit components, unscoped CSS, modules that don't follow the module contract |
 | Build                            | anything that would break the deployed app                                                                                                                                                                     |
@@ -98,7 +101,7 @@ Database changes go in a new file in `supabase/migrations/` (apply it in the Sup
 ### Adding a new module (meal plan, chores, …)
 
 ```bash
-npm run new:module -- meals "Meal plan" 🍽️
+npm run new:module -- meals "Madplan"
 ```
 
 This creates `src/modules/meals/` (page, data hook, logic + test, stylesheet, public `index.ts`) already following every rule, and registers it. A tab bar appears automatically once there are two modules. Read `docs/ARCHITECTURE.md` (code + database patterns) and `docs/UI-GUIDE.md` (how screens should look and behave) first.

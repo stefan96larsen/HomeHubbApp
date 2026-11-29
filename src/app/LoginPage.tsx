@@ -13,7 +13,7 @@ export function LoginPage() {
     <main className="app-login">
       <img src="/icons/icon-192.png" alt="" width={96} height={96} className="app-login__logo" />
       <h1>HomeHubb</h1>
-      <p className="muted">Our family&apos;s shopping list</p>
+      <p className="muted">Familiens indkøbsliste</p>
       <form
         className="app-login__form"
         onSubmit={(e) => {
@@ -27,7 +27,7 @@ export function LoginPage() {
         }}
       >
         <Field
-          label="Email"
+          label="E-mail"
           type="email"
           autoComplete="username"
           inputMode="email"
@@ -36,7 +36,7 @@ export function LoginPage() {
           required
         />
         <Field
-          label="Password"
+          label="Adgangskode"
           type="password"
           autoComplete="current-password"
           value={password}
@@ -45,10 +45,10 @@ export function LoginPage() {
         />
         {error && <p className="error">{error}</p>}
         <Button type="submit" variant="primary" wide disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? 'Logger ind…' : 'Log ind'}
         </Button>
       </form>
-      <p className="muted small">Ask whoever set up HomeHubb to create an account for you.</p>
+      <p className="muted small">Bed den, der har sat HomeHubb op, om at oprette en konto til dig.</p>
     </main>
   )
 }

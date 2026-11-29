@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ModuleProps } from '../../core/module'
-import { Button, Card, Chips, IconButton, TextInput } from '../../ui'
+import { Button, Card, Chips, Icon, IconButton, TextInput } from '../../ui'
 import { useStoreSettings } from './useStoreSettings'
 
 /** Shopping's cards on the Settings screen: store walking order and the list of stores. */
@@ -11,10 +11,10 @@ export function ShoppingSettings({ householdId }: ModuleProps) {
 
   return (
     <>
-      <Card title="Store layouts" hint="Pick a store and put the categories in the order you walk through it.">
+      <Card title="Rækkefølge i butikken" hint="Vælg en butik, og sæt kategorierne i den rækkefølge, du går rundt i den.">
         {s.error && <p className="error small">{s.error}</p>}
         <Chips
-          label="Store"
+          label="Butik"
           layout="wrap"
           value={s.store?.id ?? null}
           onChange={s.setStoreId}
@@ -24,32 +24,25 @@ export function ShoppingSettings({ householdId }: ModuleProps) {
           {s.ordered.map((c, i) => (
             <li key={c.id}>
               <input
-                className="shopping-cats__emoji"
-                defaultValue={c.emoji}
-                maxLength={4}
-                aria-label="Emoji"
-                onBlur={(e) => void s.renameCategory(c, 'emoji', e.target.value)}
-              />
-              <input
                 className="shopping-cats__name"
                 defaultValue={c.name}
                 maxLength={40}
-                aria-label="Category name"
-                onBlur={(e) => void s.renameCategory(c, 'name', e.target.value)}
+                aria-label="Kategoriens navn"
+                onBlur={(e) => void s.renameCategory(c, e.target.value)}
               />
-              <IconButton label="Move up" disabled={i === 0} onClick={() => void s.move(i, -1)}>
-                ↑
+              <IconButton label={`Flyt ${c.name} op`} disabled={i === 0} onClick={() => void s.move(i, -1)}>
+                <Icon name="arrow-up" size={18} />
               </IconButton>
-              <IconButton label="Move down" disabled={i === s.ordered.length - 1} onClick={() => void s.move(i, 1)}>
-                ↓
+              <IconButton label={`Flyt ${c.name} ned`} disabled={i === s.ordered.length - 1} onClick={() => void s.move(i, 1)}>
+                <Icon name="arrow-down" size={18} />
               </IconButton>
               <IconButton
-                label={`Delete ${c.name}`}
+                label={`Slet ${c.name}`}
                 onClick={() => {
-                  if (window.confirm(`Delete the category "${c.name}"? Items in it become uncategorised.`)) void s.removeCategory(c)
+                  if (window.confirm(`Slet kategorien "${c.name}"? Varer i den bliver uden kategori.`)) void s.removeCategory(c)
                 }}
               >
-                ×
+                <Icon name="close" size={18} />
               </IconButton>
             </li>
           ))}
@@ -61,25 +54,31 @@ export function ShoppingSettings({ householdId }: ModuleProps) {
             void s.addCategory(newCat).then((ok) => ok && setNewCat(''))
           }}
         >
-          <TextInput value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="New category" maxLength={40} />
-          <Button type="submit">Add</Button>
+          <TextInput
+            value={newCat}
+            onChange={(e) => setNewCat(e.target.value)}
+            placeholder="Ny kategori"
+            aria-label="Ny kategori"
+            maxLength={40}
+          />
+          <Button type="submit">Tilføj</Button>
         </form>
-        <p className="muted small">Renaming or deleting a category changes it for every store.</p>
+        <p className="muted tiny">Et nyt navn eller en slettet kategori gælder for alle butikker.</p>
       </Card>
 
-      <Card title="Stores">
+      <Card title="Butikker">
         <ul className="shopping-stores">
           {s.stores.map((st) => (
             <li key={st.id}>
               <span className="spacer">{st.name}</span>
               {s.stores.length > 1 && (
                 <IconButton
-                  label={`Remove ${st.name}`}
+                  label={`Fjern ${st.name}`}
                   onClick={() => {
-                    if (window.confirm(`Remove the store "${st.name}"?`)) void s.removeStore(st)
+                    if (window.confirm(`Fjern butikken "${st.name}"?`)) void s.removeStore(st)
                   }}
                 >
-                  ×
+                  <Icon name="close" size={18} />
                 </IconButton>
               )}
             </li>
@@ -92,8 +91,14 @@ export function ShoppingSettings({ householdId }: ModuleProps) {
             void s.addStore(newStore).then((ok) => ok && setNewStore(''))
           }}
         >
-          <TextInput value={newStore} onChange={(e) => setNewStore(e.target.value)} placeholder="New store, e.g. Lidl" maxLength={40} />
-          <Button type="submit">Add</Button>
+          <TextInput
+            value={newStore}
+            onChange={(e) => setNewStore(e.target.value)}
+            placeholder="Ny butik, fx Lidl"
+            aria-label="Ny butik"
+            maxLength={40}
+          />
+          <Button type="submit">Tilføj</Button>
         </form>
       </Card>
     </>

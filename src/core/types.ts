@@ -48,19 +48,20 @@ export interface Store {
   name: string
   category_order: string[]
   sort_order: number
-  tjek_dealer_id: string | null
 }
 
-export interface Offer {
+/** One entry in the family's fixed quick-add list. */
+export interface Favorite {
   id: string
-  dealer_id: string
-  dealer_name: string
-  heading: string
-  description: string | null
-  price: number | null
-  pre_price: number | null
-  quantity_text: string | null
-  image_url: string | null
-  run_from: string | null
-  run_till: string | null
+  household_id: string
+  name: string
+  name_key: string
+  sort_order: number
+}
+
+/** "Always add this many": an item added without asking for the amount. */
+export interface ItemDefault {
+  household_id: string
+  name_key: string
+  quantity: string
 }

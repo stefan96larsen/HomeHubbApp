@@ -3,59 +3,54 @@ import { useHome } from '../../core/home'
 import { load, save } from '../../core/storage'
 import type { ModuleProps } from '../../core/module'
 import type { ShoppingItem } from '../../core/types'
-import { Button, Chips, EmptyState } from '../../ui'
-import { orderCategories } from './order'
+import { Button, Chips, EmptyState, Icon, Toast } from '../../ui'
+import { nameKey } from './amount'
 import { AddBar } from './AddBar'
-import { DealsSheet } from './DealsSheet'
-import { EditSheet } from './EditSheet'
-import { bestOffer, matchOffers } from './match'
-import { useOffers } from './offers'
-import { ItemRow } from './ItemRow'
+import { AmountSheet } from './AmountSheet'
 import { guessCategory } from './categorize'
-import { useShopping, type SyncState } from './useShopping'
-
-const SYNC_LABEL: Record<SyncState, string> = {
-  synced: '',
-  syncing: 'Saving…',
-  offline: 'Offline: changes are saved when you are back online',
-}
+import { EditSheet } from './EditSheet'
+import { FavoritesSheet } from './FavoritesSheet'
+import { ItemRow } from './ItemRow'
+import { orderCategories } from './order'
+import { useShopping } from './useShopping'
+import { useUndoDelete } from './useUndoDelete'
 
 interface Section {
   key: string
   title: string
-  emoji: string
   items: ShoppingItem[]
 }
+
+/** Who the amount picker is for: a new item, or one already on the list. */
+type AmountTarget = { name: string; item: ShoppingItem | null }
 
 export function ShoppingPage({ householdId }: ModuleProps) {
   const { session, members } = useHome()
   const shop = useShopping(householdId, session?.user.id ?? null)
   const [editing, setEditing] = useState<ShoppingItem | null>(null)
+  const [amountFor, setAmountFor] = useState<AmountTarget | null>(null)
+  const [favoritesOpen, setFavoritesOpen] = useState(false)
   const [showBought, setShowBought] = useState(true)
+  const [notice, setNotice] = useState<string | null>(null)
   const [storeId, setStoreId] = useState<string | null>(() => load(`store:${householdId}`, null))
   useEffect(() => save(`store:${householdId}`, storeId), [householdId, storeId])
   const store = shop.stores.find((s) => s.id === storeId) ?? shop.stores[0] ?? null
-  const { offers } = useOffers(true)
-  const [deals, setDeals] = useState<{ forItem?: string } | null>(null)
+  const undo = useUndoDelete(shop.deleteItems)
 
-  // Is anything on the list on offer this week? (shown as a 🏷 tag on the row)
-  const dealsByItem = useMemo(() => {
-    const map = new Map<string, { best: NonNullable<ReturnType<typeof bestOffer>>; count: number }>()
-    if (offers.length === 0) return map
-    for (const item of shop.items) {
-      if (item.checked) continue
-      const m = matchOffers(item.name, offers)
-      const best = bestOffer(m, store?.tjek_dealer_id)
-      if (best) map.set(item.id, { best, count: new Set(m.map((o) => o.dealer_id)).size })
-    }
-    return map
-  }, [shop.items, offers, store?.tjek_dealer_id])
+  useEffect(() => {
+    if (!notice) return
+    const t = window.setTimeout(() => setNotice(null), 3500)
+    return () => window.clearTimeout(t)
+  }, [notice])
+  const report = (p: Promise<string | null>) => void p.then((err) => err && setNotice(err))
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members])
+  const visible = useMemo(() => shop.items.filter((i) => !undo.hidden.has(i.id)), [shop.items, undo.hidden])
+  const favoriteKeys = useMemo(() => new Set(shop.favorites.map((f) => f.name_key)), [shop.favorites])
 
   const { sections, bought, toBuyCount } = useMemo(() => {
-    const open = shop.items.filter((i) => !i.checked)
-    const done = shop.items.filter((i) => i.checked).sort((a, b) => (b.checked_at ?? '').localeCompare(a.checked_at ?? ''))
+    const open = visible.filter((i) => !i.checked)
+    const done = visible.filter((i) => i.checked).sort((a, b) => (b.checked_at ?? '').localeCompare(a.checked_at ?? ''))
     const byCat = new Map<string, ShoppingItem[]>()
     for (const item of open) {
       const k = item.category_id ?? 'none'
@@ -63,87 +58,107 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     }
     const ordered: Section[] = orderCategories(shop.categories, store)
       .filter((c) => byCat.has(c.id))
-      .map((c) => ({ key: c.id, title: c.name, emoji: c.emoji, items: byCat.get(c.id)! }))
+      .map((c) => ({ key: c.id, title: c.name, items: byCat.get(c.id)! }))
     const known = new Set(shop.categories.map((c) => c.id))
     const rest = open.filter((i) => !i.category_id || !known.has(i.category_id))
-    if (rest.length) ordered.push({ key: 'none', title: 'Uncategorised', emoji: '🛒', items: rest })
+    if (rest.length) ordered.push({ key: 'none', title: 'Uden kategori', items: rest })
     for (const s of ordered) s.items.sort((a, b) => a.created_at.localeCompare(b.created_at))
     return { sections: ordered, bought: done, toBuyCount: open.length }
-  }, [shop.items, shop.categories, store])
+  }, [visible, shop.categories, store])
+
+  const add = (name: string, quantity: string) => {
+    shop.addItem({ name, quantity, category_id: guessCategory(name, shop.categories, shop.history) })
+  }
+
+  /** Add an item: typed amount > remembered default > ask. Returns false when asking. */
+  const requestAdd = (name: string, quantity: string | null): boolean => {
+    if (quantity) {
+      add(name, quantity)
+      return true
+    }
+    const onList = shop.items.find((i) => !i.checked && nameKey(i.name) === nameKey(name)) ?? null
+    const saved = shop.defaultFor(name)
+    if (saved && !onList) {
+      add(name, saved)
+      return true
+    }
+    setAmountFor({ name: onList?.name ?? name, item: onList })
+    return false
+  }
+
+  const deleteItem = (item: ShoppingItem) => undo.remove([item.id], `${item.name} er slettet`)
+
+  const renderRow = (item: ShoppingItem) => (
+    <ItemRow
+      key={item.id}
+      item={item}
+      adder={item.added_by ? memberById.get(item.added_by) : undefined}
+      onToggle={() => shop.toggleItem(item)}
+      onAmount={() => setAmountFor({ name: item.name, item })}
+      onEdit={() => setEditing(item)}
+      onDelete={() => deleteItem(item)}
+    />
+  )
 
   return (
     <>
+      <div className="shopping-head">
+        <p className="shopping-head__count">
+          {toBuyCount === 0 ? 'Intet at købe' : `${toBuyCount} ${toBuyCount === 1 ? 'vare' : 'varer'}`}
+        </p>
+        {shop.syncState !== 'synced' && (
+          <span className={`shopping-sync is-${shop.syncState}`}>
+            <Icon name={shop.syncState === 'offline' ? 'cloud-off' : 'cloud'} size={15} />
+            {shop.syncState === 'offline' ? 'Offline – gemmes senere' : 'Gemmer…'}
+          </span>
+        )}
+      </div>
+
       {shop.stores.length > 1 && (
         <Chips
-          label="Store"
+          label="Butik"
           value={store?.id ?? null}
           onChange={setStoreId}
           options={shop.stores.map((s) => ({ value: s.id, label: s.name }))}
         />
       )}
 
-      <div className="shopping-status">
-        <span>{toBuyCount === 0 ? 'Nothing to buy' : `${toBuyCount} to buy`}</span>
-        {offers.length > 0 && (
-          <button type="button" className="shopping-deals-btn" onClick={() => setDeals({})}>
-            🏷 Deals
-          </button>
-        )}
-        {shop.syncState !== 'synced' && <span className={`shopping-sync is-${shop.syncState}`}>{SYNC_LABEL[shop.syncState]}</span>}
-      </div>
-
       <main className="shopping-list">
-        {!shop.loaded && <EmptyState emoji="⏳" title="Loading…" />}
+        {!shop.loaded && <EmptyState title="Henter listen…" />}
         {shop.loaded && toBuyCount === 0 && bought.length === 0 && (
-          <EmptyState emoji="🧺" title="The list is empty.">
-            Add something below. Everyone in the family sees it instantly.
+          <EmptyState icon="basket" title="Listen er tom">
+            Tilføj en vare nedenfor, eller tryk på stjernen for jeres favoritter.
           </EmptyState>
         )}
 
         {sections.map((s) => (
           <section key={s.key} className="shopping-group">
-            <h3>
-              {s.emoji} {s.title}
-            </h3>
-            <ul>
-              {s.items.map((item) => (
-                <ItemRow
-                  key={item.id}
-                  item={item}
-                  adder={item.added_by ? memberById.get(item.added_by) : undefined}
-                  deal={dealsByItem.get(item.id)}
-                  onToggle={() => shop.toggleItem(item)}
-                  onEdit={() => setEditing(item)}
-                  onDeal={() => setDeals({ forItem: item.name })}
-                />
-              ))}
-            </ul>
+            <h3>{s.title}</h3>
+            <ul>{s.items.map(renderRow)}</ul>
           </section>
         ))}
 
         {bought.length > 0 && (
           <section className="shopping-group">
             <div className="shopping-bought-head">
-              <Button variant="ghost" size="sm" onClick={() => setShowBought((v) => !v)}>
-                {showBought ? '▾' : '▸'} Bought ({bought.length})
-              </Button>
-              <Button size="sm" onClick={shop.clearBought}>
-                Clear bought
+              <button type="button" className="shopping-bought-toggle" onClick={() => setShowBought((v) => !v)} aria-expanded={showBought}>
+                <Icon name={showBought ? 'chevron-down' : 'chevron-right'} size={14} strokeWidth={2.4} />
+                Købt ({bought.length})
+              </button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  undo.remove(
+                    bought.map((i) => i.id),
+                    `${bought.length} ${bought.length === 1 ? 'købt vare' : 'købte varer'} er ryddet`,
+                  )
+                }
+              >
+                Ryd købte
               </Button>
             </div>
-            {showBought && (
-              <ul>
-                {bought.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    adder={item.added_by ? memberById.get(item.added_by) : undefined}
-                    onToggle={() => shop.toggleItem(item)}
-                    onEdit={() => setEditing(item)}
-                  />
-                ))}
-              </ul>
-            )}
+            {showBought && <ul>{bought.map(renderRow)}</ul>}
           </section>
         )}
       </main>
@@ -151,20 +166,43 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       <AddBar
         categories={shop.categories}
         history={shop.history}
+        favorites={shop.favorites}
         items={shop.items}
-        onAdd={shop.addItem}
+        onAdd={requestAdd}
         onForget={(k) => void shop.forgetSuggestion(k)}
+        onOpenFavorites={() => setFavoritesOpen(true)}
       />
 
-      {deals && (
-        <DealsSheet
-          offers={offers}
-          history={shop.history}
+      {undo.pending && <Toast message={undo.pending.label} actionLabel="Fortryd" onAction={undo.undo} />}
+      {!undo.pending && notice && <Toast message={notice} />}
+
+      {favoritesOpen && (
+        <FavoritesSheet
+          favorites={shop.favorites}
           items={shop.items}
-          preferDealer={store?.tjek_dealer_id ?? null}
-          forItem={deals.forItem}
-          onAdd={(name, note) => shop.addItem({ name, note, category_id: guessCategory(name, shop.categories, shop.history) })}
-          onClose={() => setDeals(null)}
+          history={shop.history}
+          onPick={(name) => void requestAdd(name, null)}
+          onAddFavorite={shop.addFavorite}
+          onRemoveFavorite={shop.removeFavorite}
+          onMoveFavorite={shop.moveFavorite}
+          onClose={() => setFavoritesOpen(false)}
+        />
+      )}
+
+      {amountFor && (
+        <AmountSheet
+          key={amountFor.name}
+          name={amountFor.name}
+          current={amountFor.item?.quantity ?? null}
+          savedDefault={shop.defaultFor(amountFor.name)}
+          onPick={(quantity, remember) => {
+            if (amountFor.item) shop.updateItem(amountFor.item.id, { quantity })
+            else add(amountFor.name, quantity)
+            if (remember && shop.defaultFor(amountFor.name) !== quantity) report(shop.setDefaultAmount(amountFor.name, quantity))
+            setAmountFor(null)
+          }}
+          onForgetDefault={() => report(shop.setDefaultAmount(amountFor.name, null))}
+          onClose={() => setAmountFor(null)}
         />
       )}
 
@@ -173,9 +211,15 @@ export function ShoppingPage({ householdId }: ModuleProps) {
           item={editing}
           categories={shop.categories}
           members={members}
+          isFavorite={favoriteKeys.has(nameKey(editing.name))}
+          onToggleFavorite={(on) => {
+            const fav = shop.favorites.find((f) => f.name_key === nameKey(editing.name))
+            if (on && !fav) report(shop.addFavorite(editing.name))
+            if (!on && fav) report(shop.removeFavorite(fav.id))
+          }}
           onClose={() => setEditing(null)}
           onDelete={() => {
-            shop.deleteItems([editing.id])
+            deleteItem(editing)
             setEditing(null)
           }}
           onSave={(patch) => {

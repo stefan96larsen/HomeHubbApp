@@ -20,7 +20,7 @@ interface IconProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tone?: 'default' | 'accent'
 }
 
-/** Square 40×40 tap target for icons (⋯, ↑, ×, +). */
+/** Square 44×44 tap target for an icon from the kit's <Icon> set. */
 export function IconButton({ label, tone = 'default', className, type = 'button', ...rest }: IconProps) {
   const classes = ['ui-icon-btn', tone === 'accent' && 'ui-icon-btn--accent', className].filter(Boolean)
   return <button type={type} aria-label={label} title={label} className={classes.join(' ')} {...rest} />

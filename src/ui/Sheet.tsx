@@ -6,15 +6,17 @@ interface Props {
   children: ReactNode
   /** Fixed tall height (for lists/search), instead of fitting the content. */
   tall?: boolean
-  /** Extra element in the header, left of "Done". */
+  /** Extra element in the header, left of "Færdig". */
   headerExtra?: ReactNode
   /** Stays fixed above the scrolling body (e.g. a search field). */
   toolbar?: ReactNode
   footer?: ReactNode
+  /** Label of the close button (default "Færdig"; use "Annuller" when closing discards a choice). */
+  closeLabel?: string
 }
 
 /** Bottom sheet: the one way to show details or a secondary task over a page. */
-export function Sheet({ title, onClose, children, tall = false, headerExtra, toolbar, footer }: Props) {
+export function Sheet({ title, onClose, children, tall = false, headerExtra, toolbar, footer, closeLabel = 'Færdig' }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -35,7 +37,7 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
           <h2>{title}</h2>
           {headerExtra}
           <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={onClose}>
-            Done
+            {closeLabel}
           </button>
         </div>
         {toolbar}

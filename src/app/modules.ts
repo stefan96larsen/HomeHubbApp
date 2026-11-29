@@ -3,7 +3,7 @@ import { shoppingModule } from '../modules/shopping'
 
 /**
  * Every feature of the hub, in tab order. Add new modules with
- * `npm run new:module -- <id> "<Title>" <emoji>` (it registers them here).
+ * `npm run new:module -- <id> "<Title>"` (it registers them here).
  * A tab bar appears automatically once there is more than one module.
  */
 export const MODULES: HubModule[] = [

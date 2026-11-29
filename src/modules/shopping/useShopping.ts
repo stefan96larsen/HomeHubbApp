@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { isRetryable, supabase } from '../../core/supabase'
 import { load, save } from '../../core/storage'
-import type { Category, HistoryEntry, ShoppingItem, Store } from '../../core/types'
+import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
+import { nameKey, normaliseAmount } from './amount'
+import { moveFavorite as reorder, nextSortOrder, sortFavorites } from './favorites'
 import { applyOps, upsertById, type Op } from './queue'
 
 /**
@@ -29,6 +31,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
   const [categories, setCategories] = useState<Category[]>(() => load(`categories:${key}`, []))
   const [history, setHistory] = useState<HistoryEntry[]>(() => load(`history:${key}`, []))
   const [stores, setStores] = useState<Store[]>(() => load(`stores:${key}`, []))
+  const [favorites, setFavorites] = useState<Favorite[]>(() => load(`favorites:${key}`, []))
+  const [defaults, setDefaults] = useState<ItemDefault[]>(() => load(`defaults:${key}`, []))
   const [online, setOnline] = useState(() => navigator.onLine)
   const [flushing, setFlushing] = useState(false)
   const [loaded, setLoaded] = useState(() => load<ShoppingItem[] | null>(`items:${key}`, null) !== null)
@@ -43,11 +47,13 @@ export function useShopping(householdId: string | null, userId: string | null) {
   useEffect(() => save(`categories:${key}`, categories), [key, categories])
   useEffect(() => save(`history:${key}`, history), [key, history])
   useEffect(() => save(`stores:${key}`, stores), [key, stores])
+  useEffect(() => save(`favorites:${key}`, favorites), [key, favorites])
+  useEffect(() => save(`defaults:${key}`, defaults), [key, defaults])
 
   // ---------------------------------------------------------------- fetching
   const fetchAll = useCallback(async () => {
     if (!householdId) return
-    const [items, cats, hist, shops] = await Promise.all([
+    const [items, cats, hist, shops, favs, defs] = await Promise.all([
       supabase.from('shopping_items').select(ITEM_COLUMNS).eq('household_id', householdId).order('created_at'),
       supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId).order('sort_order'),
       supabase
@@ -58,9 +64,11 @@ export function useShopping(householdId: string | null, userId: string | null) {
         .limit(500),
       supabase
         .from('stores')
-        .select('id, household_id, name, category_order, sort_order, tjek_dealer_id')
+        .select('id, household_id, name, category_order, sort_order')
         .eq('household_id', householdId)
         .order('sort_order'),
+      supabase.from('favorites').select('id, household_id, name, name_key, sort_order').eq('household_id', householdId).order('sort_order'),
+      supabase.from('item_defaults').select('household_id, name_key, quantity').eq('household_id', householdId),
     ])
     if (!items.error) {
       setServerItems(items.data)
@@ -69,6 +77,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
     if (!cats.error) setCategories(cats.data)
     if (!hist.error) setHistory(hist.data)
     if (!shops.error) setStores(shops.data)
+    if (!favs.error) setFavorites(favs.data)
+    if (!defs.error) setDefaults(defs.data)
   }, [householdId])
 
   // ---------------------------------------------------------------- flushing
@@ -139,6 +149,12 @@ export function useShopping(householdId: string | null, userId: string | null) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `household_id=eq.${householdId}` }, () => {
         void fetchAll()
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'favorites', filter: `household_id=eq.${householdId}` }, () => {
+        void fetchAll()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'item_defaults', filter: `household_id=eq.${householdId}` }, () => {
+        void fetchAll()
+      })
       .subscribe((status) => {
         // After a reconnect we may have missed events: reload everything.
         if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) void fetchAll()
@@ -173,22 +189,24 @@ export function useShopping(householdId: string | null, userId: string | null) {
       const trimmed = input.name.trim()
       if (!trimmed) return
       const name = trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1)
+      const quantity = normaliseAmount(input.quantity)
+      const k = nameKey(name)
       const now = new Date().toISOString()
       // Same item already on the list (not bought)? Don't add a duplicate.
-      const existing = items.find((i) => !i.checked && i.name.trim().toLowerCase() === name.toLowerCase())
+      const existing = items.find((i) => !i.checked && nameKey(i.name) === k)
       if (existing) {
-        if (input.quantity && input.quantity !== existing.quantity) {
-          enqueue({ kind: 'update', id: existing.id, patch: { quantity: input.quantity } })
+        if (quantity && quantity !== existing.quantity) {
+          enqueue({ kind: 'update', id: existing.id, patch: { quantity } })
         }
         return
       }
       // Already bought earlier (still in "Bought")? Put it back on the list.
-      const bought = items.find((i) => i.checked && i.name.trim().toLowerCase() === name.toLowerCase())
+      const bought = items.find((i) => i.checked && nameKey(i.name) === k)
       if (bought) {
         enqueue({
           kind: 'update',
           id: bought.id,
-          patch: { checked: false, checked_by: null, checked_at: null, quantity: input.quantity?.trim() || null },
+          patch: { checked: false, checked_by: null, checked_at: null, quantity },
         })
         return
       }
@@ -196,7 +214,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
         id: crypto.randomUUID(),
         household_id: householdId,
         name,
-        quantity: input.quantity?.trim() || null,
+        quantity,
         note: input.note?.trim() || null,
         category_id: input.category_id,
         added_by: userId,
@@ -209,7 +227,6 @@ export function useShopping(householdId: string | null, userId: string | null) {
       enqueue({ kind: 'insert', item })
       // Update local history right away so suggestions feel instant.
       setHistory((h) => {
-        const k = name.toLowerCase()
         const found = h.find((e) => e.name_key === k)
         if (found)
           return h.map((e) =>
@@ -252,13 +269,92 @@ export function useShopping(householdId: string | null, userId: string | null) {
   }, [items, deleteItems])
 
   const forgetSuggestion = useCallback(
-    async (nameKey: string) => {
+    async (key: string) => {
       if (!householdId) return
-      setHistory((h) => h.filter((e) => e.name_key !== nameKey))
-      await supabase.from('item_history').delete().eq('household_id', householdId).eq('name_key', nameKey)
+      setHistory((h) => h.filter((e) => e.name_key !== key))
+      const { error } = await supabase.from('item_history').delete().eq('household_id', householdId).eq('name_key', key)
+      if (error) await fetchAll() // put it back if the server refused
     },
-    [householdId],
+    [householdId, fetchAll],
   )
+
+  // ------------------------------------------------- favourites & default amounts
+  // Small settings-like writes: sent straight away (not via the offline queue),
+  // shown optimistically, and rolled back by a refetch if the server refuses.
+  // Each returns an error message for the UI, or null.
+  const settle = useCallback(
+    async (error: { message: string } | null): Promise<string | null> => {
+      if (!error) return null
+      await fetchAll()
+      return navigator.onLine ? error.message : 'Du er offline. Prøv igen, når du har forbindelse.'
+    },
+    [fetchAll],
+  )
+
+  const addFavorite = useCallback(
+    async (rawName: string) => {
+      if (!householdId) return null
+      const trimmed = rawName.trim()
+      if (!trimmed) return null
+      const name = trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1)
+      if (favorites.some((f) => f.name_key === nameKey(name))) return null
+      const row: Favorite = {
+        id: crypto.randomUUID(),
+        household_id: householdId,
+        name,
+        name_key: nameKey(name),
+        sort_order: nextSortOrder(favorites),
+      }
+      setFavorites((list) => [...list, row])
+      const { name_key: _k, ...insert } = row
+      const { error } = await supabase.from('favorites').insert(insert)
+      return settle(error)
+    },
+    [householdId, favorites, settle],
+  )
+
+  const removeFavorite = useCallback(
+    async (id: string) => {
+      setFavorites((list) => list.filter((f) => f.id !== id))
+      const { error } = await supabase.from('favorites').delete().eq('id', id)
+      return settle(error)
+    },
+    [settle],
+  )
+
+  const moveFavorite = useCallback(
+    async (id: string, dir: -1 | 1) => {
+      const changed = reorder(favorites, id, dir)
+      if (changed.length === 0) return null
+      setFavorites((list) => sortFavorites(list.map((f) => changed.find((c) => c.id === f.id) ?? f)))
+      const results = await Promise.all(changed.map((f) => supabase.from('favorites').update({ sort_order: f.sort_order }).eq('id', f.id)))
+      return settle(results.find((r) => r.error)?.error ?? null)
+    },
+    [favorites, settle],
+  )
+
+  /** Remember an amount for an item (added without asking next time), or forget it (null). */
+  const setDefaultAmount = useCallback(
+    async (itemName: string, quantity: string | null) => {
+      if (!householdId) return null
+      const k = nameKey(itemName)
+      const q = normaliseAmount(quantity)
+      if (!k) return null
+      if (q) {
+        setDefaults((list) => [...list.filter((d) => d.name_key !== k), { household_id: householdId, name_key: k, quantity: q }])
+        const { error } = await supabase
+          .from('item_defaults')
+          .upsert({ household_id: householdId, name_key: k, quantity: q, updated_at: new Date().toISOString() })
+        return settle(error)
+      }
+      setDefaults((list) => list.filter((d) => d.name_key !== k))
+      const { error } = await supabase.from('item_defaults').delete().eq('household_id', householdId).eq('name_key', k)
+      return settle(error)
+    },
+    [householdId, settle],
+  )
+
+  const defaultFor = useCallback((itemName: string) => defaults.find((d) => d.name_key === nameKey(itemName))?.quantity ?? null, [defaults])
 
   const syncState: SyncState = !online ? 'offline' : queue.length > 0 || flushing ? 'syncing' : 'synced'
 
@@ -268,6 +364,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
     categories,
     history,
     stores,
+    favorites: sortFavorites(favorites),
     syncState,
     pendingCount: queue.length,
     addItem,
@@ -276,6 +373,11 @@ export function useShopping(householdId: string | null, userId: string | null) {
     deleteItems,
     clearBought,
     forgetSuggestion,
+    addFavorite,
+    removeFavorite,
+    moveFavorite,
+    setDefaultAmount,
+    defaultFor,
     refresh: fetchAll,
   }
 }

@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { useHome } from '../core/home'
 import type { ModuleProps } from '../core/module'
 import { getTheme, setTheme, type Theme } from '../core/theme'
-import { Avatar, Button, Card, Field, MEMBER_COLORS, Segmented } from '../ui'
+import { Avatar, Button, Card, Field, Icon, MEMBER_COLORS, Segmented } from '../ui'
 import { MODULES } from './modules'
 
 const THEMES: { value: Theme; label: string }[] = [
-  { value: 'dark', label: 'Dark' },
-  { value: 'light', label: 'Light' },
-  { value: 'auto', label: 'Automatic' },
+  { value: 'dark', label: 'Mørk' },
+  { value: 'light', label: 'Lys' },
+  { value: 'auto', label: 'Automatisk' },
 ]
 
 /** General settings, followed by each module's own settings cards. */
@@ -22,39 +22,40 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
     const trimmed = name.trim()
     if (!trimmed || trimmed === me?.display_name) return
     const err = await updateMe({ display_name: trimmed })
-    setStatus(err ? `Could not save: ${err}` : 'Saved')
+    setStatus(err ? `Kunne ikke gemme: ${err}` : 'Gemt')
   }
 
   return (
     <main className="app-settings">
       <Button variant="ghost" size="sm" className="app-settings__back" onClick={onBack}>
-        ‹ Back
+        <Icon name="chevron-left" size={18} strokeWidth={2.2} />
+        Tilbage
       </Button>
 
-      <Card title="You">
-        <Field label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} onBlur={() => void saveName()} />
-        <div className="app-swatches" role="radiogroup" aria-label="Your colour">
+      <Card title="Dig">
+        <Field label="Dit navn" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} onBlur={() => void saveName()} />
+        <div className="app-swatches" role="radiogroup" aria-label="Din farve">
           {MEMBER_COLORS.map((c) => (
             <button
               key={c}
               type="button"
               role="radio"
               aria-checked={me?.color === c}
-              aria-label={`Colour ${c}`}
+              aria-label={`Farve ${c}`}
               className={`app-swatch${me?.color === c ? ' is-active' : ''}`}
-              onClick={() => void updateMe({ color: c }).then((err) => setStatus(err ?? 'Saved'))}
+              onClick={() => void updateMe({ color: c }).then((err) => setStatus(err ?? 'Gemt'))}
             >
               <Avatar member={{ display_name: ' ', color: c }} size="lg" />
             </button>
           ))}
         </div>
         {status && <p className="muted small">{status}</p>}
-        <p className="muted small">Signed in as {session?.user.email}</p>
+        <p className="muted small">Logget ind som {session?.user.email}</p>
       </Card>
 
-      <Card title="Appearance">
+      <Card title="Udseende">
         <Segmented
-          label="Appearance"
+          label="Udseende"
           options={THEMES}
           value={theme}
           onChange={(t) => {
@@ -64,13 +65,13 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
         />
       </Card>
 
-      <Card title="Family" hint="New family members are added in the Supabase dashboard (see the README).">
+      <Card title="Familie" hint="Nye familiemedlemmer oprettes i Supabase (se README).">
         <ul className="app-members">
           {members.map((m) => (
             <li key={m.user_id}>
               <Avatar member={m} />
               {m.display_name}
-              {m.user_id === me?.user_id && <span className="muted small"> (you)</span>}
+              {m.user_id === me?.user_id && <span className="muted small"> (dig)</span>}
             </li>
           ))}
         </ul>
@@ -78,14 +79,14 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
 
       {MODULES.map((m) => m.Settings && <m.Settings key={m.id} householdId={householdId} />)}
 
-      <Card title="Install on iPhone">
+      <Card title="Installér på iPhone">
         <p className="small">
-          Open this page in <b>Safari</b>, tap <b>Share</b> → <b>Add to Home Screen</b>, then open HomeHubb from the new icon.
+          Åbn siden i <b>Safari</b>, tryk på <b>Del</b> og vælg <b>Føj til hjemmeskærm</b>. Åbn derefter HomeHubb fra det nye ikon.
         </p>
       </Card>
 
       <Button variant="danger" wide onClick={() => void signOut()}>
-        Sign out
+        Log ud
       </Button>
     </main>
   )

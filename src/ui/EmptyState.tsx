@@ -1,10 +1,16 @@
 import type { ReactNode } from 'react'
+import { Icon, type IconName } from './Icon'
 
-export function EmptyState({ emoji, title, children }: { emoji: string; title: string; children?: ReactNode }) {
+/** Calm placeholder for an empty or loading screen: an icon, one line, an optional hint. */
+export function EmptyState({ icon, title, children }: { icon?: IconName; title: string; children?: ReactNode }) {
   return (
     <div className="ui-empty">
-      <div className="ui-empty__emoji">{emoji}</div>
-      <p>{title}</p>
+      {icon && (
+        <span className="ui-empty__icon">
+          <Icon name={icon} size={30} strokeWidth={1.5} />
+        </span>
+      )}
+      <p className="ui-empty__title">{title}</p>
       {children && <p className="muted small">{children}</p>}
     </div>
   )

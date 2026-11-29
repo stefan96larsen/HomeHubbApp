@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Scaffold a new HomeHubb module that already follows every architecture/UI rule.
-//   npm run new:module -- meals "Meal plan" 🍽️
+//   npm run new:module -- meals "Madplan"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
-const [id, title, icon = '✨'] = process.argv.slice(2)
+const [id, title] = process.argv.slice(2)
 if (!id || !title || !/^[a-z][a-z0-9]*$/.test(id)) {
-  console.error('Usage: npm run new:module -- <id> "<Title>" [emoji]\n  <id>: lowercase letters/digits, e.g. meals, chores')
+  console.error('Usage: npm run new:module -- <id> "<Title>"\n  <id>: lowercase letters/digits, e.g. meals, chores')
   process.exit(1)
 }
 const dir = `src/modules/${id}`
@@ -24,7 +24,6 @@ import './${id}.css'
 export const ${id}Module: HubModule = {
   id: '${id}',
   title: '${title}',
-  icon: '${icon}',
   Page: ${Name}Page,
 }
 `,
@@ -38,10 +37,10 @@ export function ${Name}Page({ householdId }: ModuleProps) {
   return (
     <main className="${id}-page">
       {error && <p className="error small">{error}</p>}
-      {!loaded && <EmptyState emoji="⏳" title="Loading…" />}
+      {!loaded && <EmptyState title="Henter…" />}
       {loaded && (
-        <Card title="${title}" hint="Built from the HomeHubb UI kit. See docs/UI-GUIDE.md.">
-          <EmptyState emoji="${icon}" title="Nothing here yet." />
+        <Card title="${title}" hint="Bygget med HomeHubbs UI-kit. Se docs/UI-GUIDE.md.">
+          <EmptyState title="Intet her endnu" />
         </Card>
       )}
     </main>
@@ -77,7 +76,7 @@ export function use${Name}(householdId: string) {
 `,
   [`${dir}/${id}.ts`]: `/** Pure logic for the ${id} module goes here (no React, no Supabase) so it is easy to unit-test. */
 export function describe${Name}(count: number): string {
-  return count === 0 ? 'Nothing yet' : \`\${count} item\${count === 1 ? '' : 's'}\`
+  return count === 0 ? 'Intet endnu' : \`\${count} \${count === 1 ? 'element' : 'elementer'}\`
 }
 `,
   [`${dir}/${id}.test.ts`]: `import { describe, expect, it } from 'vitest'
@@ -85,9 +84,9 @@ import { describe${Name} } from './${id}'
 
 describe('describe${Name}', () => {
   it('handles zero, one and many', () => {
-    expect(describe${Name}(0)).toBe('Nothing yet')
-    expect(describe${Name}(1)).toBe('1 item')
-    expect(describe${Name}(3)).toBe('3 items')
+    expect(describe${Name}(0)).toBe('Intet endnu')
+    expect(describe${Name}(1)).toBe('1 element')
+    expect(describe${Name}(3)).toBe('3 elementer')
   })
 })
 `,

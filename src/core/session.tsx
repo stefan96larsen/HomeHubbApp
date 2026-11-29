@@ -32,7 +32,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
       .maybeSingle()
     if (error) return // offline: keep cached values
     if (!mine) {
-      setSetupError('Your account is not linked to a household yet.')
+      setSetupError('Din konto er ikke knyttet til en husstand endnu.')
       return
     }
     setSetupError(null)
@@ -78,7 +78,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
 
   const updateMe = useCallback(
     async (patch: Partial<Pick<Member, 'display_name' | 'color'>>) => {
-      if (!userId) return 'Not signed in'
+      if (!userId) return 'Ikke logget ind'
       const { error } = await supabase.from('members').update(patch).eq('user_id', userId)
       if (error) return error.message
       await refreshMembers()
@@ -90,8 +90,8 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     if (!error) return null
-    if (error.message.toLowerCase().includes('invalid')) return 'Wrong email or password.'
-    return navigator.onLine ? error.message : 'You are offline. Connect to the internet to sign in.'
+    if (error.message.toLowerCase().includes('invalid')) return 'Forkert e-mail eller adgangskode.'
+    return navigator.onLine ? error.message : 'Du er offline. Opret forbindelse til internettet for at logge ind.'
   }, [])
 
   const signOut = useCallback(async () => {

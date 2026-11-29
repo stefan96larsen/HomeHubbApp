@@ -4,9 +4,9 @@ import type { Category, Store } from '../../core/types'
 import { orderCategories } from './order'
 
 const CATEGORY_COLUMNS = 'id, household_id, name, emoji, sort_order'
-const STORE_COLUMNS = 'id, household_id, name, category_order, sort_order, tjek_dealer_id'
+const STORE_COLUMNS = 'id, household_id, name, category_order, sort_order'
 
-/** Data for the "Store layouts" and "Stores" settings (online only). */
+/** Data for the store-layout and store-list settings (online only). */
 export function useStoreSettings(householdId: string) {
   const [categories, setCategories] = useState<Category[]>([])
   const [stores, setStores] = useState<Store[]>([])
@@ -19,7 +19,7 @@ export function useStoreSettings(householdId: string) {
       supabase.from('stores').select(STORE_COLUMNS).eq('household_id', householdId).order('sort_order'),
     ])
     if (cats.error || shops.error) {
-      setError('Stores and categories can only be edited when you are online.')
+      setError('Butikker og kategorier kan kun ændres, når du er online.')
       return
     }
     setError(null)
@@ -53,13 +53,10 @@ export function useStoreSettings(householdId: string) {
     }
   }
 
-  const renameCategory = async (cat: Category, field: 'name' | 'emoji', value: string) => {
+  const renameCategory = async (cat: Category, value: string) => {
     const v = value.trim()
-    if (!v || v === cat[field]) return
-    const { error: e } = await supabase
-      .from('categories')
-      .update({ [field]: v })
-      .eq('id', cat.id)
+    if (!v || v === cat.name) return
+    const { error: e } = await supabase.from('categories').update({ name: v }).eq('id', cat.id)
     report(e)
     await load()
   }
@@ -74,7 +71,7 @@ export function useStoreSettings(householdId: string) {
     const v = name.trim()
     if (!v) return false
     const max = categories.reduce((m, c) => Math.max(m, c.sort_order), 0)
-    const { error: e } = await supabase.from('categories').insert({ household_id: householdId, name: v, emoji: '🛒', sort_order: max + 10 })
+    const { error: e } = await supabase.from('categories').insert({ household_id: householdId, name: v, sort_order: max + 10 })
     report(e)
     await load()
     return !e

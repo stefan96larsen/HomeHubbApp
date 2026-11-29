@@ -6,8 +6,7 @@ import './shopping.css'
 /** Public entry point of the shopping module (the only file other code may import). */
 export const shoppingModule: HubModule = {
   id: 'shopping',
-  title: 'Shopping',
-  icon: '🛒',
+  title: 'Indkøb',
   Page: ShoppingPage,
   Settings: ShoppingSettings,
 }
