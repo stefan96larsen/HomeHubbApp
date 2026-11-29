@@ -1,0 +1,42 @@
+name: Claude code review
+
+# AI review of every pull request, posted as inline comments on the PR.
+# Uses the repo owner's Claude subscription via the CLAUDE_CODE_OAUTH_TOKEN secret
+# (create it locally with `claude setup-token`). Without the secret this job is skipped.
+# Review criteria come from CLAUDE.md → "Review guidelines".
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+    env:
+      HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+    steps:
+      - name: Skip when no Claude token is configured
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::Add the CLAUDE_CODE_OAUTH_TOKEN repository secret to enable AI review."
+      - uses: actions/checkout@v7
+        if: env.HAS_TOKEN == 'true'
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        if: env.HAS_TOKEN == 'true'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
+          plugins: 'code-review@claude-code-plugins'
+          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
+          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment" --max-turns 40'

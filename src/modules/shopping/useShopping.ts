@@ -1,0 +1,392 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
+import { isRetryable, supabase } from '../../core/supabase'
+import { load, save } from '../../core/storage'
+import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
+import { nameKey, normaliseAmount } from './amount'
+import { moveFavorite as reorder, nextSortOrder, sortFavorites } from './favorites'
+import { applyOps, upsertById, type Op } from './queue'
+
+/**
+ * Offline-first shopping list.
+ *
+ * serverItems = last known state from the database (cached in localStorage)
+ * queue       = local changes not yet saved (also cached)
+ * items       = serverItems with the queue applied on top -> what the UI shows
+ *
+ * Realtime events and refetches update serverItems; the queue is flushed
+ * whenever we are online, so changes made in the store without signal are
+ * saved as soon as the phone reconnects.
+ */
+
+export type SyncState = 'synced' | 'syncing' | 'offline'
+
+const ITEM_COLUMNS =
+  'id, household_id, name, quantity, note, category_id, added_by, checked, checked_by, checked_at, created_at, updated_at'
+
+export function useShopping(householdId: string | null, userId: string | null) {
+  const key = householdId ?? 'none'
+  const [serverItems, setServerItems] = useState<ShoppingItem[]>(() => load(`items:${key}`, []))
+  const [queue, setQueue] = useState<Op[]>(() => load(`queue:${key}`, []))
+  const [categories, setCategories] = useState<Category[]>(() => load(`categories:${key}`, []))
+  const [history, setHistory] = useState<HistoryEntry[]>(() => load(`history:${key}`, []))
+  const [stores, setStores] = useState<Store[]>(() => load(`stores:${key}`, []))
+  const [favorites, setFavorites] = useState<Favorite[]>(() => load(`favorites:${key}`, []))
+  const [defaults, setDefaults] = useState<ItemDefault[]>(() => load(`defaults:${key}`, []))
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const [flushing, setFlushing] = useState(false)
+  const [loaded, setLoaded] = useState(() => load<ShoppingItem[] | null>(`items:${key}`, null) !== null)
+
+  // Source of truth for the flush loop; kept in sync by enqueue() and flush().
+  const queueRef = useRef(queue)
+  const flushingRef = useRef(false)
+
+  // Persist the offline copy.
+  useEffect(() => save(`items:${key}`, serverItems), [key, serverItems])
+  useEffect(() => save(`queue:${key}`, queue), [key, queue])
+  useEffect(() => save(`categories:${key}`, categories), [key, categories])
+  useEffect(() => save(`history:${key}`, history), [key, history])
+  useEffect(() => save(`stores:${key}`, stores), [key, stores])
+  useEffect(() => save(`favorites:${key}`, favorites), [key, favorites])
+  useEffect(() => save(`defaults:${key}`, defaults), [key, defaults])
+
+  // ---------------------------------------------------------------- fetching
+  const fetchAll = useCallback(async () => {
+    if (!householdId) return
+    const [items, cats, hist, shops, favs, defs] = await Promise.all([
+      supabase.from('shopping_items').select(ITEM_COLUMNS).eq('household_id', householdId).order('created_at'),
+      supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId).order('sort_order'),
+      supabase
+        .from('item_history')
+        .select('household_id, name_key, name, category_id, use_count, last_used_at')
+        .eq('household_id', householdId)
+        .order('use_count', { ascending: false })
+        .limit(500),
+      supabase
+        .from('stores')
+        .select('id, household_id, name, category_order, sort_order')
+        .eq('household_id', householdId)
+        .order('sort_order'),
+      supabase.from('favorites').select('id, household_id, name, name_key, sort_order').eq('household_id', householdId).order('sort_order'),
+      supabase.from('item_defaults').select('household_id, name_key, quantity').eq('household_id', householdId),
+    ])
+    if (!items.error) {
+      setServerItems(items.data)
+      setLoaded(true)
+    }
+    if (!cats.error) setCategories(cats.data)
+    if (!hist.error) setHistory(hist.data)
+    if (!shops.error) setStores(shops.data)
+    if (!favs.error) setFavorites(favs.data)
+    if (!defs.error) setDefaults(defs.data)
+  }, [householdId])
+
+  // ---------------------------------------------------------------- flushing
+  const flush = useCallback(async () => {
+    if (flushingRef.current || !navigator.onLine) return
+    flushingRef.current = true
+    setFlushing(true)
+    try {
+      // After iOS has frozen the app the login token may have expired:
+      // getSession() refreshes it first, so the queued writes are accepted.
+      if (queueRef.current.length > 0) await supabase.auth.getSession()
+      while (queueRef.current.length > 0) {
+        const op = queueRef.current[0]
+        let error: { code?: string; message?: string } | null = null
+        if (op.kind === 'insert') {
+          const { created_at: _c, updated_at: _u, ...row } = op.item
+          ;({ error } = await supabase.from('shopping_items').upsert(row, { onConflict: 'id', ignoreDuplicates: true }))
+        } else if (op.kind === 'update') {
+          const { id: _id, household_id: _h, created_at: _c, updated_at: _u, added_by: _a, ...patch } = op.patch
+          ;({ error } = await supabase.from('shopping_items').update(patch).eq('id', op.id))
+        } else {
+          ;({ error } = await supabase.from('shopping_items').delete().in('id', op.ids))
+        }
+        if (error && isRetryable(error)) break // try again later
+        if (error) console.warn('Dropped change the server refused:', error)
+        // Move the saved change into the server copy in the same render as it
+        // leaves the queue, so the row never flickers back to its old state
+        // while we wait for the realtime echo / refetch.
+        if (!error) setServerItems((list) => applyOps(list, [op]))
+        const next = queueRef.current.slice(1)
+        queueRef.current = next
+        setQueue(next)
+      }
+    } finally {
+      flushingRef.current = false
+      setFlushing(false)
+    }
+    if (queueRef.current.length === 0) await fetchAll()
+  }, [fetchAll])
+
+  const enqueue = useCallback(
+    (op: Op) => {
+      const next = [...queueRef.current, op]
+      queueRef.current = next
+      setQueue(next)
+      void flush()
+    },
+    [flush],
+  )
+
+  // ---------------------------------------------------------------- lifecycle
+  useEffect(() => {
+    if (!householdId) return
+    // Async fetch: state is only set after the network call resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fetchAll().then(() => flush())
+
+    const channel = supabase
+      .channel(`shopping:${householdId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'shopping_items', filter: `household_id=eq.${householdId}` },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const id = (payload.old as { id?: string }).id
+            if (id) setServerItems((list) => list.filter((i) => i.id !== id))
+          } else {
+            setServerItems((list) => upsertById(list, payload.new as ShoppingItem))
+          }
+        },
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories', filter: `household_id=eq.${householdId}` }, () => {
+        void fetchAll()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `household_id=eq.${householdId}` }, () => {
+        void fetchAll()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'favorites', filter: `household_id=eq.${householdId}` }, () => {
+        void fetchAll()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'item_defaults', filter: `household_id=eq.${householdId}` }, () => {
+        void fetchAll()
+      })
+      .subscribe((status) => {
+        // After a reconnect we may have missed events: reload everything.
+        if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) void fetchAll()
+      })
+
+    const goOnline = () => {
+      setOnline(true)
+      void flush().then(fetchAll)
+    }
+    const goOffline = () => setOnline(false)
+    // iOS freezes web apps in the background; catch up when the app is opened again.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void flush().then(fetchAll)
+    }
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      void supabase.removeChannel(channel)
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [householdId, fetchAll, flush])
+
+  // ---------------------------------------------------------------- actions
+  const items = useMemo(() => applyOps(serverItems, queue), [serverItems, queue])
+
+  const addItem = useCallback(
+    (input: { name: string; quantity?: string | null; note?: string | null; category_id: string | null }) => {
+      if (!householdId || !userId) return
+      const trimmed = input.name.trim()
+      if (!trimmed) return
+      const name = trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1)
+      const quantity = normaliseAmount(input.quantity)
+      const k = nameKey(name)
+      const now = new Date().toISOString()
+      // Same item already on the list (not bought)? Don't add a duplicate.
+      const existing = items.find((i) => !i.checked && nameKey(i.name) === k)
+      if (existing) {
+        if (quantity && quantity !== existing.quantity) {
+          enqueue({ kind: 'update', id: existing.id, patch: { quantity } })
+        }
+        return
+      }
+      // Already bought earlier (still in "Bought")? Put it back on the list.
+      const bought = items.find((i) => i.checked && nameKey(i.name) === k)
+      if (bought) {
+        enqueue({
+          kind: 'update',
+          id: bought.id,
+          patch: { checked: false, checked_by: null, checked_at: null, quantity },
+        })
+        return
+      }
+      const item: ShoppingItem = {
+        id: crypto.randomUUID(),
+        household_id: householdId,
+        name,
+        quantity,
+        note: input.note?.trim() || null,
+        category_id: input.category_id,
+        added_by: userId,
+        checked: false,
+        checked_by: null,
+        checked_at: null,
+        created_at: now,
+        updated_at: now,
+      }
+      enqueue({ kind: 'insert', item })
+      // Update local history right away so suggestions feel instant.
+      setHistory((h) => {
+        const found = h.find((e) => e.name_key === k)
+        if (found)
+          return h.map((e) =>
+            e.name_key === k ? { ...e, use_count: e.use_count + 1, category_id: input.category_id ?? e.category_id } : e,
+          )
+        return [...h, { household_id: householdId, name_key: k, name, category_id: input.category_id, use_count: 1, last_used_at: now }]
+      })
+    },
+    [householdId, userId, items, enqueue],
+  )
+
+  const toggleItem = useCallback(
+    (item: ShoppingItem) => {
+      const checked = !item.checked
+      enqueue({
+        kind: 'update',
+        id: item.id,
+        patch: { checked, checked_by: checked ? userId : null, checked_at: checked ? new Date().toISOString() : null },
+      })
+    },
+    [enqueue, userId],
+  )
+
+  const updateItem = useCallback(
+    (id: string, patch: Pick<Partial<ShoppingItem>, 'name' | 'quantity' | 'note' | 'category_id'>) => {
+      enqueue({ kind: 'update', id, patch })
+    },
+    [enqueue],
+  )
+
+  const deleteItems = useCallback(
+    (ids: string[]) => {
+      if (ids.length) enqueue({ kind: 'delete', ids })
+    },
+    [enqueue],
+  )
+
+  const clearBought = useCallback(() => {
+    deleteItems(items.filter((i) => i.checked).map((i) => i.id))
+  }, [items, deleteItems])
+
+  const forgetSuggestion = useCallback(
+    async (key: string) => {
+      if (!householdId) return
+      setHistory((h) => h.filter((e) => e.name_key !== key))
+      const { error } = await supabase.from('item_history').delete().eq('household_id', householdId).eq('name_key', key)
+      if (error) await fetchAll() // put it back if the server refused
+    },
+    [householdId, fetchAll],
+  )
+
+  // ------------------------------------------------- favourites & default amounts
+  // Small settings-like writes: sent straight away (not via the offline queue),
+  // shown optimistically, and rolled back by a refetch if the server refuses.
+  // Each returns an error message for the UI, or null.
+  const settle = useCallback(
+    async (error: { message: string } | null): Promise<string | null> => {
+      if (!error) return null
+      await fetchAll()
+      return navigator.onLine ? error.message : 'Du er offline. Prøv igen, når du har forbindelse.'
+    },
+    [fetchAll],
+  )
+
+  const addFavorite = useCallback(
+    async (rawName: string) => {
+      if (!householdId) return null
+      const trimmed = rawName.trim()
+      if (!trimmed) return null
+      const name = trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1)
+      if (favorites.some((f) => f.name_key === nameKey(name))) return null
+      const row: Favorite = {
+        id: crypto.randomUUID(),
+        household_id: householdId,
+        name,
+        name_key: nameKey(name),
+        sort_order: nextSortOrder(favorites),
+      }
+      setFavorites((list) => [...list, row])
+      const { name_key: _k, ...insert } = row
+      const { error } = await supabase.from('favorites').insert(insert)
+      return settle(error)
+    },
+    [householdId, favorites, settle],
+  )
+
+  const removeFavorite = useCallback(
+    async (id: string) => {
+      setFavorites((list) => list.filter((f) => f.id !== id))
+      const { error } = await supabase.from('favorites').delete().eq('id', id)
+      return settle(error)
+    },
+    [settle],
+  )
+
+  const moveFavorite = useCallback(
+    async (id: string, dir: -1 | 1) => {
+      const changed = reorder(favorites, id, dir)
+      if (changed.length === 0) return null
+      setFavorites((list) => sortFavorites(list.map((f) => changed.find((c) => c.id === f.id) ?? f)))
+      const results = await Promise.all(changed.map((f) => supabase.from('favorites').update({ sort_order: f.sort_order }).eq('id', f.id)))
+      return settle(results.find((r) => r.error)?.error ?? null)
+    },
+    [favorites, settle],
+  )
+
+  /** Remember an amount for an item (added without asking next time), or forget it (null). */
+  const setDefaultAmount = useCallback(
+    async (itemName: string, quantity: string | null) => {
+      if (!householdId) return null
+      const k = nameKey(itemName)
+      const q = normaliseAmount(quantity)
+      if (!k) return null
+      if (q) {
+        setDefaults((list) => [...list.filter((d) => d.name_key !== k), { household_id: householdId, name_key: k, quantity: q }])
+        const { error } = await supabase
+          .from('item_defaults')
+          .upsert({ household_id: householdId, name_key: k, quantity: q, updated_at: new Date().toISOString() })
+        return settle(error)
+      }
+      setDefaults((list) => list.filter((d) => d.name_key !== k))
+      const { error } = await supabase.from('item_defaults').delete().eq('household_id', householdId).eq('name_key', k)
+      return settle(error)
+    },
+    [householdId, settle],
+  )
+
+  const defaultFor = useCallback((itemName: string) => defaults.find((d) => d.name_key === nameKey(itemName))?.quantity ?? null, [defaults])
+
+  const sortedFavorites = useMemo(() => sortFavorites(favorites), [favorites])
+
+  const syncState: SyncState = !online ? 'offline' : queue.length > 0 || flushing ? 'syncing' : 'synced'
+
+  return {
+    loaded,
+    items,
+    categories,
+    history,
+    stores,
+    favorites: sortedFavorites,
+    syncState,
+    pendingCount: queue.length,
+    addItem,
+    toggleItem,
+    updateItem,
+    deleteItems,
+    clearBought,
+    forgetSuggestion,
+    addFavorite,
+    removeFavorite,
+    moveFavorite,
+    setDefaultAmount,
+    defaultFor,
+    refresh: fetchAll,
+  }
+}

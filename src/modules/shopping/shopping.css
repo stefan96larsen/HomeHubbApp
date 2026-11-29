@@ -1,0 +1,410 @@
+/* Shopping module. Every class starts with `.shopping-` (enforced by CI). Colours come from tokens. */
+
+/* ---------- head: count + sync state, under the large title ---------- */
+.shopping-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 calc(var(--page-x) - 0.25rem) 0.25rem;
+  color: var(--muted);
+  font-size: var(--text-sub);
+  min-height: var(--tap);
+}
+.shopping-head__count {
+  font-variant-numeric: tabular-nums;
+  padding-right: 0.25rem;
+}
+.shopping-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--text-label);
+}
+.shopping-sync.is-offline {
+  color: var(--warn);
+}
+
+/* ---------- list (inset grouped) ---------- */
+.shopping-list {
+  padding: 0 var(--page-x) calc(120px + var(--safe-bottom));
+}
+.shopping-group {
+  margin-top: 1rem;
+}
+.shopping-group:first-child {
+  margin-top: 0.25rem;
+}
+.shopping-group h3 {
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--muted);
+  padding: 0 1rem 0.35rem;
+}
+.shopping-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.shopping-bought-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 0 0.2rem 0.5rem;
+}
+.shopping-bought-toggle {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: var(--tap);
+  padding: 0 0.5rem;
+}
+
+/* ---------- row ---------- */
+/* Hairline divider inset to the text, like iOS lists. */
+.shopping-item + .shopping-item .shopping-item__row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 3.1rem;
+  right: 0;
+  border-top: 0.5px solid var(--line);
+}
+.shopping-item__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding-right: 0.15rem;
+}
+.shopping-item__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 0.55rem 0.4rem 0.55rem 0.9rem;
+  min-height: 46px;
+}
+.shopping-item__check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex: none;
+  border: 1.5px solid var(--surface-3);
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+  transition:
+    background 0.2s var(--ease),
+    border-color 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+.shopping-item__main:active .shopping-item__check {
+  transform: scale(0.88);
+}
+/* The check mark is always rendered and just scales in, so ticking is instant. */
+.shopping-item__tick {
+  display: grid;
+  transform: scale(0);
+  transition: transform 0.2s var(--ease);
+}
+.shopping-item.is-checked .shopping-item__check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.shopping-item.is-checked .shopping-item__tick {
+  transform: scale(1);
+}
+.shopping-item__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.shopping-item__name {
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+.shopping-item__note {
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+.shopping-item__name {
+  transition: color 0.2s;
+}
+.shopping-item.is-checked .shopping-item__name {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--surface-3);
+}
+/* The amount: a big, quiet target on the right. Tap to change it. */
+.shopping-item__amount {
+  position: relative;
+  isolation: isolate;
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0 0.6rem;
+  border: 0;
+  background: none;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sub);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.shopping-item__amount::before {
+  content: '';
+  position: absolute;
+  inset: 9px 4px;
+  z-index: -1;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.shopping-item__amount:active::before {
+  background: var(--surface-3);
+}
+.shopping-item.is-checked .shopping-item__amount {
+  color: var(--muted);
+}
+.shopping-item__more {
+  width: 36px;
+}
+
+/* ---------- add bar (thumb zone) ---------- */
+.shopping-addbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0.5rem var(--page-x) calc(0.5rem + var(--safe-bottom));
+  background: linear-gradient(to top, var(--bg) 65%, transparent);
+}
+.shopping-addbar__form {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  background: var(--surface);
+  border-radius: 999px;
+  box-shadow: var(--shadow-float);
+  padding: 0.2rem;
+}
+.shopping-addbar__fav {
+  color: var(--accent);
+}
+.shopping-addbar__form input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: var(--text-body); /* >= 16px stops iOS from zooming in */
+  padding: 0.5rem 0.25rem;
+}
+.shopping-addbar__form input::placeholder {
+  color: var(--muted);
+}
+.shopping-addbar__guess {
+  font-size: var(--text-label);
+  color: var(--muted);
+  white-space: nowrap;
+  max-width: 35%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shopping-addbar__add {
+  width: 40px;
+  height: 40px;
+}
+
+.shopping-suggest {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-float);
+  margin-bottom: 0.5rem;
+  padding: 0.6rem;
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+.shopping-suggest__title {
+  font-size: var(--text-label);
+  color: var(--muted);
+  margin: 0 0.2rem 0.45rem;
+}
+.shopping-suggest__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.shopping-suggest__chip .shopping-suggest__pick {
+  border: 0;
+  background: var(--surface-2);
+  border-radius: 999px;
+  padding: 0 0.8rem 0 0.6rem;
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+  min-height: 36px;
+  font-size: var(--text-sub);
+}
+.shopping-plus {
+  color: var(--accent);
+  display: inline-grid;
+}
+.shopping-suggest__list {
+  display: grid;
+}
+.shopping-suggest__row {
+  display: flex;
+  align-items: center;
+}
+.shopping-suggest__row + .shopping-suggest__row {
+  border-top: 0.5px solid var(--line);
+}
+.shopping-suggest__row .shopping-suggest__pick {
+  flex: 1;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0 0.3rem;
+  min-height: var(--tap);
+}
+
+/* ---------- amount picker ---------- */
+.shopping-amounts {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.5rem;
+}
+.shopping-amounts__btn {
+  min-height: 56px;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+}
+
+/* ---------- favourites ---------- */
+.shopping-favs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.shopping-fav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 0;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 0 0.6rem 0 0.85rem;
+  min-height: 52px;
+  text-align: left;
+  transition: transform 0.15s var(--ease);
+}
+.shopping-fav:active {
+  transform: scale(0.97);
+}
+.shopping-fav__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sub);
+  font-weight: 500;
+}
+.shopping-fav__state {
+  flex: none;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  font-size: var(--text-label);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.shopping-fav.is-on-list .shopping-fav__state {
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 0 0.45rem;
+}
+.shopping-fav-edit {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 0.85rem;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+.shopping-fav-edit li {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+.shopping-fav-edit li + li {
+  border-top: 0.5px solid var(--line);
+}
+.shopping-fav-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.shopping-fav-suggest__chip {
+  border: 0;
+  background: var(--surface-2);
+  border-radius: 999px;
+  padding: 0 0.8rem 0 0.6rem;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--text-sub);
+}
+
+/* ---------- edit sheet ---------- */
+.shopping-edit__pair {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 0.6rem;
+}
+
+/* ---------- settings cards ---------- */
+.shopping-cats,
+.shopping-stores {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+}
+.shopping-cats li,
+.shopping-stores li {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  min-height: var(--tap);
+}
+.shopping-cats li + li,
+.shopping-stores li + li {
+  border-top: 0.5px solid var(--line);
+}
+.shopping-cats__name {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  font-size: var(--text-body);
+  padding: 0.4rem 0;
+  min-height: 40px;
+}

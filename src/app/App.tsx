@@ -1,0 +1,61 @@
+import { useState } from 'react'
+import { useHome } from '../core/home'
+import { Avatar, Button, Chips, Icon } from '../ui'
+import { LoginPage } from './LoginPage'
+import { MODULES } from './modules'
+import { SettingsPage } from './SettingsPage'
+
+export function App() {
+  const { ready, session, household, me, setupError, signOut } = useHome()
+  const [moduleId, setModuleId] = useState(MODULES[0].id)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  if (!ready) return <div className="app-splash" />
+  if (!session) return <LoginPage />
+
+  if (setupError && !household) {
+    return (
+      <main className="app-login">
+        <h1>Næsten klar</h1>
+        <p>{setupError}</p>
+        <p className="muted small">Bed den, der har sat HomeHubb op, om at tjekke medlemstabellen i Supabase.</p>
+        <Button wide onClick={() => void signOut()}>
+          Log ud
+        </Button>
+      </main>
+    )
+  }
+
+  if (!household) {
+    return (
+      <div className="app-splash">
+        <p className="muted">Henter…</p>
+      </div>
+    )
+  }
+
+  const active = MODULES.find((m) => m.id === moduleId) ?? MODULES[0]
+
+  return (
+    <div className="app-shell">
+      <header className="app-topbar">
+        <h1>{settingsOpen ? 'Indstillinger' : active.title}</h1>
+        {!settingsOpen && (
+          <button type="button" className="app-me" onClick={() => setSettingsOpen(true)} aria-label="Indstillinger">
+            {me ? <Avatar member={me} size="lg" /> : <Icon name="more" />}
+          </button>
+        )}
+      </header>
+
+      {!settingsOpen && MODULES.length > 1 && (
+        <Chips label="Sektion" value={active.id} onChange={setModuleId} options={MODULES.map((m) => ({ value: m.id, label: m.title }))} />
+      )}
+
+      {settingsOpen ? (
+        <SettingsPage key={me?.user_id ?? 'me'} householdId={household.id} onBack={() => setSettingsOpen(false)} />
+      ) : (
+        <active.Page key={household.id} householdId={household.id} />
+      )}
+    </div>
+  )
+}

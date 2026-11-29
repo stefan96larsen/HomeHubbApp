@@ -1,0 +1,583 @@
+/* Base + UI kit. Only src/ui/* components use the .ui-* classes. */
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--text-body);
+  line-height: 1.35;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation; /* no double-tap-zoom wait on iPhone */
+  -webkit-user-select: none;
+  user-select: none;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- utilities (allowed everywhere) ---------- */
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: var(--text-sub);
+}
+.tiny {
+  font-size: var(--text-label);
+}
+.error {
+  color: var(--danger);
+}
+.spacer {
+  flex: 1;
+}
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.stack {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* ---------- Icon ---------- */
+.ui-icon {
+  display: block;
+  flex: none;
+}
+
+/* ---------- Button ---------- */
+.ui-btn {
+  border: 0;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 0 1rem;
+  font-weight: 600;
+  font-size: var(--text-body);
+  min-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  transition:
+    opacity 0.15s,
+    transform 0.15s var(--ease);
+}
+.ui-btn:active {
+  opacity: 0.7;
+}
+.ui-btn--sm {
+  padding: 0 0.75rem;
+  min-height: 34px;
+  font-size: var(--text-sub);
+  border-radius: var(--radius-sm);
+}
+.ui-btn--primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.ui-btn--danger {
+  color: var(--danger);
+}
+.ui-btn--ghost {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 500;
+}
+.ui-btn--wide {
+  width: 100%;
+}
+.ui-btn:disabled {
+  opacity: 0.4;
+}
+
+/* ---------- IconButton ---------- */
+.ui-icon-btn {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  transition: background 0.15s;
+}
+.ui-icon-btn:disabled {
+  opacity: 0.3;
+}
+.ui-icon-btn:active {
+  background: var(--surface-2);
+}
+.ui-icon-btn--accent {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.ui-icon-btn--accent:active {
+  background: var(--accent);
+  opacity: 0.8;
+}
+.ui-icon-btn--accent:disabled {
+  opacity: 1;
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+/* ---------- Avatar ---------- */
+.ui-avatar {
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--on-color);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ui-avatar--sm {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+.ui-avatar--lg {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+.ui-avatar--faded {
+  opacity: 0.45;
+}
+
+/* ---------- Card (inset grouped section) ---------- */
+.ui-card {
+  display: grid;
+  gap: 0.4rem;
+}
+.ui-card > h2 {
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--muted);
+  padding: 0 1rem;
+}
+.ui-card__body {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.ui-card__hint {
+  font-size: var(--text-label);
+  color: var(--muted);
+  padding: 0 1rem;
+}
+
+/* ---------- Chips & Segmented ---------- */
+.ui-chips {
+  display: flex;
+  gap: 0.35rem;
+}
+.ui-chips--scroll {
+  overflow-x: auto;
+  padding: 0 var(--page-x);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.ui-chips--scroll::-webkit-scrollbar {
+  display: none;
+}
+.ui-chips--wrap {
+  flex-wrap: wrap;
+}
+.ui-chips button {
+  flex: none;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0 0.85rem;
+  font-weight: 500;
+  font-size: var(--text-sub);
+  min-height: 34px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.ui-chips button.is-active {
+  background: var(--text);
+  color: var(--bg);
+}
+.ui-segmented {
+  display: flex;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+.ui-segmented button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  border-radius: 7px;
+  padding: 0.35rem;
+  font-weight: 500;
+  font-size: var(--text-sub);
+  color: var(--text);
+  min-height: 34px;
+}
+.ui-segmented button.is-active {
+  background: var(--surface-3);
+  font-weight: 600;
+}
+
+/* ---------- Dropdown ---------- */
+.ui-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: var(--tap);
+  padding: 0 0.25rem;
+  font-weight: 600;
+  font-size: var(--text-body);
+  color: var(--accent);
+}
+.ui-dropdown select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 16px; /* stops iOS from zooming */
+  cursor: pointer;
+}
+.ui-dropdown:has(select:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Field ---------- */
+.ui-field {
+  display: grid;
+  gap: 0.3rem;
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+.ui-field input,
+.ui-field select,
+.ui-input {
+  width: 100%;
+  font-size: var(--text-body); /* >= 16px stops iOS from zooming in */
+  color: var(--text);
+  background: var(--surface-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0 0.75rem;
+  min-height: var(--tap);
+  appearance: none;
+}
+.ui-field select {
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) 50%,
+    calc(100% - 13px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 2rem;
+}
+
+/* ---------- Toggle ---------- */
+.ui-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--tap);
+  cursor: pointer;
+  position: relative;
+}
+.ui-toggle__text {
+  flex: 1;
+  display: grid;
+  gap: 0.1rem;
+}
+.ui-toggle__hint {
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+.ui-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.ui-toggle__track {
+  width: 51px;
+  height: 31px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  position: relative;
+  flex: none;
+  transition: background 0.2s var(--ease);
+}
+.ui-toggle__track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: var(--on-color);
+  box-shadow: var(--shadow-float);
+  transition: transform 0.2s var(--ease);
+}
+.ui-toggle input:checked + .ui-toggle__track {
+  background: var(--accent);
+}
+.ui-toggle input:checked + .ui-toggle__track::after {
+  transform: translateX(20px);
+}
+.ui-toggle input:focus-visible + .ui-toggle__track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Sheet ---------- */
+.ui-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--backdrop);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: ui-fade 0.2s ease-out;
+  touch-action: none; /* dragging on the dimmed area must not scroll the list behind */
+}
+.ui-sheet {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90dvh;
+  background: var(--surface);
+  border-radius: 14px 14px 0 0;
+  padding: 0.35rem var(--page-x) calc(0.9rem + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  animation: ui-sheet-up 0.28s var(--ease);
+  will-change: transform;
+}
+.ui-sheet--tall {
+  height: 85dvh;
+}
+.ui-sheet.is-settling {
+  transition: transform 0.22s var(--ease);
+}
+.ui-sheet-backdrop.is-closing {
+  opacity: 0;
+  transition: opacity 0.22s ease-in;
+}
+/* Handle + title: the part you drag down to close. */
+.ui-sheet__grab {
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+  margin: -0.35rem calc(-1 * var(--page-x)) 0;
+  padding: 0.35rem var(--page-x) 0;
+}
+@keyframes ui-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes ui-fade {
+  from {
+    opacity: 0;
+  }
+}
+.ui-sheet__handle {
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  margin: 0.2rem auto 0.15rem;
+}
+.ui-sheet__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--tap);
+}
+.ui-sheet__head h2 {
+  font-size: var(--text-body);
+  font-weight: 600;
+  flex: 1;
+}
+.ui-sheet__head .ui-btn {
+  font-weight: 600;
+}
+.ui-sheet__body {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain; /* scrolling inside a sheet never drags the page along */
+  touch-action: pan-y;
+}
+.ui-sheet__foot {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* ---------- SwipeRow ---------- */
+.ui-swipe {
+  position: relative;
+  overflow: hidden;
+  list-style: none;
+}
+.ui-swipe__action {
+  position: absolute;
+  inset: 0;
+  background: var(--danger);
+  color: var(--on-color);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  padding-right: 1.1rem;
+  font-weight: 600;
+  font-size: var(--text-sub);
+  visibility: hidden; /* only while swiping, so it never shows at rounded corners */
+}
+.ui-swipe__action.is-visible {
+  visibility: visible;
+}
+.ui-swipe__action .ui-icon {
+  transition: transform 0.2s var(--ease);
+}
+.ui-swipe__action.is-armed .ui-icon {
+  transform: scale(1.2);
+}
+.ui-swipe__content {
+  position: relative;
+  background: var(--surface);
+  touch-action: pan-y;
+  will-change: transform;
+}
+.ui-swipe__content.is-settling {
+  transition: transform 0.22s var(--ease);
+}
+.ui-swipe.is-removing {
+  transition: height 0.26s var(--ease);
+}
+.ui-swipe.is-removing .ui-swipe__content {
+  pointer-events: none;
+}
+
+/* ---------- Toast ---------- */
+.ui-toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(76px + var(--safe-bottom));
+  z-index: 15;
+  width: min(calc(100% - 1.5rem), 480px);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--surface-3);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 0 0.4rem 0 1rem;
+  min-height: 48px;
+  box-shadow: var(--shadow-float);
+  animation: ui-toast-in 0.25s var(--ease);
+}
+@keyframes ui-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+.ui-toast__text {
+  flex: 1;
+  font-size: var(--text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-toast__action {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: var(--text-sub);
+  min-height: var(--tap);
+  padding: 0 0.7rem;
+}
+
+/* ---------- EmptyState ---------- */
+.ui-empty {
+  text-align: center;
+  padding: 3.5rem 1.5rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+}
+.ui-empty__icon {
+  color: var(--muted);
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  margin-bottom: 0.4rem;
+}
+.ui-empty__title {
+  font-weight: 600;
+}

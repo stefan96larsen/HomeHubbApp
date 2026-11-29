@@ -1,0 +1,23 @@
+// Cloudflare Workers static-assets deployment (free plan).
+// Deploy pipeline (Cloudflare Workers Builds, connected to GitHub):
+//   every push  -> `npm run check` (all quality gates + build; a failure stops the deploy)
+//   main        -> `npx wrangler deploy`  -> https://homehubb.stefan96larsen.workers.dev
+//   any branch  -> `npx wrangler preview` -> https://<branch>-homehubb.stefan96larsen.workers.dev
+// The name must match the Worker created in the Cloudflare dashboard.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "homehubb",
+  "compatibility_date": "2026-11-01",
+  // Serve production on the free workers.dev address.
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist",
+    // The app handles its own screens: unknown paths serve index.html.
+    "not_found_handling": "single-page-application",
+  },
+  // Branch/PR builds run `npx wrangler preview`, which needs this block (it may be empty:
+  // previews inherit assets and compatibility settings from the config above).
+  "previews": {},
+  // Give each branch preview its own https://<branch>-homehubb.<subdomain>.workers.dev URL.
+  "preview_urls": true,
+}
