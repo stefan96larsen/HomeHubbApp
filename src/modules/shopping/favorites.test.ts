@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Favorite, HistoryEntry } from '../../core/types'
-import { favoriteSuggestions, moveFavorite, nextSortOrder, sortFavorites } from './favorites'
+import { favoriteSuggestions, nextSortOrder, renumber, sortFavorites } from './favorites'
 
 const fav = (id: string, name: string, sort_order: number): Favorite => ({
   id,
@@ -25,23 +25,14 @@ describe('favourites', () => {
     expect(sortFavorites([list[2], list[0], list[1]]).map((f) => f.id)).toEqual(['a', 'b', 'c'])
   })
 
-  it('moves an item and returns only the rows that changed', () => {
-    const changed = moveFavorite(list, 'c', -1)
-    expect(changed.map((f) => [f.id, f.sort_order])).toEqual([
-      ['c', 20],
+  it('renumbers after a drag and reports only the rows that moved', () => {
+    const dragged = [list[2], list[0], list[1]] // Bananer dragged to the top
+    expect(renumber(dragged).map((f) => [f.id, f.sort_order])).toEqual([
+      ['c', 10],
+      ['a', 20],
       ['b', 30],
     ])
-  })
-
-  it('does nothing past the ends', () => {
-    expect(moveFavorite(list, 'a', -1)).toEqual([])
-    expect(moveFavorite(list, 'c', 1)).toEqual([])
-  })
-
-  it('renumbers a list with equal orders so moves still work', () => {
-    const flat = [fav('a', 'A', 0), fav('b', 'B', 0)]
-    const changed = moveFavorite(flat, 'b', -1)
-    expect(sortFavorites(flat.map((f) => changed.find((c) => c.id === f.id) ?? f)).map((f) => f.id)).toEqual(['b', 'a'])
+    expect(renumber(list)).toEqual([])
   })
 
   it('adds new favourites at the end', () => {

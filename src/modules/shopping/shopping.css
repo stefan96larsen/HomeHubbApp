@@ -356,27 +356,24 @@
   color: var(--accent-ink);
   padding: 0 0.45rem;
 }
-.shopping-fav-edit {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 0 0.85rem;
-  background: var(--surface-2);
-  border-radius: var(--radius);
-}
-.shopping-fav-edit li {
-  display: flex;
-  align-items: center;
-  min-height: var(--tap);
-}
-.shopping-fav-edit li + li {
-  border-top: 0.5px solid var(--line);
+/* Pinned above the favourites list while editing (Sheet toolbar). */
+.shopping-fav-add {
+  display: grid;
+  gap: 0.5rem;
 }
 .shopping-fav-suggest {
   display: flex;
-  flex-wrap: wrap;
   gap: 0.35rem;
+  overflow-x: auto; /* one swipeable row, so the pinned area stays small */
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--page-x));
+  padding: 0 var(--page-x);
+}
+.shopping-fav-suggest::-webkit-scrollbar {
+  display: none;
 }
 .shopping-fav-suggest__chip {
+  flex: none;
   border: 0;
   background: var(--surface-2);
   border-radius: 999px;
@@ -396,21 +393,18 @@
 }
 
 /* ---------- settings cards ---------- */
-.shopping-cats,
 .shopping-stores {
   list-style: none;
   padding: 0;
   margin: 0;
   display: grid;
 }
-.shopping-cats li,
 .shopping-stores li {
   display: flex;
   align-items: center;
   gap: 0.1rem;
   min-height: var(--tap);
 }
-.shopping-cats li + li,
 .shopping-stores li + li {
   border-top: 0.5px solid var(--line);
 }
@@ -422,4 +416,46 @@
   font-size: var(--text-body);
   padding: 0.4rem 0;
   min-height: 40px;
+}
+
+/* ---------- store route ---------- */
+.shopping-head__route {
+  color: var(--muted);
+  margin-left: -0.4rem;
+}
+.shopping-route {
+  display: grid;
+  gap: 0.35rem;
+}
+.shopping-route__end {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+  padding: 0.2rem 0.85rem;
+}
+.shopping-route__step {
+  min-width: 1.6rem;
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+.shopping-route__name {
+  flex: 1;
+  min-width: 0;
+}
+.shopping-route__count {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  padding: 0 0.4rem;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-label);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }

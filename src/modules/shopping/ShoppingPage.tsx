@@ -3,7 +3,7 @@ import { useHome } from '../../core/home'
 import { load, save } from '../../core/storage'
 import type { ModuleProps } from '../../core/module'
 import type { ShoppingItem } from '../../core/types'
-import { Button, Dropdown, EmptyState, Icon, Toast } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Toast } from '../../ui'
 import { nameKey } from './amount'
 import { AddBar } from './AddBar'
 import { AmountSheet } from './AmountSheet'
@@ -11,6 +11,7 @@ import { guessCategory } from './categorize'
 import { EditSheet } from './EditSheet'
 import { FavoritesSheet } from './FavoritesSheet'
 import { ItemRow } from './ItemRow'
+import { StoreOrderSheet } from './StoreOrderSheet'
 import { orderCategories } from './order'
 import { useShopping } from './useShopping'
 import { useUndoDelete } from './useUndoDelete'
@@ -53,6 +54,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const [editing, setEditing] = useState<ShoppingItem | null>(null)
   const [amountFor, setAmountFor] = useState<AmountTarget | null>(null)
   const [favoritesOpen, setFavoritesOpen] = useState(false)
+  const [routeOpen, setRouteOpen] = useState(false)
   const [showBought, setShowBought] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
   const [added, setAdded] = useState<AddedBatch | null>(null)
@@ -85,6 +87,11 @@ export function ShoppingPage({ householdId }: ModuleProps) {
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members])
   const visible = useMemo(() => shop.items.filter((i) => !undo.hidden.has(i.id)), [shop.items, undo.hidden])
+  const openCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const i of visible) if (!i.checked && i.category_id) m.set(i.category_id, (m.get(i.category_id) ?? 0) + 1)
+    return m
+  }, [visible])
   const favoriteKeys = useMemo(() => new Set(shop.favorites.map((f) => f.name_key)), [shop.favorites])
 
   const { sections, bought, toBuyCount } = useMemo(() => {
@@ -202,6 +209,11 @@ export function ShoppingPage({ householdId }: ModuleProps) {
             options={shop.stores.map((s) => ({ value: s.id, label: s.name }))}
           />
         )}
+        {store && (
+          <IconButton label={`Rediger ruten i ${store.name}`} className="shopping-head__route" onClick={() => setRouteOpen(true)}>
+            <Icon name="route" size={20} />
+          </IconButton>
+        )}
         <span className="spacer" />
         {(shop.syncState === 'offline' || showSaving) && (
           <span className={`shopping-sync is-${shop.syncState}`}>
@@ -280,6 +292,16 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         notice && <Toast message={notice} />
       )}
 
+      {routeOpen && store && (
+        <StoreOrderSheet
+          store={store}
+          categories={shop.categories}
+          counts={openCounts}
+          onReorder={(ids) => report(shop.setStoreOrder(store.id, ids))}
+          onClose={() => setRouteOpen(false)}
+        />
+      )}
+
       {favoritesOpen && (
         <FavoritesSheet
           favorites={shop.favorites}
@@ -288,7 +310,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
           onPick={(name) => void requestAdd(name, null)}
           onAddFavorite={shop.addFavorite}
           onRemoveFavorite={shop.removeFavorite}
-          onMoveFavorite={shop.moveFavorite}
+          onReorderFavorites={shop.reorderFavorites}
           onClose={() => setFavoritesOpen(false)}
         />
       )}

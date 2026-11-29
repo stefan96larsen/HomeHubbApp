@@ -7,19 +7,9 @@ export function sortFavorites(list: Favorite[]): Favorite[] {
   return list.slice().sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'da'))
 }
 
-/**
- * Move one favourite up or down. Returns only the rows whose sort_order changed
- * (so the hook writes as little as possible), with orders spaced by 10.
- */
-export function moveFavorite(list: Favorite[], id: string, dir: -1 | 1): Favorite[] {
-  const sorted = sortFavorites(list)
-  const i = sorted.findIndex((f) => f.id === id)
-  const j = i + dir
-  if (i === -1 || j < 0 || j >= sorted.length) return []
-  ;[sorted[i], sorted[j]] = [sorted[j], sorted[i]]
-  return sorted
-    .map((f, idx) => ({ ...f, sort_order: (idx + 1) * 10 }))
-    .filter((f) => list.find((o) => o.id === f.id)?.sort_order !== f.sort_order)
+/** After a drag: give the list in its new order sort_orders 10, 20, 30…; returns only the rows that changed. */
+export function renumber(ordered: Favorite[]): Favorite[] {
+  return ordered.map((f, i) => ({ ...f, sort_order: (i + 1) * 10 })).filter((f, i) => ordered[i].sort_order !== f.sort_order)
 }
 
 /** sort_order for a favourite added at the end of the list. */

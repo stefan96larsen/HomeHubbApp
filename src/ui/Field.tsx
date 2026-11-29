@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
+import type { ComponentPropsWithRef, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 
 /** Labelled text input. Font size is 16px so iOS does not zoom in. */
 export function Field({ label, ...rest }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
@@ -24,6 +24,6 @@ export function SelectField({
 }
 
 /** Unlabelled text input for inline forms (label it with aria-label or placeholder). */
-export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function TextInput({ className, ...rest }: ComponentPropsWithRef<'input'>) {
   return <input className={['ui-input', className].filter(Boolean).join(' ')} {...rest} />
 }

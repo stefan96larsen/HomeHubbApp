@@ -22,6 +22,8 @@ const PATHS = {
   image: 'M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17.5M15.5 9.5h.01',
   receipt: 'M6 3h12v18l-2.5-1.5L13 21l-2-1.5L9 21l-2.5-1.5L6 21zM9 8h6M9 12h6M9 16h3',
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  grip: 'M5 9h14M5 15h14',
+  route: 'M6 19a2 2 0 100-4 2 2 0 000 4zM18 9a2 2 0 100-4 2 2 0 000 4zM6 15V9a3 3 0 013-3h7M18 9v6a3 3 0 01-3 3H8',
 } as const
 
 export type IconName = keyof typeof PATHS
