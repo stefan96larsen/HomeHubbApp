@@ -91,6 +91,7 @@ Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, a
 - [x] Supabase project created, migrations 0001 + 0002 applied, RLS verified with simulated users
 - [x] Private GitHub repo `stefan96larsen/HomeHubbApp` (Claude GitHub app has access)
 - [x] v1 app built (login, live list, store switcher, usual items, auto-category, offline queue, settings)
+- [x] Deploy pipeline: Cloudflare build command is `npm run check` for production and previews (set 29 Nov 2026), `workers_dev: true`; PR #1 ready to merge → first production deploy
 - [x] Cloudflare Worker `homehubb` connected to the repo; branch previews work (`previews` + `preview_urls` in wrangler.jsonc, Preview URLs on), e.g. https://setup-project-brief-homehubb.stefan96larsen.workers.dev. First `main` build fails until PR #1 is merged.
 - [x] Supabase: public sign-ups disabled, "Confirm email" off
 - [ ] Supabase: add family users (Authentication → Users → Add user, auto-confirm)
