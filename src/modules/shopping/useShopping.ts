@@ -4,7 +4,7 @@ import { isRetryable, supabase } from '../../core/supabase'
 import { load, save } from '../../core/storage'
 import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
 import { nameKey, normaliseAmount } from '../../core/amount'
-import { ITEM_COLUMNS, itemsCacheKey } from '../../core/listCache'
+import { ITEM_COLUMNS, itemsCacheKey, queueCacheKey } from '../../core/listCache'
 import { nextSortOrder, renumber, sortFavorites } from './favorites'
 import { applyOps, upsertById, type Op } from './queue'
 
@@ -25,7 +25,7 @@ export type SyncState = 'synced' | 'syncing' | 'offline'
 export function useShopping(householdId: string | null, userId: string | null) {
   const key = householdId ?? 'none'
   const [serverItems, setServerItems] = useState<ShoppingItem[]>(() => load(itemsCacheKey(key), []))
-  const [queue, setQueue] = useState<Op[]>(() => load(`queue:${key}`, []))
+  const [queue, setQueue] = useState<Op[]>(() => load(queueCacheKey(key), []))
   const [categories, setCategories] = useState<Category[]>(() => load(`categories:${key}`, []))
   const [history, setHistory] = useState<HistoryEntry[]>(() => load(`history:${key}`, []))
   const [stores, setStores] = useState<Store[]>(() => load(`stores:${key}`, []))
@@ -47,7 +47,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
 
   // Persist the offline copy.
   useEffect(() => save(itemsCacheKey(key), serverItems), [key, serverItems])
-  useEffect(() => save(`queue:${key}`, queue), [key, queue])
+  useEffect(() => save(queueCacheKey(key), queue), [key, queue])
   useEffect(() => save(`categories:${key}`, categories), [key, categories])
   useEffect(() => save(`history:${key}`, history), [key, history])
   useEffect(() => save(`stores:${key}`, stores), [key, stores])

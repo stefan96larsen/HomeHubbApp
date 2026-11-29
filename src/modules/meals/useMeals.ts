@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { guessCategory } from '../../core/categorize'
-import { addDays, isoDay } from '../../core/dates'
-import { refreshListCache } from '../../core/listCache'
+import { hasUnsavedListChanges, refreshListCache } from '../../core/listCache'
 import { load, save } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import type { Category, HistoryEntry } from '../../core/types'
@@ -56,10 +55,10 @@ export function useMeals(householdId: string, userId: string | null) {
   useEffect(() => save(`plan:${householdId}`, plan), [householdId, plan])
 
   const fetchAll = useCallback(async () => {
-    const since = isoDay(addDays(new Date(), -63)) // the last ~9 weeks are plenty to browse back
+    // All plans: one small row per day, so years of dinners are still a tiny fetch.
     const [d, p] = await Promise.all([
       supabase.from('meals_dishes').select(DISH_COLUMNS).eq('household_id', householdId).order('name'),
-      supabase.from('meals_plan').select(PLAN_COLUMNS).eq('household_id', householdId).gte('day', since),
+      supabase.from('meals_plan').select(PLAN_COLUMNS).eq('household_id', householdId),
     ])
     if (d.error) console.warn('Could not load dishes', d.error)
     else {
@@ -75,6 +74,9 @@ export function useMeals(householdId: string, userId: string | null) {
       .channel(`meals:${householdId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meals_plan', filter: `household_id=eq.${householdId}` }, () => {
         void fetchAll()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meals_dishes', filter: `household_id=eq.${householdId}` }, () => {
+        void fetchAll() // a dish saved on another phone (meals_save_dish always touches the dish row)
       })
       .subscribe((status) => {
         // Runs on first connect and after every reconnect, when events may have been missed.
@@ -115,6 +117,9 @@ export function useMeals(householdId: string, userId: string | null) {
       build: (s: Snapshot) => Built | { error: string } | Promise<Built | { error: string }>,
     ): Promise<{ added: number; updated: number } | { error: string }> => {
       if (!navigator.onLine) return { error: 'Det kræver internet at ændre madplanen.' }
+      // The list must match the server before we merge into it, or a queued change would be lost.
+      if (hasUnsavedListChanges(householdId))
+        return { error: 'Indkøbslisten har ændringer, der ikke er gemt endnu. Åbn Indkøb et øjeblik, og prøv igen.' }
       for (let attempt = 1; ; attempt++) {
         const snap = await snapshot()
         if ('error' in snap) return { error: await fail(snap.error) }
@@ -192,12 +197,11 @@ export function useMeals(householdId: string, userId: string | null) {
     [apply],
   )
 
-  /** Delete a dish; days from today on that have it are taken off the plan (and the list) first. */
+  /** Delete a dish; every day that has it is taken off the plan (and its unbought share off the list) first. */
   const deleteDish = useCallback(
     async (id: string): Promise<string | null> => {
-      const today = isoDay(new Date())
       const res = await apply(({ list, plans }) => {
-        const going = plans.filter((p) => p.dish_id === id && p.day >= today)
+        const going = plans.filter((p) => p.dish_id === id)
         const skip = new Set(going.map((p) => p.id))
         let rows = list
         for (const p of going) rows = removeDish(rows, p.contributions, othersThan(plans, skip))

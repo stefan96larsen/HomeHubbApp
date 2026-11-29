@@ -37,8 +37,12 @@ export interface Contribution {
 
 export interface ListDiff {
   inserts: ListRow[]
-  updates: { id: string; expect: { quantity: string | null; note: string | null }; set: { quantity: string | null; note: string | null } }[]
-  deletes: { id: string; quantity: string | null; note: string | null }[]
+  updates: {
+    id: string
+    expect: { name: string; quantity: string | null; note: string | null }
+    set: { quantity: string | null; note: string | null }
+  }[]
+  deletes: { id: string; name: string; quantity: string | null; note: string | null }[]
 }
 
 const AMOUNT = /^(\d+(?:,\d+)?)(?:\s(.+))?$/
@@ -72,6 +76,21 @@ export function combineQuantity(a: string | null, b: string | null): string | nu
     }
   }
   return [...parts, y].join(' + ').slice(0, 40)
+}
+
+const COUNT = /^\d+$/
+
+/**
+ * The list shows a missing amount as 1, so next to a plain count it *is* 1:
+ * "Løg" (no amount) + "2" -> "3", not "2". Next to "500 g" or another missing
+ * amount it still means "some".
+ */
+export function countAware(a: string | null, b: string | null): [string | null, string | null] {
+  const x = normaliseAmount(a)
+  const y = normaliseAmount(b)
+  if (!x && y && COUNT.test(y)) return ['1', y]
+  if (!y && x && COUNT.test(x)) return [x, '1']
+  return [x, y]
 }
 
 /**
@@ -129,7 +148,7 @@ function mergeRecipe(ingredients: Ingredient[]): Ingredient[] {
       prev
         ? {
             ...prev,
-            quantity: combineQuantity(prev.quantity, ing.quantity),
+            quantity: combineQuantity(...countAware(prev.quantity, ing.quantity)),
             note: splitNote(ing.note).reduce<string | null>(addToNote, prev.note),
           }
         : ing,
@@ -152,19 +171,20 @@ export function addDish(
   const rows = [...list]
   const contributions: Contribution[] = []
   for (const ing of mergeRecipe(ingredients)) {
-    const quantity = normaliseAmount(ing.quantity)
     const wanted = [...splitNote(ing.note), dishName.trim()].filter(Boolean)
     const i = rows.findIndex((r) => nameKey(r.name) === nameKey(ing.name))
     if (i >= 0) {
       const row = rows[i]
+      const [have, quantity] = countAware(row.quantity, ing.quantity)
       const present = new Set(splitNote(row.note).map(lower))
       const owned = new Set(others.filter((c) => c.id === row.id).flatMap((c) => c.labels.map(lower)))
       // Own a label we add, or one another plan added (it stays while either needs it);
       // never one the family wrote themselves.
       const labels = wanted.filter((l) => !present.has(lower(l)) || owned.has(lower(l)))
-      rows[i] = { ...row, quantity: combineQuantity(row.quantity, quantity), note: wanted.reduce<string | null>(addToNote, row.note) }
+      rows[i] = { ...row, quantity: combineQuantity(have, quantity), note: wanted.reduce<string | null>(addToNote, row.note) }
       contributions.push({ id: row.id, quantity, labels })
     } else {
+      const quantity = normaliseAmount(ing.quantity)
       const id = newId()
       rows.push({ id, name: ing.name, quantity, note: wanted.reduce<string | null>(addToNote, null), from_meal: true })
       contributions.push({ id, quantity, labels: wanted })
@@ -174,9 +194,10 @@ export function addDish(
 }
 
 /**
- * Take a plan's share off the list. Rows already bought (not in `list`) are left
- * alone. A row a meal plan created goes when no other plan needs it; otherwise
- * only this plan's amount and labels are removed.
+ * Take a plan's share off the list: its amount and the note labels only it owns.
+ * Rows already bought (not in `list`; the database also forgets them) are left
+ * alone. A row a meal plan created goes when no other plan needs it and nothing
+ * the family added is left on it.
  */
 export function removeDish(list: ListRow[], contributions: Contribution[], others: Contribution[]): ListRow[] {
   let rows = [...list]
@@ -184,13 +205,14 @@ export function removeDish(list: ListRow[], contributions: Contribution[], other
     const row = rows.find((r) => r.id === c.id)
     if (!row) continue
     const rest = others.filter((o) => o.id === c.id)
-    if (rest.length === 0 && row.from_meal) {
+    const quantity = subtractQuantity(row.quantity, c.quantity)
+    if (rest.length === 0 && row.from_meal && quantity === null) {
       rows = rows.filter((r) => r.id !== c.id)
       continue
     }
     const keep = new Set(rest.flatMap((o) => o.labels.map(lower)))
     const note = c.labels.filter((l) => !keep.has(lower(l))).reduce(removeFromNote, row.note)
-    rows = rows.map((r) => (r.id === c.id ? { ...r, quantity: subtractQuantity(r.quantity, c.quantity), note } : r))
+    rows = rows.map((r) => (r.id === c.id ? { ...r, quantity, note } : r))
   }
   return rows
 }
@@ -200,12 +222,16 @@ export function diffList(before: ListRow[], after: ListRow[]): ListDiff {
   const old = new Map(before.map((r) => [r.id, r]))
   const now = new Map(after.map((r) => [r.id, r]))
   const diff: ListDiff = { inserts: [], updates: [], deletes: [] }
-  for (const r of before) if (!now.has(r.id)) diff.deletes.push({ id: r.id, quantity: r.quantity, note: r.note })
+  for (const r of before) if (!now.has(r.id)) diff.deletes.push({ id: r.id, name: r.name, quantity: r.quantity, note: r.note })
   for (const r of after) {
     const o = old.get(r.id)
     if (!o) diff.inserts.push(r)
     else if (o.quantity !== r.quantity || o.note !== r.note)
-      diff.updates.push({ id: r.id, expect: { quantity: o.quantity, note: o.note }, set: { quantity: r.quantity, note: r.note } })
+      diff.updates.push({
+        id: r.id,
+        expect: { name: o.name, quantity: o.quantity, note: o.note },
+        set: { quantity: r.quantity, note: r.note },
+      })
   }
   return diff
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addDish,
+  countAware,
   addToNote,
   combineQuantity,
   diffList,
@@ -41,6 +42,26 @@ describe('combineQuantity / subtractQuantity', () => {
   })
   it('leaves an amount changed by hand alone', () => {
     expect(subtractQuantity('1 bakke', '500 g')).toBe('1 bakke')
+  })
+})
+
+describe('countAware', () => {
+  it('treats a missing amount as 1 next to a plain count, else as "some"', () => {
+    expect(countAware(null, '2')).toEqual(['1', '2'])
+    expect(countAware('3', null)).toEqual(['3', '1'])
+    expect(countAware(null, '500 g')).toEqual([null, '500 g'])
+    expect(countAware(null, null)).toEqual([null, null])
+  })
+  it("keeps the family's one when a recipe adds onions, and gives it back", () => {
+    const before = [row('a', 'Løg')]
+    const planned = addDish(before, [{ name: 'Løg', quantity: '2', note: null }], 'Chili', [], ids())
+    expect(planned.list[0].quantity).toBe('3')
+    expect(removeDish(planned.list, planned.contributions, [])[0].quantity).toBe('1')
+  })
+  it('counts "et løg" (no amount) as one when merging', () => {
+    const r = addDish([row('a', 'Løg', '2')], [{ name: 'Løg', quantity: null, note: null }], 'Chili', [], ids())
+    expect(r.list[0].quantity).toBe('3')
+    expect(r.contributions[0].quantity).toBe('1')
   })
 })
 
@@ -122,6 +143,13 @@ describe('removeDish', () => {
     expect(removeDish([row('x', 'Løg', '2', 'Chili', true)], a, b)).toEqual([row('x', 'Løg', '1', 'Chili', true)])
   })
 
+  it("keeps what the family added on top of a plan's row", () => {
+    const c: Contribution[] = [{ id: 'a', quantity: '500 g', labels: ['Chili'] }]
+    expect(removeDish([row('a', 'Hakket oksekød', '1000 g', 'Chili', true)], c, [])).toEqual([
+      row('a', 'Hakket oksekød', '500 g', null, true),
+    ])
+  })
+
   it('leaves bought rows alone', () => {
     expect(removeDish([row('b', 'Mælk')], [{ id: 'gone', quantity: '1', labels: ['Chili'] }], [])).toEqual([row('b', 'Mælk')])
   })
@@ -133,8 +161,8 @@ describe('diffList', () => {
     const after = [row('a', 'A', '2'), row('b', 'B'), row('d', 'D', null, null, true)]
     expect(diffList(before, after)).toEqual({
       inserts: [row('d', 'D', null, null, true)],
-      updates: [{ id: 'a', expect: { quantity: '1', note: null }, set: { quantity: '2', note: null } }],
-      deletes: [{ id: 'c', quantity: null, note: null }],
+      updates: [{ id: 'a', expect: { name: 'A', quantity: '1', note: null }, set: { quantity: '2', note: null } }],
+      deletes: [{ id: 'c', name: 'C', quantity: null, note: null }],
     })
   })
 })
