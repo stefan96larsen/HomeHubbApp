@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { guessCategory } from '../../core/categorize'
 import { hasUnsavedListChanges, refreshListCache } from '../../core/listCache'
+import { onRefresh } from '../../core/refresh'
 import { load, save } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import type { Category, HistoryEntry } from '../../core/types'
@@ -107,7 +108,9 @@ export function useMeals(householdId: string, userId: string | null) {
       if (document.visibilityState === 'visible') void fetchAll()
     }
     document.addEventListener('visibilitychange', onVisible)
+    const offRefresh = onRefresh(fetchAll) // pull down to refresh
     return () => {
+      offRefresh()
       void supabase.removeChannel(channel)
       document.removeEventListener('visibilitychange', onVisible)
     }

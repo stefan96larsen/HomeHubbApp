@@ -96,9 +96,10 @@ Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, a
 1. Login (email + password), remembers session
 2. Shared shopping list, live sync, grouped by category in store order
 3. Add item (name, optional quantity/note), autocomplete from history, "added by" badge; amount picker (1–5 or other, "Husk antal" default); favourites (fixed quick-add list); several items in one sentence via iOS keyboard dictation or typing (`parseUtterance` in `src/modules/shopping/utterance.ts`: separators, Danish number words, units, "af <brand>" → note, fillers), batch add with "Fortryd"
-4. Tap to check off → moves to "Købt"; "Ryd købte"; swipe left to delete (with "Fortryd")
-5. Offline: show cached list in the store; queue changes when signal returns
-6. Installable PWA with proper icon and standalone display
+4. Tap to check off → moves to "Købt" (folded by default); "Ryd købte"; swipe left to delete (with "Fortryd")
+5. Pull down to refresh on every module page (`PullToRefresh` in the kit; modules register their loader with `onRefresh()` from `core/refresh.ts`; shopping saves its queue first)
+6. Offline: show cached list in the store; queue changes when signal returns
+7. Installable PWA with proper icon and standalone display
 
 ## Phase 2+ (later)
 

@@ -5,6 +5,7 @@ import { load, save } from '../../core/storage'
 import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
 import { nameKey, normaliseAmount } from '../../core/amount'
 import { ITEM_COLUMNS, itemsCacheKey, queueCacheKey } from '../../core/listCache'
+import { onRefresh } from '../../core/refresh'
 import { nextSortOrder, renumber, sortFavorites } from './favorites'
 import { applyOps, upsertById, type Op } from './queue'
 
@@ -183,7 +184,10 @@ export function useShopping(householdId: string | null, userId: string | null) {
     window.addEventListener('online', goOnline)
     window.addEventListener('offline', goOffline)
     document.addEventListener('visibilitychange', onVisible)
+    // Pull down to refresh: save what's queued first, then load the newest list.
+    const offRefresh = onRefresh(() => flush().then(fetchAll))
     return () => {
+      offRefresh()
       void supabase.removeChannel(channel)
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
