@@ -4,7 +4,7 @@
  * Uses the browser's image decoder, which also applies the photo's EXIF rotation.
  * Receipts go through `scanReceipt` (crop, straighten, even light) instead.
  */
-import { detectPaper, enhance, quadSize, warpGray, type Pixels, type Quad } from './scan'
+import { detectPaper, enhance, quadSize, warpGray, type Quad } from './scan'
 
 const MAX_SIDE = 1600
 const QUALITY = 0.8
@@ -44,11 +44,6 @@ async function draw(file: Blob, maxSide: number): Promise<HTMLCanvasElement> {
   return drawImage(await decode(file), maxSide)
 }
 
-function pixels(canvas: HTMLCanvasElement): Pixels {
-  const data = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height).data
-  return { width: canvas.width, height: canvas.height, data }
-}
-
 /** Safari refuses canvases above ~16.7 M pixels; stay well below. */
 const MAX_CANVAS_SIDE = 4096
 
@@ -66,40 +61,71 @@ export async function scanReceipt(file: Blob): Promise<string> {
     } catch {
       // Fall back to the plain photo below.
     }
-    return drawImage(image, MAX_SIDE).toDataURL('image/jpeg', QUALITY)
+    const plain = drawImage(image, MAX_SIDE)
+    const url = plain.toDataURL('image/jpeg', QUALITY)
+    plain.width = plain.height = 0
+    return url
   } finally {
     if (image instanceof ImageBitmap) image.close()
   }
 }
 
 function scanImage(image: Decoded): string | null {
-  const thumb = drawImage(image, 320)
-  const quad = detectPaper(pixels(thumb))
-  if (!quad) return null
-  // Corners in full-photo pixels, and the size of the straightened paper (≤ MAX_SIDE on its long side).
-  const k = image.width / thumb.width
-  const full = quad.map(([x, y]) => [x * k, y * k]) as Quad
-  const size = quadSize(full)
-  const s = Math.min(1, MAX_SIDE / Math.max(size.width, size.height))
-  const outW = Math.max(1, Math.round(size.width * s))
-  const outH = Math.max(1, Math.round(size.height * s))
-  // Draw the photo at about the output scale so the warp samples ~1:1 (the browser does the big shrink well).
-  const srcSide = Math.min(MAX_CANVAS_SIDE, Math.max(image.width, image.height) * Math.min(1, s * 1.25))
-  const src = drawImage(image, srcSide)
-  const ks = src.width / image.width
-  const gray = enhance(warpGray(pixels(src), full.map(([x, y]) => [x * ks, y * ks]) as Quad, outW, outH))
-  const out = document.createElement('canvas')
-  out.width = outW
-  out.height = outH
-  const ctx = out.getContext('2d')
-  if (!ctx) return null
-  const rgba = ctx.createImageData(outW, outH)
-  for (let i = 0; i < gray.length; i++) {
-    rgba.data[i * 4] = rgba.data[i * 4 + 1] = rgba.data[i * 4 + 2] = gray[i]
-    rgba.data[i * 4 + 3] = 255
+  const canvases: HTMLCanvasElement[] = []
+  const canvas = (w: number, h: number) => {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    canvases.push(c)
+    return c
   }
-  ctx.putImageData(rgba, 0, 0)
-  return out.toDataURL('image/jpeg', QUALITY)
+  try {
+    const thumbScale = Math.min(1, 320 / Math.max(image.width, image.height))
+    const thumb = canvas(Math.max(1, Math.round(image.width * thumbScale)), Math.max(1, Math.round(image.height * thumbScale)))
+    const tctx = thumb.getContext('2d', { willReadFrequently: true })
+    if (!tctx) return null
+    tctx.imageSmoothingQuality = 'high'
+    tctx.drawImage(image, 0, 0, thumb.width, thumb.height)
+    const quad = detectPaper(tctx.getImageData(0, 0, thumb.width, thumb.height))
+    if (!quad) return null
+
+    // Corners in photo pixels, and the size of the straightened paper (≤ MAX_SIDE on its long side).
+    const k = image.width / thumb.width
+    const full = quad.map(([x, y]) => [x * k, y * k]) as Quad
+    const size = quadSize(full)
+    const s = Math.min(1, MAX_SIDE / Math.max(size.width, size.height))
+    const outW = Math.max(1, Math.round(size.width * s))
+    const outH = Math.max(1, Math.round(size.height * s))
+
+    // Only the paper's bounding box is drawn, at about the output scale, so the warp samples ~1:1 and
+    // memory stays small (the browser does the big shrink well).
+    const x0 = Math.max(0, Math.floor(Math.min(...full.map((p) => p[0]))))
+    const y0 = Math.max(0, Math.floor(Math.min(...full.map((p) => p[1]))))
+    const x1 = Math.min(image.width, Math.ceil(Math.max(...full.map((p) => p[0]))) + 1)
+    const y1 = Math.min(image.height, Math.ceil(Math.max(...full.map((p) => p[1]))) + 1)
+    const ks = Math.min(1.25 * s, 1, MAX_CANVAS_SIDE / Math.max(x1 - x0, y1 - y0))
+    const src = canvas(Math.max(1, Math.round((x1 - x0) * ks)), Math.max(1, Math.round((y1 - y0) * ks)))
+    const sctx = src.getContext('2d', { willReadFrequently: true })
+    if (!sctx) return null
+    sctx.imageSmoothingQuality = 'high'
+    sctx.drawImage(image, x0, y0, x1 - x0, y1 - y0, 0, 0, src.width, src.height)
+    const local = full.map(([x, y]) => [(x - x0) * (src.width / (x1 - x0)), (y - y0) * (src.height / (y1 - y0))]) as Quad
+    const gray = enhance(warpGray(sctx.getImageData(0, 0, src.width, src.height), local, outW, outH))
+
+    const out = canvas(outW, outH)
+    const octx = out.getContext('2d')
+    if (!octx) return null
+    const rgba = octx.createImageData(outW, outH)
+    for (let i = 0; i < gray.length; i++) {
+      rgba.data[i * 4] = rgba.data[i * 4 + 1] = rgba.data[i * 4 + 2] = gray[i]
+      rgba.data[i * 4 + 3] = 255
+    }
+    octx.putImageData(rgba, 0, 0)
+    return out.toDataURL('image/jpeg', QUALITY)
+  } finally {
+    // Safari counts canvas memory until garbage collection; give it back now.
+    for (const c of canvases) c.width = c.height = 0
+  }
 }
 
 export async function shrinkImage(file: Blob): Promise<string> {

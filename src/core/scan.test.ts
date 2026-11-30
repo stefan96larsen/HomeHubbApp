@@ -59,6 +59,38 @@ describe('detectPaper', () => {
     expect(found![2][1]).toBeGreaterThan(315)
   })
 
+  it('gives up when a hard shadow hides the end of the receipt (instead of cutting the total off)', () => {
+    const q: Quad = [
+      [60, 20],
+      [180, 20],
+      [180, 300],
+      [60, 300],
+    ]
+    const img = photo(240, 320, q, [90, 90, 90])
+    for (let i = 200 * 240 * 4; i < img.data.length; i += 4) {
+      img.data[i] /= 2
+      img.data[i + 1] /= 2
+      img.data[i + 2] /= 2
+    }
+    expect(detectPaper(img)).toBeNull()
+  })
+
+  it('still finds a receipt on a grey table with uneven light', () => {
+    const q: Quad = [
+      [70, 30],
+      [190, 36],
+      [184, 296],
+      [64, 290],
+    ]
+    const img = photo(240, 320, q, [110, 110, 110])
+    for (let y = 0; y < 320; y++)
+      for (let x = 0; x < 240; x++) {
+        const f = 1 - 0.3 * (x / 240)
+        for (let c = 0; c < 3; c++) img.data[(y * 240 + x) * 4 + c] *= f
+      }
+    expect(detectPaper(img)).not.toBeNull()
+  })
+
   it('gives up when there is no paper', () => {
     expect(detectPaper(photo(240, 320, null))).toBeNull()
   })

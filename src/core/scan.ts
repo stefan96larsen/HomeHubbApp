@@ -222,6 +222,7 @@ export function detectPaper(img: Pixels): Quad | null {
   if (mq.area < 0.08 * n || mq.area > 0.97 * n || mq.area < 0.9 * ha || area < 0.55 * ha) return null
   const q = orderCorners(mq.quad)
   if (!rectangular(q)) return null
+  if (shadedBeyond(q, score, w, h, t)) return null
   // A small margin so text at the edge isn't clipped.
   const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4
   const cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4
@@ -230,6 +231,50 @@ export function detectPaper(img: Pixels): Quad | null {
     Math.min(h - 1, Math.max(0, cy + (p[1] - cy) * 1.02)),
   ]
   return [grow(q[0]), grow(q[1]), grow(q[2]), grow(q[3])]
+}
+
+/**
+ * Does dimmed paper continue past an edge? A hard shadow over part of the receipt (the phone, a hand)
+ * pushes that part below the threshold; the lit part is still a clean rectangle, so cropping to it would
+ * cut off the end of the receipt (usually the total). So just past each edge we compare with the table
+ * right beside the paper at the same distance (same light): shaded paper is clearly brighter than that
+ * table, while at the real end of the paper both are table. Each sample is the brightest of a few pixels
+ * outwards, so a line of text in the shaded part doesn't hide it.
+ */
+function shadedBeyond(q: Quad, score: Float32Array, w: number, h: number, t: number): boolean {
+  const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4
+  const cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4
+  const sample = (x0: number, y0: number, nx: number, ny: number): number | null => {
+    let best = -1
+    for (let d = 4; d <= 12; d += 2) {
+      const x = Math.round(x0 + nx * d)
+      const y = Math.round(y0 + ny * d)
+      if (x < 0 || y < 0 || x >= w || y >= h) return null
+      best = Math.max(best, score[y * w + x])
+    }
+    return best
+  }
+  const median = (v: number[]) => [...v].sort((a, b) => a - b)[v.length >> 1]
+  for (let e = 0; e < 4; e++) {
+    const a = q[e]
+    const b = q[(e + 1) % 4]
+    let nx = b[1] - a[1]
+    let ny = a[0] - b[0]
+    const len = Math.hypot(nx, ny) || 1
+    nx /= len
+    ny /= len
+    if (nx * ((a[0] + b[0]) / 2 - cx) + ny * ((a[1] + b[1]) / 2 - cy) < 0) {
+      nx = -nx
+      ny = -ny
+    }
+    const at = (f: number) => sample(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, nx, ny)
+    const beyond = [0.2, 0.35, 0.5, 0.65, 0.8].map(at).filter((v): v is number => v !== null)
+    const beside = [-0.3, -0.2, 1.2, 1.3].map(at).filter((v): v is number => v !== null)
+    if (beyond.length < 3 || beside.length < 2) continue
+    const table = median(beside)
+    if (median(beyond) > table + Math.max(12, 0.25 * (t - table))) return true
+  }
+  return false
 }
 
 /** Width and height of the straightened paper (average of opposite edges). */
