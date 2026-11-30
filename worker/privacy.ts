@@ -90,7 +90,7 @@ const IDENTIFIERS: RegExp[] = [
  * allowed between them) with at least two mask characters. The whole run goes.
  * Each step consumes one character, so this stays linear on long inputs.
  */
-const MASKED_RUN = /(?<!\p{L})[\dx*•#](?:[\dx*•#]|[\s-](?=[\dx*•#])){5,}/giu
+const MASKED_RUN = /(?<!\p{L})[\dx*•#](?:[\dx*•#]|[\s-](?=[\dx*•#])){5,}(?!\p{L})/giu // never part of a word ("12 x XL")
 // Two mask characters side by side ("XX", "**"): a lone "x" is a multiplication sign ("2 x 50 g").
 // Checked with spaces/hyphens removed, so "* * * * 1234" counts too; "2 x 50 x 100" has digits between its x's.
 const maskedCard = (run: string) => /[x*•#]{2}/i.test(run.replace(/[\s-]/g, '')) && /\d/.test(run)
