@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SUPABASE_PUBLISHABLE_KEY } from '../../core/config'
 import { load, save } from '../../core/storage'
+import { dataUrlToBlob, shrinkToBlob } from '../../core/image'
 import { onRefresh } from '../../core/refresh'
 import { supabase } from '../../core/supabase'
 import type { Category, Store } from '../../core/types'
+import { PHOTO_BUCKET, PHOTO_MAX_SIDE, PHOTO_QUALITY, photoPath, photosExpired } from './photos'
 import { cleanReceipt, isDuplicateReceipt, matchStore, plausibleDate } from './receipt'
 import type { ReadReceipt, SpendingLine, SpendingReceipt } from './types'
 
 const RECEIPT_COLUMNS =
-  'id, household_id, store_id, store_name, bought_on, total_ore, created_at, lines:spending_lines(id, receipt_id, position, name, raw_text, quantity, unit, amount_ore, category_id)'
+  'id, household_id, store_id, store_name, bought_on, total_ore, created_at, photo_paths, lines:spending_lines(id, receipt_id, position, name, raw_text, quantity, unit, amount_ore, category_id)'
 
 /** Result of reading photos: the saved receipt, or a message for the user. */
-export type ReadResult = { receipt: SpendingReceipt } | { error: string; existingId?: string }
+export type ReadResult = { receipt: SpendingReceipt; photoSaved: boolean } | { error: string; existingId?: string }
 
 /**
  * Receipts and spending. Reading needs internet (the photo goes to the receipt
@@ -27,6 +29,25 @@ export function useSpending(householdId: string) {
   useEffect(() => save(`receipts:${householdId}`, receipts), [householdId, receipts])
   useEffect(() => save(`spending-categories:${householdId}`, categories), [householdId, categories])
   useEffect(() => save(`spending-stores:${householdId}`, stores), [householdId, stores])
+
+  /**
+   * Photos are kept 30 days. Whoever opens Forbrug after that deletes them (files first, then
+   * the paths), so there is no background job and no server key involved.
+   */
+  const deleteOldPhotos = useCallback(async (rows: Pick<SpendingReceipt, 'id' | 'created_at' | 'photo_paths'>[]) => {
+    const now = new Date()
+    for (const r of rows) {
+      if (!r.photo_paths?.length || !photosExpired(r.created_at, now)) continue
+      const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(r.photo_paths)
+      if (error) {
+        console.warn('Could not delete old receipt photos', error)
+        return
+      }
+      const { error: uErr } = await supabase.from('spending_receipts').update({ photo_paths: [] }).eq('id', r.id)
+      if (uErr) console.warn('Could not clear photo paths', uErr)
+      setReceipts((list) => list.map((x) => (x.id === r.id ? { ...x, photo_paths: [] } : x)))
+    }
+  }, [])
 
   const fetchAll = useCallback(async () => {
     const [r, c, s] = await Promise.all([
@@ -46,12 +67,15 @@ export function useSpending(householdId: string) {
     ])
     if (!r.error) {
       const rows = r.data as unknown as SpendingReceipt[]
-      setReceipts(rows.map((x) => ({ ...x, lines: [...x.lines].sort((a, b) => a.position - b.position) })))
+      setReceipts(
+        rows.map((x) => ({ ...x, photo_paths: x.photo_paths ?? [], lines: [...x.lines].sort((a, b) => a.position - b.position) })),
+      )
       setLoaded(true)
+      void deleteOldPhotos(rows)
     }
     if (!c.error) setCategories(c.data)
     if (!s.error) setStores(s.data)
-  }, [householdId])
+  }, [householdId, deleteOldPhotos])
 
   useEffect(() => {
     // Async fetch: state is only set after the network call resolves.
@@ -76,6 +100,39 @@ export function useSpending(householdId: string) {
     },
     [fetchAll],
   )
+
+  /** Upload small copies of the pages; returns the stored paths ([] if anything failed). */
+  const keepPhotos = useCallback(
+    async (receiptId: string, images: string[]): Promise<string[]> => {
+      try {
+        const paths = images.map((_, n) => photoPath(householdId, receiptId, n))
+        const blobs = await Promise.all(images.map(async (img) => shrinkToBlob(await dataUrlToBlob(img), PHOTO_MAX_SIDE, PHOTO_QUALITY)))
+        const uploads = await Promise.all(
+          blobs.map((blob, n) => supabase.storage.from(PHOTO_BUCKET).upload(paths[n], blob, { contentType: 'image/jpeg', upsert: false })),
+        )
+        const failed = uploads.find((u) => u.error)
+        if (!failed) {
+          const { error } = await supabase.from('spending_receipts').update({ photo_paths: paths }).eq('id', receiptId)
+          if (!error) return paths
+          console.warn('Could not save photo paths', error)
+        } else console.warn('Could not upload receipt photo', failed.error)
+        // Don't leave files behind that nothing points to.
+        const { error: rmErr } = await supabase.storage.from(PHOTO_BUCKET).remove(paths)
+        if (rmErr) console.warn('Could not remove partial upload', rmErr)
+      } catch (e) {
+        console.warn('Could not prepare receipt photo', e)
+      }
+      return []
+    },
+    [householdId],
+  )
+
+  /** Short-lived links to look at a receipt's photos (private bucket). */
+  const photoUrls = useCallback(async (paths: string[]): Promise<string[] | { error: string }> => {
+    const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(paths, 600)
+    if (error) return { error: navigator.onLine ? 'Kunne ikke hente billedet.' : 'Billedet kan kun ses med internet.' }
+    return data.map((d) => d.signedUrl).filter((u): u is string => !!u)
+  }, [])
 
   /** Send 1–4 photos of one receipt to the reader, clean the result and save it. */
   const readReceipt = useCallback(
@@ -109,6 +166,7 @@ export function useSpending(householdId: string) {
         store_name: store?.name ?? clean.store_name,
         bought_on: plausibleDate(clean.bought_on, new Date()),
         total_ore: clean.total_ore,
+        photo_paths: [],
       }
       const dup = receipts.find((r) => isDuplicateReceipt([r], receipt))
       if (dup) return { error: 'Kvitteringen findes allerede.', existingId: dup.id }
@@ -132,9 +190,16 @@ export function useSpending(householdId: string) {
         lines: (saved as SpendingLine[]).sort((a, b) => a.position - b.position),
       }
       setReceipts((list) => [full, ...list])
-      return { receipt: full }
+      // Keep a small copy of the photos for 30 days. The receipt is already saved; a failed
+      // upload only means no photo to look at later.
+      const photo_paths = await keepPhotos(receipt.id, images)
+      if (photo_paths.length) {
+        full.photo_paths = photo_paths
+        setReceipts((list) => list.map((x) => (x.id === receipt.id ? { ...x, photo_paths } : x)))
+      }
+      return { receipt: full, photoSaved: photo_paths.length > 0 }
     },
-    [householdId, categories, stores, receipts, settle],
+    [householdId, categories, stores, receipts, settle, keepPhotos],
   )
 
   const updateReceipt = useCallback(
@@ -148,11 +213,16 @@ export function useSpending(householdId: string) {
 
   const deleteReceipt = useCallback(
     async (id: string) => {
+      const paths = receipts.find((r) => r.id === id)?.photo_paths ?? []
       setReceipts((list) => list.filter((r) => r.id !== id))
       const { error } = await supabase.from('spending_receipts').delete().eq('id', id)
+      if (!error && paths.length) {
+        const { error: rmErr } = await supabase.storage.from(PHOTO_BUCKET).remove(paths)
+        if (rmErr) console.warn('Could not delete receipt photos', rmErr)
+      }
       return settle(error)
     },
-    [settle],
+    [settle, receipts],
   )
 
   const updateLine = useCallback(
@@ -175,5 +245,17 @@ export function useSpending(householdId: string) {
     [settle],
   )
 
-  return { loaded, receipts, categories, stores, readReceipt, updateReceipt, deleteReceipt, updateLine, deleteLine, refresh: fetchAll }
+  return {
+    loaded,
+    receipts,
+    categories,
+    stores,
+    readReceipt,
+    photoUrls,
+    updateReceipt,
+    deleteReceipt,
+    updateLine,
+    deleteLine,
+    refresh: fetchAll,
+  }
 }

@@ -76,6 +76,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
     if ('receipt' in result) {
       setCapture(null)
       setOpenId(result.receipt.id)
+      if (!result.photoSaved) setNotice('Kvitteringen er gemt, men billedet kunne ikke gemmes.')
     } else if (result.existingId) {
       setCapture(null)
       setOpenId(result.existingId)
@@ -229,6 +230,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
           receipt={open}
           stores={s.stores}
           categories={s.categories}
+          onPhotos={s.photoUrls}
           onUpdate={(patch) => report(s.updateReceipt(open.id, patch))}
           onUpdateLine={(line, patch) => report(s.updateLine(line, patch))}
           onDeleteLine={(line) => report(s.deleteLine(line))}

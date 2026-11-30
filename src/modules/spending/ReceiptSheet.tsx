@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Category, Store } from '../../core/types'
 import { Button, Dropdown, Field, Icon, SelectField, Sheet, SwipeRow } from '../../ui'
+import { photoDaysLeft, photosExpired } from './photos'
 import { formatKr, krInput, lineGap, parseKr } from './receipt'
 import type { SpendingLine, SpendingReceipt } from './types'
 
@@ -8,6 +9,8 @@ interface Props {
   receipt: SpendingReceipt
   stores: Store[]
   categories: Category[]
+  /** Short-lived links for the stored photos. */
+  onPhotos: (paths: string[]) => Promise<string[] | { error: string }>
   onUpdate: (patch: Partial<Pick<SpendingReceipt, 'store_id' | 'store_name' | 'bought_on' | 'total_ore'>>) => void
   onUpdateLine: (line: SpendingLine, patch: Partial<Pick<SpendingLine, 'name' | 'amount_ore' | 'category_id'>>) => void
   onDeleteLine: (line: SpendingLine) => void
@@ -18,8 +21,20 @@ interface Props {
 const OTHER = 'other'
 
 /** "Kvittering": already saved; fix a misread line with a tap, swipe junk away. */
-export function ReceiptSheet({ receipt, stores, categories, onUpdate, onUpdateLine, onDeleteLine, onDelete, onClose }: Props) {
+export function ReceiptSheet({ receipt, stores, categories, onPhotos, onUpdate, onUpdateLine, onDeleteLine, onDelete, onClose }: Props) {
   const [editing, setEditing] = useState<SpendingLine | null>(null)
+  const [photos, setPhotos] = useState<string[] | null>(null)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const [loadingPhotos, setLoadingPhotos] = useState(false)
+  const hasPhotos = receipt.photo_paths.length > 0 && !photosExpired(receipt.created_at, new Date())
+  const showPhotos = async () => {
+    setLoadingPhotos(true)
+    setPhotoError(null)
+    const res = await onPhotos(receipt.photo_paths)
+    setLoadingPhotos(false)
+    if (Array.isArray(res)) setPhotos(res)
+    else setPhotoError(res.error)
+  }
   const catName = new Map(categories.map((c) => [c.id, c.name]))
   const gap = lineGap(receipt.total_ore, receipt.lines)
 
@@ -42,8 +57,23 @@ export function ReceiptSheet({ receipt, stores, categories, onUpdate, onUpdateLi
     )
   }
 
+  if (photos) {
+    return (
+      // Own key: the receipt's sheet must not inherit this one's closing animation.
+      <Sheet key="photos" title="Kvittering" tall closeLabel="Tilbage" onClose={() => setPhotos(null)}>
+        <div className="spending-viewer">
+          {photos.map((url, i) => (
+            <img key={url} src={url} alt={`Kvittering, billede ${i + 1} af ${photos.length}`} loading="lazy" />
+          ))}
+        </div>
+        <p className="muted tiny">Billedet slettes automatisk om {photoDaysLeft(receipt.created_at, new Date())} dage.</p>
+      </Sheet>
+    )
+  }
+
   return (
     <Sheet
+      key="receipt"
       title="Kvittering"
       tall
       onClose={onClose}
@@ -59,6 +89,16 @@ export function ReceiptSheet({ receipt, stores, categories, onUpdate, onUpdateLi
         </Button>
       }
     >
+      {hasPhotos && (
+        <div className="spending-photo-row">
+          <Button disabled={loadingPhotos} onClick={() => void showPhotos()}>
+            <Icon name="image" size={18} />
+            {loadingPhotos ? 'Henter…' : 'Se kvitteringen'}
+          </Button>
+          <span className="muted tiny">Slettes om {photoDaysLeft(receipt.created_at, new Date())} dage</span>
+        </div>
+      )}
+      {photoError && <p className="error small">{photoError}</p>}
       <div className="spending-receipt-head">
         <Dropdown
           label="Butik"
