@@ -170,6 +170,9 @@ New modules: `npm run new:module -- <id> "<Title>"`.
 
 - [x] Quality gates: CI (Prettier, ESLint, tsc, Vitest, DB guardrail script, build, npm audit, gitleaks), Claude PR review workflow, Dependabot
 - [ ] Add `CLAUDE_CODE_OAUTH_TOKEN` repo secret (from `claude setup-token`) to turn on AI review
+- Follow-up from PR #24 (put in the next migration): `handle_new_user` should retry with another colour on a
+  `members_household_color_key` violation (a member claiming the picked colour in the same instant aborts account
+  creation; rare, nothing lost, the admin can retry).
 - Follow-ups from the 30 Nov UX sweep: "Mest købt" counts receipt lines, not units; self-service password change for
   members; `meals_save_dish` could take an update-only flag so a dish deleted elsewhere can never be recreated by a stale editor.
 
