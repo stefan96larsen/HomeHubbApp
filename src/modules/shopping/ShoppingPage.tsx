@@ -173,11 +173,14 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     visibleRef.current = visible
   }, [visible])
   const finishTimer = useRef<number | undefined>(undefined)
-  // Ticked ids at the last celebration: unticking and re-ticking the same basket doesn't celebrate again.
-  const celebrated = useRef<Set<string>>(new Set())
+  // Ticked ids at the last celebration (kept on the phone, so leaving the page doesn't reset it):
+  // unticking and re-ticking the same basket doesn't celebrate again.
+  const celebratedKey = `celebrated:${householdId}`
   useEffect(() => () => window.clearTimeout(finishTimer.current), [])
   // Something to buy again (added here, on another phone, or an undone delete): the sheet no longer fits.
   const hasOpen = visible.some((i) => !i.checked)
+  // Reset (not just hide) so only a new local completion can open the sheet again (render-time update, no effect).
+  if (finished !== null && hasOpen) setFinished(null)
   const onToggle = useCallback(
     (item: ShoppingItem) => {
       if (!item.checked) {
@@ -191,8 +194,9 @@ export function ShoppingPage({ householdId }: ModuleProps) {
             const now = visibleRef.current
             if (now.some((i) => !i.checked) || !now.some((i) => i.id === item.id && i.checked)) return
             const basket = now.filter((i) => i.checked).map((i) => i.id)
-            if (basket.every((id) => celebrated.current.has(id))) return
-            celebrated.current = new Set(basket)
+            const before = new Set(load<string[]>(celebratedKey, []))
+            if (basket.every((id) => before.has(id))) return
+            save(celebratedKey, basket)
             celebrate(members.map((m) => m.color))
             setFinished(basket.length)
           }, 350)
@@ -224,7 +228,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       }
       toggle(item)
     },
-    [toggle, members],
+    [toggle, members, celebratedKey],
   )
   const onAmount = useCallback((item: ShoppingItem) => setAmountFor({ name: item.name, note: null, item }), [])
   const onEdit = useCallback((item: ShoppingItem) => setEditing(item), [])
@@ -336,7 +340,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         notice && <Toast message={notice} />
       )}
 
-      {finished !== null && !hasOpen && (
+      {finished !== null && (
         <FinishedSheet
           name={me?.display_name ?? null}
           count={finished}
