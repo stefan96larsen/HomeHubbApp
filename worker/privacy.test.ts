@@ -37,6 +37,12 @@ describe('isPrivateLine', () => {
 })
 
 describe('redact', () => {
+  it('stays fast on long runs of mask characters', () => {
+    const start = performance.now()
+    expect(redact('X'.repeat(5000))).toBe('X'.repeat(5000))
+    expect(redact('*'.repeat(5000) + ' 12')).toBe('')
+    expect(performance.now() - start).toBeLessThan(200)
+  })
   it('cuts card, member, CPR, phone and e-mail out of the text', () => {
     expect(redact('Kortnr **** **** **** 1234')).toBe('Kortnr')
     expect(redact('XXXX1234 Visa')).toBe('Visa')
@@ -50,6 +56,10 @@ describe('redact', () => {
     expect(redact('XXXX XXXX XXXX 12 34')).toBe('')
     expect(redact('Netto tlf. 70.12.34.56')).toBe('Netto tlf.')
     expect(redact('Kort 4571 1234 5678 9012')).toBe('Kort')
+    expect(redact('4571 XXXX XXXX 1234')).toBe('')
+    expect(redact('Amex 3782 822463 10005')).toBe('Amex')
+    expect(redact('Ring 7012 3456')).toBe('Ring')
+    expect(redact('+45 7012 3456')).toBe('')
   })
   it('leaves amounts, sizes and brands alone', () => {
     for (const t of [

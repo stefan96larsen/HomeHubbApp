@@ -73,12 +73,16 @@ const PRIVATE_LINE = new RegExp(
 /** Card-terminal codes, only with a colon ("AID: A0000…"): "Band-Aid" plasters are a product. */
 const TERMINAL_CODE = /\b(?:aid|atc|tvr|tsi|psn|arc|stan)\s*[:#]/i
 
+// Order matters: whole card numbers first, so a shorter pattern can't leave card digits behind.
+// No nested repetition (a long run of X must not make the regex engine backtrack).
 const IDENTIFIERS: RegExp[] = [
   /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, // e-mail (also æøå: anna@føtex.dk)
-  /(?:[x*•#]{2,}[\s-]?)+\d(?:[\s-]?\d){1,3}/gi, // masked card: **** **** **** 1234, XXXX 12 34
+  /\b\d{4}(?:[\s-]\d{4}){2,4}\b/g, // card number in groups of four
+  /\b\d{4}[\s-]\d{6}[\s-]\d{5}\b/g, // American Express: 3782 822463 10005
+  /(?:\b\d{4}[\s-]?)?[x*•#]{2}[x*•#\s-]*\d(?:[\s-]?\d){0,3}/gi, // masked card: 4571 XXXX XXXX 1234, **** 12 34
   /\b\d{6}-\d{4}\b/g, // CPR number
   /(?:\+45[\s.-]?)?\b\d{2}[\s.-]\d{2}[\s.-]\d{2}[\s.-]\d{2}\b/g, // phone: 12 34 56 78, 70.12.34.56
-  /\b\d{4}(?:[\s-]\d{4}){2,4}\b/g, // card number in groups of four
+  /(?:\+45[\s.-]?)?\b\d{4}[\s.-]\d{4}\b/g, // phone: 7012 3456
   /\d{6,}/g, // 6+ digits in a row: card, member and transaction numbers, barcodes
 ]
 
