@@ -51,16 +51,31 @@ export function MealsPage({ householdId }: ModuleProps) {
   // Left open over midnight (or Sunday into Monday): move "today", and the week if it was the current one.
   const todayRef = useRef(today)
   useEffect(() => {
-    const onVisible = () => {
+    const rollover = () => {
       const now = isoDay(new Date())
-      if (document.visibilityState !== 'visible' || now === todayRef.current) return
+      if (now === todayRef.current) return
       const oldMonday = isoDay(mondayOf(parseDay(todayRef.current)))
       todayRef.current = now
       setToday(now)
       setMonday((m) => (m === oldMonday ? isoDay(mondayOf(new Date())) : m))
     }
+    // On screen at midnight: a timer to just after it. Back from the background: check on wake.
+    let timer = 0
+    const schedule = () => {
+      const next = new Date()
+      next.setHours(24, 0, 5, 0)
+      timer = window.setTimeout(() => {
+        rollover()
+        schedule()
+      }, next.getTime() - Date.now())
+    }
+    schedule()
+    const onVisible = () => document.visibilityState === 'visible' && rollover()
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
   /** Days being planned or cleared right now: shown as busy and not tappable, so nothing is sent twice. */
   const [pending, setPending] = useState<ReadonlyMap<string, string | null>>(() => new Map())

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { guessCategory } from '../../core/categorize'
 import { hasUnsavedListChanges, refreshListCache } from '../../core/listCache'
@@ -7,7 +7,7 @@ import { load, save } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import type { Category, HistoryEntry } from '../../core/types'
 import { nameKey } from '../../core/amount'
-import { addDish, diffList, removeDish, type Contribution, type ListRow } from './plan'
+import { addDish, diffList, MAX_QUANTITY, removeDish, type Contribution, type ListRow } from './plan'
 import type { Dish, DishInput, PlanRow } from './types'
 
 const DISH_COLUMNS =
@@ -62,6 +62,13 @@ export function useMeals(householdId: string, userId: string | null) {
   // Dishes cached by an older app version have no servings/steps/link yet.
   const [dishes, setDishes] = useState<Dish[]>(() => load<Dish[]>(`dishes:${householdId}`, []).map(withRecipeDefaults))
   const [plan, setPlan] = useState<PlanRow[]>(() => load(`plan:${householdId}`, []))
+  // Ids we show, for matching unfiltered realtime deletes.
+  const dishIdsRef = useRef<Set<string>>(new Set())
+  const planIdsRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    dishIdsRef.current = new Set(dishes.map((d) => d.id))
+    planIdsRef.current = new Set(plan.map((p) => p.id))
+  }, [dishes, plan])
   const [loaded, setLoaded] = useState(() => load<Dish[] | null>(`dishes:${householdId}`, null) !== null)
   /**
    * "Har vi" decisions per ingredient (name key -> at home?). true = always at home, skipped when a
@@ -99,6 +106,13 @@ export function useMeals(householdId: string, userId: string | null) {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meals_dishes', filter: `household_id=eq.${householdId}` }, () => {
         void fetchAll() // a dish saved on another phone (meals_save_dish always touches the dish row)
+      })
+      // Realtime can't filter deletes by household: reload when a dish or plan we have is deleted.
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'meals_dishes' }, (p) => {
+        if (dishIdsRef.current.has((p.old as { id?: string }).id ?? '')) void fetchAll()
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'meals_plan' }, (p) => {
+        if (planIdsRef.current.has((p.old as { id?: string }).id ?? '')) void fetchAll()
       })
       .subscribe((status) => {
         // Runs on first connect and after every reconnect, when events may have been missed.
@@ -154,6 +168,10 @@ export function useMeals(householdId: string, userId: string | null) {
         const built = await build(snap)
         if ('error' in built) return { error: await fail(built.error) }
         const diff = diffList(snap.list, built.list)
+        const tooLong = [...diff.inserts, ...diff.updates.map((u) => ({ ...u.set, name: u.expect.name }))].find(
+          (r) => (r.quantity?.length ?? 0) > MAX_QUANTITY,
+        )
+        if (tooLong) return { error: `Mængden af ${tooLong.name} bliver for lang til listen. Ret den på indkøbslisten, og prøv igen.` }
         const { error } = await supabase.rpc('meals_apply', {
           p_household: householdId,
           p_ops: {

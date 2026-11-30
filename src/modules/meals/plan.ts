@@ -90,12 +90,11 @@ export function combineQuantity(a: string | null, b: string | null): string | nu
   return fit([...parts, y])
 }
 
-/** Join amounts within the 40-character column limit, keeping whole parts: a cut "… + 3" would read as 3. */
-function fit(parts: string[]): string {
-  const kept: string[] = []
-  for (const p of parts) if ([...kept, p].join(' + ').length <= 40) kept.push(p)
-  return kept.join(' + ')
-}
+/** Every part is kept: cutting ("… + 3") or dropping one would lose amounts. Too long for the list is refused by apply(). */
+const fit = (parts: string[]) => parts.join(' + ')
+
+/** The list's quantity column holds 40 characters. */
+export const MAX_QUANTITY = 40
 
 /** A dish name as a note label: commas would split it into several labels ("Kylling, ris og salat"). */
 export const dishLabel = (name: string) =>

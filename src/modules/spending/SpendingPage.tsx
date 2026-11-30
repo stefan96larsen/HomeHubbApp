@@ -107,7 +107,11 @@ export function SpendingPage({ householdId }: ModuleProps) {
     readingRef.current = ctrl
     setCapture({ ...capture, reading: true, error: null })
     const result = await s.readReceipt(capture.photos, capture.cardId, ctrl.signal)
-    if (ctrl.signal.aborted) return
+    if (ctrl.signal.aborted) {
+      // Cancelled after the reader had answered: it was already saving, so say so rather than hide it.
+      if ('receipt' in result) setNotice('Kvitteringen nåede at blive gemt. Du finder den under Alle kvitteringer.')
+      return
+    }
     readingRef.current = null
     if ('receipt' in result) {
       setCapture(null)
@@ -362,8 +366,11 @@ export function SpendingPage({ householdId }: ModuleProps) {
           onUpdate={(patch) => reportInSheet(s.updateReceipt(open.id, patch))}
           onUpdateLine={(line, patch) => reportInSheet(s.updateLine(line, patch))}
           onDeleteLine={(line) => {
-            setDeletedLine(line)
-            reportInSheet(s.deleteLine(line))
+            // "Fortryd" only once the delete is saved: an earlier restore would clash with it.
+            void s.deleteLine(line).then((err) => {
+              if (err) reportInSheet(Promise.resolve(err))
+              else setDeletedLine(line)
+            })
           }}
           onDelete={() => {
             setOpenId(null)
