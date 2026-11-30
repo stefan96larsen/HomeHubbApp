@@ -64,10 +64,28 @@ Deno.serve(async (req) => {
   if (famErr) return reply({ error: 'Kunne ikke hente familien.' }, 502, origin)
   const admins = family.filter((m) => m.role === 'admin').map((m) => m.user_id as string)
 
-  const log = async (action: string, target: string | null, detail: string | null = null) => {
-    const { error } = await admin.from('admin_log').insert({ household_id: household, actor, action, target, detail })
-    if (error) console.error('admin_log insert failed', error.message)
+  // Audit first: the entry is written before the change, and no entry means no change.
+  // If the change then fails, the entry is marked "<action>_failed".
+  const audit = async (action: string, target: string | null, detail: string | null = null): Promise<number | null> => {
+    const { data, error } = await admin
+      .from('admin_log')
+      .insert({ household_id: household, actor, action, target, detail })
+      .select('id')
+      .single()
+    if (error) {
+      console.error('admin_log insert failed', error.message)
+      return null
+    }
+    return data.id as number
   }
+  const failed = async (id: number, action: string) => {
+    const { error } = await admin
+      .from('admin_log')
+      .update({ action: `${action}_failed` })
+      .eq('id', id)
+    if (error) console.error('admin_log update failed', error.message)
+  }
+  const NO_AUDIT = 'Kunne ikke logge handlingen, så den blev ikke udført. Prøv igen.'
 
   if (a.action === 'list') {
     const people = await Promise.all(
@@ -80,6 +98,8 @@ Deno.serve(async (req) => {
   }
 
   if (a.action === 'create') {
+    const entry = await audit('create', null, a.email)
+    if (entry === null) return reply({ error: NO_AUDIT }, 502, origin)
     const { data, error } = await admin.auth.admin.createUser({
       email: a.email,
       password: a.password,
@@ -87,6 +107,7 @@ Deno.serve(async (req) => {
       user_metadata: { name: a.display_name },
     })
     if (error) {
+      await failed(entry, 'create')
       const taken = /already|exists|registered/i.test(error.message)
       return reply(
         { error: taken ? 'Der findes allerede en konto med den e-mail.' : 'Kunne ikke oprette personen.' },
@@ -98,9 +119,11 @@ Deno.serve(async (req) => {
     const { data: row } = await admin.from('members').select('household_id').eq('user_id', data.user.id).maybeSingle()
     if (!row || row.household_id !== household) {
       await admin.auth.admin.deleteUser(data.user.id)
+      await failed(entry, 'create')
       return reply({ error: 'Kunne ikke knytte personen til familien.' }, 502, origin)
     }
-    await log('create', data.user.id, a.email)
+    const { error: tErr } = await admin.from('admin_log').update({ target: data.user.id }).eq('id', entry)
+    if (tErr) console.error('admin_log update failed', tErr.message)
     return reply({ user_id: data.user.id }, 200, origin)
   }
 
@@ -109,20 +132,25 @@ Deno.serve(async (req) => {
   const no = blocked(a, actor, admins)
   if (no) return reply({ error: no }, 409, origin)
 
+  const entry = await audit(a.action, a.user_id, a.action === 'set_email' ? a.email : a.action === 'set_role' ? a.role : null)
+  if (entry === null) return reply({ error: NO_AUDIT }, 502, origin)
+
   if (a.action === 'set_email') {
     const { error } = await admin.auth.admin.updateUserById(a.user_id, { email: a.email, email_confirm: true })
     if (error) {
+      await failed(entry, a.action)
       const taken = /already|exists|registered/i.test(error.message)
       return reply({ error: taken ? 'Den e-mail bruges allerede.' : 'Kunne ikke skifte e-mail.' }, taken ? 409 : 502, origin)
     }
-    await log('set_email', a.user_id, a.email)
     return reply({ ok: true }, 200, origin)
   }
 
   if (a.action === 'set_password') {
     const { error } = await admin.auth.admin.updateUserById(a.user_id, { password: a.password })
-    if (error) return reply({ error: 'Kunne ikke sætte adgangskoden.' }, 502, origin)
-    await log('set_password', a.user_id)
+    if (error) {
+      await failed(entry, a.action)
+      return reply({ error: 'Kunne ikke sætte adgangskoden.' }, 502, origin)
+    }
     return reply({ ok: true }, 200, origin)
   }
 
@@ -130,19 +158,23 @@ Deno.serve(async (req) => {
     const { error } = await admin.from('members').update({ role: a.role }).eq('user_id', a.user_id).eq('household_id', household)
     // The database keeps an admin even when two admins act at once (trigger members_keep_an_admin).
     if (error) {
+      await failed(entry, a.action)
       const last = LAST_ADMIN.test(`${error.message} ${error.hint ?? ''}`)
       return reply({ error: last ? KEEP_ADMIN : 'Kunne ikke skifte rolle.' }, last ? 409 : 502, origin)
     }
-    await log('set_role', a.user_id, a.role)
     return reply({ ok: true }, 200, origin)
   }
 
   // remove: the account goes; their member row cascades, their items/receipts keep (added_by -> null).
   // Supabase won't delete a user who owns Storage objects: their receipt photos go to the admin first.
   const { error: moveErr } = await admin.rpc('admin_reassign_photos', { p_from: a.user_id, p_to: actor })
-  if (moveErr) return reply({ error: 'Kunne ikke overtage personens kvitteringsbilleder.' }, 502, origin)
+  if (moveErr) {
+    await failed(entry, a.action)
+    return reply({ error: 'Kunne ikke overtage personens kvitteringsbilleder.' }, 502, origin)
+  }
   const { error } = await admin.auth.admin.deleteUser(a.user_id)
   if (error) {
+    await failed(entry, a.action)
     // Possibly the last-admin trigger (two admins removing each other at once).
     const { count } = await admin
       .from('members')
@@ -151,6 +183,5 @@ Deno.serve(async (req) => {
       .eq('role', 'admin')
     return reply({ error: count !== null && count <= 1 ? KEEP_ADMIN : 'Kunne ikke fjerne personen.' }, 502, origin)
   }
-  await log('remove', a.user_id)
   return reply({ ok: true }, 200, origin)
 })
