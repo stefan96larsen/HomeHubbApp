@@ -18,7 +18,9 @@ const MAX_ITEMS = 20
 // Split between items: commas (but not decimal commas like "1,5"), semicolons,
 // new lines, sentence ends from dictation, and the words "og", "så", "plus".
 // A full stop after an abbreviation ("2 dl. fløde", "ca. 1 kg", "Dr. Oetker") does not end an item.
-const SEPARATORS = /(?<!\d),|,(?!\d)|;|\n|(?<!\b(?:stk|dl|cl|ml|l|kg|g|pk|ds|ca|dr|hr|fx))[.!?](?:\s+|$)|\s+(?:og|så|plus)\s+/i
+// (A Unicode-aware boundary: JS's \b treats æøå as non-letters, so "Æg." would look like "g.")
+const SEPARATORS =
+  /(?<!\d),|,(?!\d)|;|\n|(?<!(?:^|[^\p{L}\p{N}])(?:stk|dl|cl|ml|l|kg|g|pk|ds|ca|dr|hr|fx))[.!?](?:\s+|$)|\s+(?:og|så|plus)\s+/iu
 
 // Words people say before the item itself ("jeg skal bruge …", "husk …").
 const END = String.raw`(?:\s+|$)`

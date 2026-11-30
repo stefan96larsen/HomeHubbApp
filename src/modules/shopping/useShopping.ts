@@ -47,6 +47,10 @@ export function useShopping(householdId: string | null, userId: string | null) {
   /** The running flush, shared: a second caller (pull to refresh) waits for it instead of skipping. */
   const flushingRef = useRef<Promise<void> | null>(null)
   /** Retry after the server refused a change for a passing reason (weak signal): backs off 2 s → 30 s. */
+  /** The latest flush(), for the retry timer (set after flush is created below). */
+  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve())
+  /** False once the page is gone: a drain still waiting on the network must not schedule retries for a dead copy. */
+  const aliveRef = useRef(true)
   const retryRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; delay: number }>({ timer: null, delay: 2000 })
   /**
    * Realtime changes with a sequence number. A refetch that started before a change arrived
@@ -116,7 +120,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       if (queueRef.current.length > 0) await supabase.auth.getSession()
       // Changes queued while we refetch below join this same run (callers get this run's promise).
       for (;;) {
-        while (queueRef.current.length > 0) {
+        while (queueRef.current.length > 0 && aliveRef.current) {
           let op = queueRef.current[0]
           let error = await send(op)
           // A category deleted on another phone meanwhile: keep the item, without the category.
@@ -141,7 +145,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
           queueRef.current = next
           setQueue(next)
         }
-        if (waiting) break
+        if (waiting || !aliveRef.current) break
         await fetchAll()
         if (queueRef.current.length === 0) break
       }
@@ -151,7 +155,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
     const retry = retryRef.current
     if (retry.timer) clearTimeout(retry.timer)
     retry.timer = null
-    if (waiting) {
+    if (waiting && aliveRef.current) {
       retry.timer = setTimeout(() => {
         retry.timer = null
         void flushRef.current()
@@ -160,7 +164,6 @@ export function useShopping(householdId: string | null, userId: string | null) {
     } else retry.delay = 2000
   }, [fetchAll])
 
-  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve())
   const flush = useCallback((): Promise<void> => {
     if (flushingRef.current) return flushingRef.current
     if (!navigator.onLine) return Promise.resolve()
@@ -188,6 +191,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
   useEffect(() => {
     if (!householdId) return
     const retry = retryRef.current
+    aliveRef.current = true
     // Async fetch: state is only set after the network call resolves.
     void fetchAll().then(() => flush())
 
@@ -245,6 +249,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
       document.removeEventListener('visibilitychange', onVisible)
+      aliveRef.current = false
       if (retry.timer) clearTimeout(retry.timer)
       retry.timer = null
     }

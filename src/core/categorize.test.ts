@@ -28,6 +28,9 @@ const guess = (item: string, history: HistoryEntry[] = []) =>
 describe('guessCategory', () => {
   it.each([
     ['Bananer', 'Frugt & grønt'],
+    ['Pærer', 'Frugt & grønt'],
+    ['Kikærter', 'Pasta, ris & konserves'],
+    ['Lyspærer', 'Husholdning & rengøring'],
     ['Rugbrød', 'Brød & bagværk'],
     ['Hakket oksekød', 'Kød & fisk'],
     ['Leverpostej', 'Pålæg & færdigretter'],
@@ -100,6 +103,9 @@ describe('guessCategory: compounds go by their last part', () => {
     ['Hindbærsyltetøj', 'Morgenmad & bagning'],
     ['Mælkechokolade', 'Snacks & slik'],
     ['Bananer', 'Frugt & grønt'],
+    ['Pærer', 'Frugt & grønt'],
+    ['Kikærter', 'Pasta, ris & konserves'],
+    ['Lyspærer', 'Husholdning & rengøring'],
     ['Mælk', 'Mejeri & æg'],
   ])('%s → %s', (item, cat) => expect(guess(item)).toBe(cat))
 })

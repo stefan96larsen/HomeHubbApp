@@ -99,7 +99,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async (): Promise<string | null> => {
     // Unsaved shopping changes live only on this phone: logging out would wipe them.
     if (household && hasUnsavedListChanges(household.id))
-      return 'Indkøbslisten har ændringer, der ikke er gemt endnu. Prøv igen, når du har forbindelse.'
+      return 'Indkøbslisten har ændringer, der ikke er gemt endnu. Åbn Indkøb med forbindelse, så de bliver gemt, og prøv så igen.'
     // Local scope: works offline too (the global scope needs the server and keeps the session if it fails).
     const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) return 'Kunne ikke logge ud. Prøv igen.'

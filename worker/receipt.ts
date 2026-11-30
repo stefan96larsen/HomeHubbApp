@@ -70,13 +70,14 @@ export function extractJson(text: string): unknown {
 }
 
 /** "12,95", "1.234,50", 12.95, "-3,00" -> number (kroner); anything else -> null. */
-export function toNumber(v: unknown): number | null {
+export function toNumber(v: unknown, money = false): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
   if (typeof v !== 'string') return null
   let s = v.trim().replace(/\s|kr\.?/gi, '')
   if (/,\d{1,2}$/.test(s))
     s = s.replace(/\./g, '').replace(',', '.') // Danish 1.234,50
-  else if (/^-?\d{1,3}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, '') // Danish thousands: "1.234"
+  // Danish thousands ("1.234") only for kroner: "0.734" or "1.250" kg is a weight, not 734 / 1250.
+  else if (money && /^-?[1-9]\d{0,2}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, '')
   const n = Number(s)
   return s !== '' && Number.isFinite(n) ? n : null
 }
@@ -117,7 +118,7 @@ export function sanitizeReceipt(raw: unknown, categories: string[]): ReadReceipt
     if (isPrivateLine(fullText) || isPrivateLine(fullName)) continue
     const text = redact(fullText).slice(0, 200)
     const name = redact(fullName).slice(0, 120)
-    const amount = toNumber(l.amount)
+    const amount = toNumber(l.amount, true)
     if (amount === null || Math.abs(amount) > 100000) continue
     const qty = toNumber(l.qty)
     lines.push({
@@ -129,7 +130,7 @@ export function sanitizeReceipt(raw: unknown, categories: string[]): ReadReceipt
       category: known.get(str(l.category, 60).toLowerCase()) ?? null,
     })
   }
-  const total = toNumber(r.total)
+  const total = toNumber(r.total, true)
   if (lines.length === 0 && total === null) return null
   return {
     store: safeStore(str(r.store, FULL)),

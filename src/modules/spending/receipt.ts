@@ -13,7 +13,7 @@ export function parseKr(text: string): number | null {
   let s = text.trim().replace(/\s|kr\.?/gi, '')
   if (!s) return null
   if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.')
-  else if (/^-?\d{1,3}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, '') // "1.234" is Danish thousands, not 1,23
+  else if (/^-?[1-9]\d{0,2}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, '') // "1.234" is Danish thousands, not 1,23
   const n = Number(s)
   return Number.isFinite(n) ? Math.round(n * 100) : null
 }

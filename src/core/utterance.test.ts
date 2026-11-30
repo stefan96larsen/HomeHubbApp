@@ -86,6 +86,11 @@ describe('parseUtterance: audit fixes (30 Nov 2026)', () => {
     expect(one('mælk, æg og en pakke af smør').map((i) => i[0])).toEqual(['Mælk', 'Æg', 'Smør'])
     expect(one('et rugbrød af schulstad')).toEqual([['Rugbrød', null, 'Schulstad']])
   })
+  it('still splits after words ending in æ/ø/å + g, l, …', () => {
+    expect(parseUtterance('Mælk. Æg. Smør.').map((i) => i.name)).toEqual(['Mælk', 'Æg', 'Smør'])
+    expect(parseUtterance('Øl. Chips.').map((i) => i.name)).toEqual(['Øl', 'Chips'])
+    expect(parseUtterance('Hvidkål. Gulerødder.').map((i) => i.name)).toEqual(['Hvidkål', 'Gulerødder'])
+  })
   it('does not split on abbreviation full stops', () => {
     expect(one('2 dl. fløde')).toEqual([['Fløde', '2 dl', null]])
     expect(one('ca. 1 kg kartofler')).toEqual([['Kartofler', '1 kg', null]])
@@ -95,5 +100,6 @@ describe('parseUtterance: audit fixes (30 Nov 2026)', () => {
     expect(one('mælk 2')).toEqual([['Mælk', '2', null]])
     expect(one('hakket oksekød 500 g')).toEqual([['Hakket oksekød', '500 g', null]])
     expect(one('Omega 3')).toEqual([['Omega 3', null, null]])
+    expect(one('Libero 5')).toEqual([['Libero 5', null, null]])
   })
 })

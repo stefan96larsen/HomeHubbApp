@@ -153,6 +153,7 @@ const KEYWORDS: Array<[string, string[]]> = [
       'banan',
       'banana',
       'pære',
+      'pærer',
       'pear',
       'appelsin',
       'orange',
@@ -389,7 +390,8 @@ const KEYWORDS: Array<[string, string[]]> = [
       'klude',
       'servietter',
       'napkins',
-      'pærer',
+      'elpærer',
+      'lyspærer',
       'bulbs',
       'kaffefilter',
     ],
@@ -459,12 +461,16 @@ const SUFFIX_WORDS = new Set([
   'ærter',
 ])
 
-/** The word is the keyword, or a compound ending in it: in Danish the last part says what it is. */
-function matchesHead(text: string, keyword: string): boolean {
+/** The keyword itself ("kikærter" is listed as such, so it beats the "-ærter" compound rule). */
+function matchesExact(text: string, keyword: string): boolean {
   if (keyword.includes(' ')) return text.includes(keyword)
-  return text
-    .split(/[\s-]+/)
-    .some((w) => w === keyword || (SUFFIX_WORDS.has(keyword) && w.length > keyword.length + 1 && w.endsWith(keyword)))
+  return text.split(/[\s-]+/).some((w) => w === keyword)
+}
+
+/** A compound ending in the keyword: in Danish the last part says what it is ("appelsinjuice"). */
+function matchesHead(text: string, keyword: string): boolean {
+  if (keyword.includes(' ') || !SUFFIX_WORDS.has(keyword)) return false
+  return text.split(/[\s-]+/).some((w) => w.length > keyword.length + 1 && w.endsWith(keyword))
 }
 
 function normalise(s: string): string {
@@ -516,7 +522,7 @@ export function guessCategory(name: string, categories: Category[], history: His
   const byName = new Map(categories.map((c) => [c.name.toLowerCase(), c.id]))
   const find = (danish: string) => byName.get(danish.toLowerCase()) ?? byName.get((ENGLISH_NAME[danish] ?? '').toLowerCase())
   // Whole words and compound heads first, so "kartoffelmel" is flour (mel), not potatoes.
-  for (const match of [matchesHead, matches]) {
+  for (const match of [matchesExact, matchesHead, matches]) {
     for (const [catName, words] of KEYWORDS) {
       const id = find(catName)
       if (id && words.some((w) => match(text, w))) return id
@@ -534,7 +540,7 @@ export function parseQuantity(input: string): { name: string; quantity: string |
   if (trail) return { name: trail[1].trim(), quantity: `${trail[2] ?? trail[3]}x` }
   // Amount after the name: "hakket oksekød 500 g", "æg 10 stk", "mælk 2" (but not "Omega 3").
   const after = text.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(stk\.?|kg|g|l|dl|cl|ml|pk|pakker?|bakker?|poser?|ds|dåser?)?$/i)
-  if (after && (after[3] || (after[2].length <= 2 && !/\b(?:omega|vitamin|b|d|nr|str)$/i.test(after[1]))))
+  if (after && (after[3] || (after[2].length <= 2 && !/\b(?:omega|vitamin|b|d|nr|str|libero|pampers|bleer?|størrelse)$/i.test(after[1]))))
     return { name: after[1].trim(), quantity: `${after[2]}${after[3] ? ` ${after[3]}` : ''}` }
   return { name: text, quantity: null }
 }
