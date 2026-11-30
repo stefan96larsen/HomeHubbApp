@@ -476,6 +476,58 @@ p {
   align-items: center;
 }
 
+/* ---------- FullScreen ---------- */
+.ui-full {
+  position: fixed;
+  inset: 0;
+  z-index: 40; /* above sheets: it opens from one and returns to it */
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding-top: var(--safe-top);
+  animation: ui-fade 0.2s ease-out;
+  outline: none; /* focused only so focus leaves what is behind it */
+}
+.ui-full__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--tap);
+  padding: 0.25rem var(--page-x);
+  border-bottom: 0.5px solid var(--line);
+}
+.ui-full__head h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-full__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 1.25rem var(--page-x) 2.5rem;
+}
+.ui-full__content {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+.ui-full__foot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem var(--page-x) calc(0.6rem + var(--safe-bottom));
+  border-top: 0.5px solid var(--line);
+  background: var(--bar);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
 /* ---------- SwipeRow ---------- */
 .ui-swipe {
   position: relative;

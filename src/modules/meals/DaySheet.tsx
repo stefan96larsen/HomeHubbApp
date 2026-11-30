@@ -11,11 +11,13 @@ interface Props {
   onChange: () => void
   onEdit: () => void
   onRemove: () => void
+  /** Opens cooking mode (full screen). */
+  onCook: () => void
   onClose: () => void
 }
 
 /** A planned day: what's for dinner and what it needs. */
-export function DaySheet({ title, dish, staples, onChange, onEdit, onRemove, onClose }: Props) {
+export function DaySheet({ title, dish, staples, onChange, onEdit, onRemove, onCook, onClose }: Props) {
   // Removing changes the shared shopping list, so it asks once more (no undo: things may be bought meanwhile).
   const [confirming, setConfirming] = useState(false)
   return (
@@ -38,9 +40,7 @@ export function DaySheet({ title, dish, staples, onChange, onEdit, onRemove, onC
             </Button>
             <span className="spacer" />
             <Button onClick={onEdit}>Rediger ret</Button>
-            <Button variant="primary" onClick={onChange}>
-              Skift ret
-            </Button>
+            <Button onClick={onChange}>Skift ret</Button>
           </>
         )
       }
@@ -54,6 +54,14 @@ export function DaySheet({ title, dish, staples, onChange, onEdit, onRemove, onC
           <Icon name="people" size={16} />
           Til {dish.servings} {dish.servings === 1 ? 'person' : 'personer'}
         </p>
+      )}
+      {!confirming && (dish.steps.length > 0 || dish.ingredients.length > 0) && (
+        <div className="meals-cook-start">
+          <Button variant="primary" wide onClick={onCook}>
+            <Icon name="pot" size={20} />
+            Lav mad
+          </Button>
+        </div>
       )}
       {dish.ingredients.length > 0 ? (
         <ul className="meals-ingredients">
