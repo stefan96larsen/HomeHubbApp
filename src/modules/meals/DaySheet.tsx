@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button, Sheet } from '../../ui'
 import type { Dish } from './types'
 
@@ -12,23 +13,38 @@ interface Props {
 
 /** A planned day: what's for dinner and what it needs. */
 export function DaySheet({ title, dish, onChange, onEdit, onRemove, onClose }: Props) {
+  // Removing changes the shared shopping list, so it asks once more (no undo: things may be bought meanwhile).
+  const [confirming, setConfirming] = useState(false)
   return (
     <Sheet
       title={title}
       onClose={onClose}
       footer={
-        <>
-          <Button variant="danger" onClick={onRemove}>
-            Fjern
-          </Button>
-          <span className="spacer" />
-          <Button onClick={onEdit}>Rediger ret</Button>
-          <Button variant="primary" onClick={onChange}>
-            Skift ret
-          </Button>
-        </>
+        confirming ? (
+          <>
+            <Button onClick={() => setConfirming(false)}>Annuller</Button>
+            <span className="spacer" />
+            <Button variant="danger" onClick={onRemove}>
+              Fjern ret og varer
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="danger" onClick={() => setConfirming(true)}>
+              Fjern
+            </Button>
+            <span className="spacer" />
+            <Button onClick={onEdit}>Rediger ret</Button>
+            <Button variant="primary" onClick={onChange}>
+              Skift ret
+            </Button>
+          </>
+        )
       }
     >
+      {confirming && (
+        <p className="meals-confirm">Retten fjernes fra dagen, og de ingredienser, der ikke er købt endnu, fjernes fra indkøbslisten.</p>
+      )}
       <p className="meals-dish-title">{dish.name}</p>
       {dish.ingredients.length > 0 ? (
         <ul className="meals-ingredients">

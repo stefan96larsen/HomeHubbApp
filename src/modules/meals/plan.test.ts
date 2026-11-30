@@ -176,6 +176,13 @@ describe('removeDish', () => {
     expect(removeDish(list, [c('a', 't', 'løg', '2', ['Chili'])], [])).toEqual(list)
   })
 
+  it('removes two plans of the same dish one at a time (as deleting the dish does)', () => {
+    const mon = [c('x', 't', 'løg', '2', ['Chili'])]
+    const thu = [c('x', 't', 'løg', '2', ['Chili'])]
+    const list = [row('x', 'Løg', '4', 'Chili', true, 't')]
+    expect(removeDish(removeDish(list, mon, thu), thu, [])).toEqual([])
+  })
+
   it('leaves bought rows alone', () => {
     expect(removeDish([row('b', 'Mælk')], [c('gone', 't', 'løg', '1', ['Chili'])], [])).toEqual([row('b', 'Mælk')])
   })
@@ -187,8 +194,10 @@ describe('diffList', () => {
     const after = [row('a', 'A', '2', null, false, 't'), row('b', 'B'), row('d', 'D', null, null, true, 'u')]
     expect(diffList(before, after)).toEqual({
       inserts: [row('d', 'D', null, null, true, 'u')],
-      updates: [{ id: 'a', expect: { name: 'A', quantity: '1', note: null }, set: { quantity: '2', note: null, meal_tag: 't' } }],
-      deletes: [{ id: 'c', name: 'C', quantity: null, note: null }],
+      updates: [
+        { id: 'a', expect: { name: 'A', quantity: '1', note: null, meal_tag: null }, set: { quantity: '2', note: null, meal_tag: 't' } },
+      ],
+      deletes: [{ id: 'c', name: 'C', quantity: null, note: null, meal_tag: null }],
     })
   })
 })

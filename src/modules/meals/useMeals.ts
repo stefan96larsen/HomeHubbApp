@@ -209,9 +209,13 @@ export function useMeals(householdId: string, userId: string | null) {
     async (id: string): Promise<string | null> => {
       const res = await apply(({ list, plans }) => {
         const going = plans.filter((p) => p.dish_id === id)
-        const skip = new Set(going.map((p) => p.id))
+        // One plan at a time: those not removed yet still count as "others" until their turn.
+        const removed = new Set<string>()
         let rows = list
-        for (const p of going) rows = removeDish(rows, p.contributions, othersThan(plans, skip))
+        for (const p of going) {
+          removed.add(p.id)
+          rows = removeDish(rows, p.contributions, othersThan(plans, removed))
+        }
         return { remove: going, deleteDish: id, list: rows }
       })
       return 'error' in res ? res.error : null

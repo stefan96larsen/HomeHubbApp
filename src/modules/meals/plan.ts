@@ -49,10 +49,10 @@ export interface ListDiff {
   inserts: ListRow[]
   updates: {
     id: string
-    expect: { name: string; quantity: string | null; note: string | null }
+    expect: { name: string; quantity: string | null; note: string | null; meal_tag: string | null }
     set: { quantity: string | null; note: string | null; meal_tag: string | null }
   }[]
-  deletes: { id: string; name: string; quantity: string | null; note: string | null }[]
+  deletes: { id: string; name: string; quantity: string | null; note: string | null; meal_tag: string | null }[]
 }
 
 const AMOUNT = /^(\d+(?:,\d+)?)(?:\s(.+))?$/
@@ -245,14 +245,15 @@ export function diffList(before: ListRow[], after: ListRow[]): ListDiff {
   const old = new Map(before.map((r) => [r.id, r]))
   const now = new Map(after.map((r) => [r.id, r]))
   const diff: ListDiff = { inserts: [], updates: [], deletes: [] }
-  for (const r of before) if (!now.has(r.id)) diff.deletes.push({ id: r.id, name: r.name, quantity: r.quantity, note: r.note })
+  for (const r of before)
+    if (!now.has(r.id)) diff.deletes.push({ id: r.id, name: r.name, quantity: r.quantity, note: r.note, meal_tag: r.meal_tag })
   for (const r of after) {
     const o = old.get(r.id)
     if (!o) diff.inserts.push(r)
     else if (o.quantity !== r.quantity || o.note !== r.note || o.meal_tag !== r.meal_tag)
       diff.updates.push({
         id: r.id,
-        expect: { name: o.name, quantity: o.quantity, note: o.note },
+        expect: { name: o.name, quantity: o.quantity, note: o.note, meal_tag: o.meal_tag },
         set: { quantity: r.quantity, note: r.note, meal_tag: r.meal_tag },
       })
   }

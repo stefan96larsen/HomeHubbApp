@@ -32,15 +32,10 @@ export function MealsPage({ householdId }: ModuleProps) {
   const [busy, setBusy] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  /** "Fortryd" for the last removal (puts the dish back on its day). */
-  const [undo, setUndo] = useState<(() => void) | null>(null)
 
   useEffect(() => {
     if (!notice) return
-    const t = window.setTimeout(() => {
-      setNotice(null)
-      setUndo(null)
-    }, 5000)
+    const t = window.setTimeout(() => setNotice(null), 4000)
     return () => window.clearTimeout(t)
   }, [notice])
 
@@ -54,7 +49,6 @@ export function MealsPage({ householdId }: ModuleProps) {
   const plan = async (day: string, dish: Pick<Dish, 'id' | 'name'>) => {
     setSheet(null)
     const res = await m.planDish(day, dish)
-    setUndo(null)
     if ('error' in res) setNotice(res.error)
     else if (res.added || res.updated)
       setNotice(`${dish.name}: ${res.added + res.updated} ${res.added + res.updated === 1 ? 'vare' : 'varer'} på indkøbslisten`)
@@ -175,20 +169,7 @@ export function MealsPage({ householdId }: ModuleProps) {
         </section>
       </main>
 
-      {notice && !sheet && (
-        <Toast
-          message={notice}
-          actionLabel={undo ? 'Fortryd' : undefined}
-          onAction={
-            undo
-              ? () => {
-                  undo()
-                  setUndo(null)
-                }
-              : undefined
-          }
-        />
-      )}
+      {notice && !sheet && <Toast message={notice} />}
 
       {sheet?.kind === 'pick' && (
         <DishPickerSheet
@@ -217,10 +198,7 @@ export function MealsPage({ householdId }: ModuleProps) {
             const day = sheet.day
             const dish = dayDish
             setSheet(null)
-            void m.unplan(day).then((err) => {
-              setUndo(err ? null : () => () => void plan(day, dish))
-              setNotice(err ?? `${dish.name} er fjernet`)
-            })
+            void m.unplan(day).then((err) => setNotice(err ?? `${dish.name} er fjernet`))
           }}
           onClose={() => setSheet(null)}
         />
