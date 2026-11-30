@@ -9,6 +9,8 @@ interface Props {
   receipt: SpendingReceipt
   stores: Store[]
   categories: Category[]
+  /** Shown at the top, e.g. when the photo copy couldn't be saved. */
+  warning?: string | null
   /** Short-lived links for the stored photos. */
   onPhotos: (paths: string[]) => Promise<string[] | { error: string }>
   onUpdate: (patch: Partial<Pick<SpendingReceipt, 'store_id' | 'store_name' | 'bought_on' | 'total_ore'>>) => void
@@ -21,16 +23,28 @@ interface Props {
 const OTHER = 'other'
 
 /** "Kvittering": already saved; fix a misread line with a tap, swipe junk away. */
-export function ReceiptSheet({ receipt, stores, categories, onPhotos, onUpdate, onUpdateLine, onDeleteLine, onDelete, onClose }: Props) {
+export function ReceiptSheet({
+  receipt,
+  stores,
+  categories,
+  warning,
+  onPhotos,
+  onUpdate,
+  onUpdateLine,
+  onDeleteLine,
+  onDelete,
+  onClose,
+}: Props) {
   const [editing, setEditing] = useState<SpendingLine | null>(null)
   const [photos, setPhotos] = useState<string[] | null>(null)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [loadingPhotos, setLoadingPhotos] = useState(false)
-  const hasPhotos = receipt.photo_paths.length > 0 && !photosExpired(receipt.created_at, new Date())
+  const paths = receipt.photo_paths ?? []
+  const hasPhotos = paths.length > 0 && !photosExpired(receipt.created_at, new Date())
   const showPhotos = async () => {
     setLoadingPhotos(true)
     setPhotoError(null)
-    const res = await onPhotos(receipt.photo_paths)
+    const res = await onPhotos(paths)
     setLoadingPhotos(false)
     if (Array.isArray(res)) setPhotos(res)
     else setPhotoError(res.error)
@@ -97,6 +111,11 @@ export function ReceiptSheet({ receipt, stores, categories, onPhotos, onUpdate, 
           </Button>
           <span className="muted tiny">Slettes om {photoDaysLeft(receipt.created_at, new Date())} dage</span>
         </div>
+      )}
+      {warning && (
+        <p className="error small" role="status">
+          {warning}
+        </p>
       )}
       {photoError && <p className="error small">{photoError}</p>}
       <div className="spending-receipt-head">
