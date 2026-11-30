@@ -222,40 +222,32 @@ export function detectPaper(img: Pixels): Quad | null {
   if (mq.area < 0.08 * n || mq.area > 0.97 * n || mq.area < 0.9 * ha || area < 0.55 * ha) return null
   const q = orderCorners(mq.quad)
   if (!rectangular(q)) return null
-  if (shadedBeyond(q, score, w, h, t)) return null
+  const unsure = unsureEdges(q, score, w, h, t)
+  const kept = unsure.some(Boolean) ? extendToFrame(q, unsure, w, h) : q
   // A small margin so text at the edge isn't clipped.
-  const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4
-  const cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4
+  const cx = (kept[0][0] + kept[1][0] + kept[2][0] + kept[3][0]) / 4
+  const cy = (kept[0][1] + kept[1][1] + kept[2][1] + kept[3][1]) / 4
   const grow = (p: Point): Point => [
     Math.min(w - 1, Math.max(0, cx + (p[0] - cx) * 1.02)),
     Math.min(h - 1, Math.max(0, cy + (p[1] - cy) * 1.02)),
   ]
-  return [grow(q[0]), grow(q[1]), grow(q[2]), grow(q[3])]
+  return [grow(kept[0]), grow(kept[1]), grow(kept[2]), grow(kept[3])]
 }
 
 /**
- * Does dimmed paper continue past an edge? A hard shadow over part of the receipt (the phone, a hand)
- * pushes that part below the threshold; the lit part is still a clean rectangle, so cropping to it would
- * cut off the end of the receipt (usually the total). So just past each edge we compare with the table
- * right beside the paper at the same distance (same light): shaded paper is clearly brighter than that
- * table, while at the real end of the paper both are table. Each sample is the brightest of a few pixels
- * outwards, so a line of text in the shaded part doesn't hide it.
+ * Which edges might have dimmed paper beyond them? A hard shadow over part of the receipt (the phone, a
+ * hand) pushes that part below the threshold; the lit part is still a clean rectangle, so cropping to it
+ * would cut off the end of the receipt (usually the total). Just past each edge we compare with the table
+ * right beside the paper at the same distance (same light); when the paper fills the photo that way and
+ * there is no table beside it, with what lies past the opposite edge. Clearly brighter = shaded paper.
+ * Flagged edges are not cropped (see `extendToFrame`). Each sample is the
+ * brightest of a few pixels outwards, so a line of text in the shaded part doesn't hide it.
  */
-function shadedBeyond(q: Quad, score: Float32Array, w: number, h: number, t: number): boolean {
+export function unsureEdges(q: Quad, score: Float32Array, w: number, h: number, t: number): boolean[] {
   const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4
   const cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4
-  const sample = (x0: number, y0: number, nx: number, ny: number): number | null => {
-    let best = -1
-    for (let d = 4; d <= 12; d += 2) {
-      const x = Math.round(x0 + nx * d)
-      const y = Math.round(y0 + ny * d)
-      if (x < 0 || y < 0 || x >= w || y >= h) return null
-      best = Math.max(best, score[y * w + x])
-    }
-    return best
-  }
   const median = (v: number[]) => [...v].sort((a, b) => a - b)[v.length >> 1]
-  for (let e = 0; e < 4; e++) {
+  const sides = [0, 1, 2, 3].map((e) => {
     const a = q[e]
     const b = q[(e + 1) % 4]
     let nx = b[1] - a[1]
@@ -267,14 +259,58 @@ function shadedBeyond(q: Quad, score: Float32Array, w: number, h: number, t: num
       nx = -nx
       ny = -ny
     }
-    const at = (f: number) => sample(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, nx, ny)
+    const at = (f: number): number | null => {
+      const x0 = a[0] + (b[0] - a[0]) * f
+      const y0 = a[1] + (b[1] - a[1]) * f
+      let best = -1
+      for (let d = 4; d <= 12; d += 2) {
+        const x = Math.round(x0 + nx * d)
+        const y = Math.round(y0 + ny * d)
+        if (x < 0 || y < 0 || x >= w || y >= h) return null
+        best = Math.max(best, score[y * w + x])
+      }
+      return best
+    }
     const beyond = [0.2, 0.35, 0.5, 0.65, 0.8].map(at).filter((v): v is number => v !== null)
-    const beside = [-0.3, -0.2, 1.2, 1.3].map(at).filter((v): v is number => v !== null)
-    if (beyond.length < 3 || beside.length < 2) continue
-    const table = median(beside)
-    if (median(beyond) > table + Math.max(12, 0.25 * (t - table))) return true
+    const beside = [-0.25, -0.15, -0.08, 1.08, 1.15, 1.25].map(at).filter((v): v is number => v !== null)
+    // The brightest table beside it: the light may change along the edge (a shadow further down).
+    return { beyond: beyond.length >= 3 ? median(beyond) : null, beside: beside.length ? Math.max(...beside) : null }
+  })
+  return sides.map((side, e) => {
+    if (side.beyond === null) return false // the edge is the photo's edge: nothing beyond it
+    const ref = side.beside ?? sides[(e + 2) % 4].beyond
+    // No reference at all (paper touches the frame on the other sides): too rare to give up the crop for.
+    if (ref === null) return false
+    return side.beyond > ref + Math.max(12, 0.25 * (t - ref))
+  })
+}
+
+/**
+ * Push the given edges out to the photo's border, each corner along its neighbouring edge, so nothing
+ * past them is cropped away. The other edges keep their crop and the paper is still straightened.
+ */
+export function extendToFrame(q: Quad, edges: boolean[], w: number, h: number): Quad {
+  const out = q.map((p) => [...p]) as Quad
+  const toBorder = (p: Point, from: Point): Point => {
+    const dx = p[0] - from[0]
+    const dy = p[1] - from[1]
+    let t = Infinity
+    if (dx > 1e-9) t = Math.min(t, (w - 1 - p[0]) / dx)
+    if (dx < -1e-9) t = Math.min(t, -p[0] / dx)
+    if (dy > 1e-9) t = Math.min(t, (h - 1 - p[1]) / dy)
+    if (dy < -1e-9) t = Math.min(t, -p[1] / dy)
+    if (!Number.isFinite(t) || t < 0) return p
+    return [p[0] + dx * t, p[1] + dy * t]
   }
-  return false
+  for (let e = 0; e < 4; e++) {
+    if (!edges[e]) continue
+    const a = e
+    const b = (e + 1) % 4
+    // Each corner of the edge moves away from the far end of its other edge.
+    out[a] = toBorder(out[a], q[(e + 3) % 4])
+    out[b] = toBorder(out[b], q[(e + 2) % 4])
+  }
+  return out
 }
 
 /** Width and height of the straightened paper (average of opposite edges). */

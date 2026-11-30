@@ -59,7 +59,7 @@ describe('detectPaper', () => {
     expect(found![2][1]).toBeGreaterThan(315)
   })
 
-  it('gives up when a hard shadow hides the end of the receipt (instead of cutting the total off)', () => {
+  it('keeps the shaded end when a hard shadow lies over the receipt (never cuts the total off)', () => {
     const q: Quad = [
       [60, 20],
       [180, 20],
@@ -72,7 +72,26 @@ describe('detectPaper', () => {
       img.data[i + 1] /= 2
       img.data[i + 2] /= 2
     }
-    expect(detectPaper(img)).toBeNull()
+    const found = detectPaper(img)
+    if (found) expect(Math.min(found[2][1], found[3][1])).toBeGreaterThan(295)
+  })
+
+  it('never cuts the end off a receipt that fills the width when a shadow lies over it', () => {
+    const q: Quad = [
+      [2, 20],
+      [237, 20],
+      [237, 300],
+      [2, 300],
+    ]
+    const img = photo(240, 320, q, [90, 90, 90])
+    for (let i = 200 * 240 * 4; i < img.data.length; i += 4) {
+      img.data[i] /= 2
+      img.data[i + 1] /= 2
+      img.data[i + 2] /= 2
+    }
+    const found = detectPaper(img)
+    // Either the whole receipt (shaded part included) or no crop at all.
+    if (found) expect(Math.min(found[2][1], found[3][1])).toBeGreaterThan(295)
   })
 
   it('still finds a receipt on a grey table with uneven light', () => {

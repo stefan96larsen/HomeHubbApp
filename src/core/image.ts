@@ -66,7 +66,8 @@ export async function scanReceipt(file: Blob): Promise<string> {
     plain.width = plain.height = 0
     return url
   } finally {
-    if (image instanceof ImageBitmap) image.close()
+    // Not `instanceof ImageBitmap`: that global is missing in the old Safari the <img> fallback is for.
+    if ('close' in image && typeof image.close === 'function') image.close()
   }
 }
 
