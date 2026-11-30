@@ -1,4 +1,4 @@
-// The HomeHubb UI kit. Pages and modules build their screens from these
+// The Homie UI kit. Pages and modules build their screens from these
 // components (see docs/UI-GUIDE.md); CI rejects one-off copies of them.
 export { Avatar } from './Avatar'
 export { Button, IconButton } from './Button'

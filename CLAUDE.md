@@ -1,4 +1,4 @@
-# HomeHubb — project brief (family hub PWA)
+# Homie (formerly HomeHubb) — project brief (family hub PWA)
 
 **Audience: agents only (owner's decision 30 Nov 2026).** No human reads the code, tests or docs. There is no README.
 Document only what an agent needs to work safely here: this file, `docs/ARCHITECTURE.md` (code and DB rules) and
@@ -22,6 +22,12 @@ Hard constraint: **no paid Apple Developer account** → no App Store / TestFlig
 | Hosting            | **Cloudflare Workers (static assets)** connected to the private GitHub repo                                                                                                   | Free, works with private repos, builds on every push, preview builds per branch. Gives a `homehubb.<account>.workers.dev` HTTPS URL.                                                                                                          |
 | Auth               | **Email + password**, accounts created manually by the admin; **"Confirm email" off**; **public sign-ups disabled** after creating family accounts                            | Supabase's default SMTP only delivers to project team members, so no magic links / confirmation emails.                                                                                                                                       |
 | Rejected           | Sideloading with free Apple ID (7-day expiry, 3-app limit), TestFlight/AltStore PAL (need paid dev account), Home Assistant / KitchenOwl (not a platform for custom features) |                                                                                                                                                                                                                                               |
+
+## Homie rebrand (owner's decisions 30 Nov 2026)
+
+- The app is called **Homie**; its mascot and icon is a kawaii **toast** (sources in `docs/brand/`, PNGs rendered by `scripts/make-icons.sh`). Concepts: the "Homie – rebrand" design canvas; build order and rules: **`docs/HOMIE-PLAN.md`** (follow it phase by phase).
+- Technical names stay **homehubb** (repo, Worker, workers.dev URL, `hh-*` storage keys, admin-users CORS): renaming them would break installed apps.
+- iPhones cache the home-screen name and icon: after the rename each phone must remove the app and add it again (sign in again; let pending offline changes sync first).
 
 ## Working agreement (owner ↔ Claude), set 29 Nov 2026
 
@@ -77,7 +83,7 @@ New modules: `npm run new:module -- <id> "<Title>"`.
 
 - Vite + React + TypeScript 6.0 (pinned: typescript-eslint does not support TS 7 yet), `vite-plugin-pwa` (manifest, icons incl. apple-touch-icon, service worker, offline cache)
 - `@supabase/supabase-js` for auth, queries, and **Realtime** (postgres_changes) so checking off an item updates every phone instantly
-- Mobile-first, compact UI for one-handed use in the store that should feel like a native, paid iPhone app: pure-black dark mode by default (Settings → Udseende), one amber accent, thin line icons (no emoji); **UI language: Danish** (changed from English on 29 Nov 2026; the category guesser knows Danish and English item names)
+- Mobile-first, compact UI for one-handed use in the store that should feel like a native, paid iPhone app: warm near-black dark mode by default ("Helt sort" = pure OLED black, per phone; cream light mode; Settings → Udseende), titles in SF Pro Rounded, one amber accent, thin line icons (no emoji); **UI language: Danish** (changed from English on 29 Nov 2026; the category guesser knows Danish and English item names)
 - Layers `src/core` · `src/ui` (UI kit + design tokens) · `src/app` (shell) · `src/modules/<id>` (features, each exporting a `HubModule` from `index.ts`). See `docs/ARCHITECTURE.md` and `docs/UI-GUIDE.md`.
 - Hosting: Cloudflare **Workers static assets** (`wrangler.jsonc`, Worker `homehubb`). Deploy pipeline = Cloudflare Workers Builds: every push runs **`npm run check`** as the build command (failing checks = no deploy); `main` → `wrangler deploy` → https://homehubb.stefan96larsen.workers.dev; other branches → `wrangler preview` → `https://<branch>-homehubb.stefan96larsen.workers.dev`. To ship a feature: branch → PR (CI + preview) → merge to main.
 - Supabase URL + publishable key are committed in `src/core/config.ts` (public by design; env vars `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` override). No Cloudflare env vars needed.

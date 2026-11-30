@@ -19,7 +19,7 @@ export function App() {
       <main className="app-login">
         <h1>Næsten klar</h1>
         <p>{setupError}</p>
-        <p className="muted small">Bed den, der har sat HomeHubb op, om at tjekke medlemstabellen i Supabase.</p>
+        <p className="muted small">Bed den, der har sat Homie op, om at tjekke medlemstabellen i Supabase.</p>
         <Button wide onClick={() => void signOut()}>
           Log ud
         </Button>

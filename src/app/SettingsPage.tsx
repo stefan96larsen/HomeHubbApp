@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useHome } from '../core/home'
 import type { ModuleProps } from '../core/module'
-import { getTheme, setTheme, type Theme } from '../core/theme'
-import { Avatar, Button, Card, Field, Icon, MEMBER_COLORS, NavRow, Segmented, Sheet } from '../ui'
+import { getBlack, getTheme, setBlack, setTheme, type Theme } from '../core/theme'
+import { Avatar, Button, Card, Field, Icon, MEMBER_COLORS, NavRow, Segmented, Sheet, Toggle } from '../ui'
 import { AdminSheet } from './AdminSheet'
 import { MODULES } from './modules'
 
@@ -27,6 +27,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
   const name = draft ?? me?.display_name ?? ''
   const [status, setStatus] = useState<string | null>(null)
   const [theme, setThemeState] = useState<Theme>(getTheme)
+  const [black, setBlackState] = useState(getBlack)
 
   const saveName = async () => {
     const trimmed = name.trim()
@@ -75,6 +76,17 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
               setThemeState(t)
             }}
           />
+          {theme !== 'light' && (
+            <Toggle
+              label="Helt sort"
+              hint="Ren sort baggrund i mørk tilstand. Sparer lidt strøm."
+              checked={black}
+              onChange={(on) => {
+                setBlack(on)
+                setBlackState(on)
+              }}
+            />
+          )}
         </Card>
 
         <Card title="Familie" hint={isAdmin ? undefined : 'Spørg administratoren, hvis noget skal ændres.'}>
@@ -121,7 +133,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
               Tryk på <b>Del</b> nederst på skærmen.
             </li>
             <li>
-              Vælg <b>Føj til hjemmeskærm</b>, og åbn HomeHubb fra det nye ikon.
+              Vælg <b>Føj til hjemmeskærm</b>, og åbn Homie fra det nye ikon.
             </li>
           </ol>
         </Sheet>

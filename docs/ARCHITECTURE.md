@@ -1,6 +1,6 @@
-# HomeHubb architecture
+# Homie architecture
 
-HomeHubb is one app made of **modules** (Shopping today; Meal plan, Chores … later).
+Homie is one app made of **modules** (Shopping today; Meal plan, Chores … later).
 The rules below keep every module looking and working the same, and keep the code easy to extend.
 Rules marked **[CI]** are enforced by `scripts/check-architecture.mjs` / `scripts/check-migrations.mjs` and fail the build.
 
