@@ -25,34 +25,58 @@ export function FullScreen({ title, onClose, children, headerExtra, footer, clos
     onCloseRef.current = onClose
   }, [onClose])
 
+  const rootRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
+    const root = rootRef.current
+    // Only the top layer handles Escape: the sheet it was opened from stays open underneath.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.fullscreenElement) onCloseRef.current()
+      if (e.key !== 'Escape') return
+      e.stopImmediatePropagation()
+      // In native full screen the browser uses Escape to leave it; the layer stays until the next press.
+      if (!document.fullscreenElement) onCloseRef.current()
     }
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+
+    // Everything behind is inert (no focus, no taps, hidden from VoiceOver); focus moves in and back out on close.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const madeInert: HTMLElement[] = []
+    for (const el of Array.from(document.body.children)) {
+      if (el instanceof HTMLElement && el !== root && !el.inert) {
+        el.inert = true
+        madeInert.push(el)
+      }
+    }
+    root?.focus()
+
     // The page behind must not scroll along.
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
+    let closed = false
     let entered = false
-    const root = document.documentElement
-    if (typeof root.requestFullscreen === 'function' && !document.fullscreenElement) {
-      root
+    const doc = document.documentElement
+    if (typeof doc.requestFullscreen === 'function' && !document.fullscreenElement) {
+      doc
         .requestFullscreen()
         .then(() => {
           entered = true
+          if (closed) void document.exitFullscreen().catch(() => undefined) // closed while it was being granted
         })
         .catch(() => undefined) // not allowed here: the layer alone is fine
     }
     return () => {
-      window.removeEventListener('keydown', onKey)
+      closed = true
+      window.removeEventListener('keydown', onKey, true)
+      madeInert.forEach((el) => (el.inert = false))
       document.body.style.overflow = overflow
       if (entered && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+      opener?.focus()
     }
   }, [])
 
   return createPortal(
-    <div className="ui-full" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={rootRef} className="ui-full" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
       <header className="ui-full__head">
         <h2>{title}</h2>
         {headerExtra}

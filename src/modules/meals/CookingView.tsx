@@ -28,6 +28,8 @@ export function CookingView({ dish, onClose }: { dish: Dish; onClose: () => void
   const [used, setUsed] = useState<ReadonlySet<string>>(() => new Set())
   const stepEls = useRef<(HTMLLIElement | null)[]>([])
   const steps = dish.steps
+  // The recipe can be edited on another phone meanwhile: never point past its last step.
+  const shown = Math.min(current, Math.max(steps.length - 1, 0))
 
   const goTo = (i: number) => {
     const next = moveStep(i, 0, steps.length)
@@ -47,15 +49,15 @@ export function CookingView({ dish, onClose }: { dish: Dish; onClose: () => void
   const footer =
     steps.length > 0 ? (
       <>
-        <Button onClick={() => goTo(current - 1)} disabled={current === 0}>
+        <Button onClick={() => goTo(shown - 1)} disabled={shown === 0}>
           <Icon name="chevron-left" size={18} />
           Forrige
         </Button>
         <span className="meals-cook__progress muted small" aria-live="polite">
-          Trin {current + 1} af {steps.length}
+          Trin {shown + 1} af {steps.length}
         </span>
-        {current < last ? (
-          <Button variant="primary" onClick={() => goTo(current + 1)}>
+        {shown < last ? (
+          <Button variant="primary" onClick={() => goTo(shown + 1)}>
             Næste trin
             <Icon name="chevron-right" size={18} />
           </Button>
@@ -132,11 +134,11 @@ export function CookingView({ dish, onClose }: { dish: Dish; onClose: () => void
                   ref={(el) => {
                     stepEls.current[i] = el
                   }}
-                  className={`meals-cook__step${i === current ? ' is-current' : ''}${i < current ? ' is-done' : ''}`}
+                  className={`meals-cook__step${i === shown ? ' is-current' : ''}${i < shown ? ' is-done' : ''}`}
                 >
-                  <button type="button" onClick={() => goTo(i)} aria-current={i === current ? 'step' : undefined}>
+                  <button type="button" onClick={() => goTo(i)} aria-current={i === shown ? 'step' : undefined}>
                     <span className="meals-cook__num" aria-hidden="true">
-                      {i < current ? <Icon name="check" size={16} strokeWidth={2.4} /> : i + 1}
+                      {i < shown ? <Icon name="check" size={16} strokeWidth={2.4} /> : i + 1}
                     </span>
                     <span className="meals-cook__text">
                       {stepParts(step).map((p, k) => (p.strong ? <strong key={k}>{p.text}</strong> : <span key={k}>{p.text}</span>))}

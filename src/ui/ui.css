@@ -486,6 +486,7 @@ p {
   background: var(--bg);
   padding-top: var(--safe-top);
   animation: ui-fade 0.2s ease-out;
+  outline: none; /* focused only so focus leaves what is behind it */
 }
 .ui-full__head {
   display: flex;
