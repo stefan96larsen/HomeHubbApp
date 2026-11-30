@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useHome } from '../core/home'
-import { Avatar, Button, Chips, Icon } from '../ui'
+import { requestRefresh } from '../core/refresh'
+import { Avatar, Button, Chips, Icon, PullToRefresh } from '../ui'
 import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
@@ -54,7 +55,9 @@ export function App() {
       {settingsOpen ? (
         <SettingsPage key={me?.user_id ?? 'me'} householdId={household.id} onBack={() => setSettingsOpen(false)} />
       ) : (
-        <active.Page key={household.id} householdId={household.id} />
+        <PullToRefresh onRefresh={requestRefresh}>
+          <active.Page key={household.id} householdId={household.id} />
+        </PullToRefresh>
       )}
     </div>
   )

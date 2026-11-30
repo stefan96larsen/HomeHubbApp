@@ -5,6 +5,7 @@ import { load, save } from '../../core/storage'
 import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
 import { nameKey, normaliseAmount } from '../../core/amount'
 import { ITEM_COLUMNS, itemsCacheKey, queueCacheKey } from '../../core/listCache'
+import { onRefresh } from '../../core/refresh'
 import { nextSortOrder, renumber, sortFavorites } from './favorites'
 import { applyOps, upsertById, type Op } from './queue'
 
@@ -43,7 +44,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
   useEffect(() => {
     serverRef.current = serverItems
   }, [serverItems])
-  const flushingRef = useRef(false)
+  /** The running flush, shared: a second caller (pull to refresh) waits for it instead of skipping. */
+  const flushingRef = useRef<Promise<void> | null>(null)
 
   // Persist the offline copy.
   useEffect(() => save(itemsCacheKey(key), serverItems), [key, serverItems])
@@ -86,9 +88,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
   }, [householdId])
 
   // ---------------------------------------------------------------- flushing
-  const flush = useCallback(async () => {
-    if (flushingRef.current || !navigator.onLine) return
-    flushingRef.current = true
+  /** Send the queued writes in order (call flush(), which runs one drain at a time). */
+  const drain = useCallback(async () => {
     setFlushing(true)
     try {
       // After iOS has frozen the app the login token may have expired:
@@ -117,11 +118,20 @@ export function useShopping(householdId: string | null, userId: string | null) {
         setQueue(next)
       }
     } finally {
-      flushingRef.current = false
       setFlushing(false)
     }
     if (queueRef.current.length === 0) await fetchAll()
   }, [fetchAll])
+
+  const flush = useCallback((): Promise<void> => {
+    if (flushingRef.current) return flushingRef.current
+    if (!navigator.onLine) return Promise.resolve()
+    const run = drain().finally(() => {
+      flushingRef.current = null
+    })
+    flushingRef.current = run
+    return run
+  }, [drain])
 
   const enqueue = useCallback(
     (op: Op) => {
@@ -183,7 +193,10 @@ export function useShopping(householdId: string | null, userId: string | null) {
     window.addEventListener('online', goOnline)
     window.addEventListener('offline', goOffline)
     document.addEventListener('visibilitychange', onVisible)
+    // Pull down to refresh: save what's queued first, then load the newest list.
+    const offRefresh = onRefresh(() => flush().then(fetchAll))
     return () => {
+      offRefresh()
       void supabase.removeChannel(channel)
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)

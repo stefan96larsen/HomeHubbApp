@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SUPABASE_PUBLISHABLE_KEY } from '../../core/config'
 import { load, save } from '../../core/storage'
+import { onRefresh } from '../../core/refresh'
 import { supabase } from '../../core/supabase'
 import type { Category, Store } from '../../core/types'
 import { cleanReceipt, isDuplicateReceipt, matchStore, plausibleDate } from './receipt'
@@ -60,7 +61,11 @@ export function useSpending(householdId: string) {
       if (document.visibilityState === 'visible') void fetchAll()
     }
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    const offRefresh = onRefresh(fetchAll) // pull down to refresh
+    return () => {
+      offRefresh()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [fetchAll])
 
   const settle = useCallback(
