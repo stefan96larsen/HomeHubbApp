@@ -12,12 +12,14 @@ type Open = 'route' | 'categories' | 'stores' | null
 export function ShoppingSettings({ householdId }: ModuleProps) {
   const s = useStoreSettings(householdId)
   const [open, setOpen] = useState<Open>(null)
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  // Offline before the first load: say so instead of "0 butikker", which looks like lost data.
+  const offline = !!s.error && s.stores.length === 0
+  const plural = (n: number, one: string, many: string) => (offline ? 'Offline' : `${n} ${n === 1 ? one : many}`)
 
   return (
     <>
       <Card title="Indkøb" flush>
-        <NavRow icon="route" label="Rækkefølge i butikken" value={s.store?.name} onClick={() => setOpen('route')} />
+        <NavRow icon="route" label="Rækkefølge i butikken" value={offline ? 'Offline' : s.store?.name} onClick={() => setOpen('route')} />
         <NavRow
           icon="grip"
           label="Kategorier"
@@ -100,6 +102,8 @@ function CategoriesSheet({ s, onClose }: { s: StoreSettings; onClose: () => void
               defaultValue={c.name}
               maxLength={40}
               aria-label={`Navn på ${c.name}`}
+              enterKeyHint="done"
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               onBlur={(e) => void s.renameCategory(c, e.target.value)}
             />
             <IconButton

@@ -38,9 +38,13 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
   }, [onClose])
 
   const closingRef = useRef(false)
+  const sheetRef = useRef<HTMLDivElement>(null)
   const close = useCallback(() => {
     if (closingRef.current) return
     closingRef.current = true
+    // Fields that save on blur must save now: iOS fires no blur when a focused field is removed.
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && sheetRef.current?.contains(focused)) focused.blur()
     setClosing(true)
     window.setTimeout(() => onCloseRef.current(), OUT_MS)
   }, [])
@@ -57,6 +61,7 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
   return createPortal(
     <div className={`ui-sheet-backdrop${closing ? ' is-closing' : ''}`} onClick={close}>
       <div
+        ref={sheetRef}
         className={['ui-sheet', tall && 'ui-sheet--tall', !dragging && 'is-settling'].filter(Boolean).join(' ')}
         style={transform ? { transform } : undefined}
         role="dialog"
