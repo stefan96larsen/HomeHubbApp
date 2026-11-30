@@ -92,7 +92,8 @@ const IDENTIFIERS: RegExp[] = [
  */
 const MASKED_RUN = /(?<!\p{L})[\dx*•#](?:[\dx*•#]|[\s-](?=[\dx*•#])){5,}/giu
 // Two mask characters side by side ("XX", "**"): a lone "x" is a multiplication sign ("2 x 50 g").
-const maskedCard = (run: string) => /[x*•#]{2}/i.test(run) && /\d/.test(run)
+// Checked with spaces/hyphens removed, so "* * * * 1234" counts too; "2 x 50 x 100" has digits between its x's.
+const maskedCard = (run: string) => /[x*•#]{2}/i.test(run.replace(/[\s-]/g, '')) && /\d/.test(run)
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu
 
 /** True when a printed line is about payment or a person, not about a product. */

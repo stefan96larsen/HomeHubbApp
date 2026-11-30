@@ -62,6 +62,7 @@ describe('redact', () => {
     expect(redact('Visa **** 12 34')).toBe('Visa')
     expect(redact('Vare 4571  1234  5678  9012')).toBe('Vare')
     expect(redact('Vare XXXX  1234')).toBe('Vare')
+    expect(redact('Vare * * * * 1234')).toBe('Vare')
     expect(redact('Vare 70  12  34  56')).toBe('Vare')
     expect(redact('Vare anna.xx1234@example.com')).toBe('Vare')
     expect(redact('Amex 3782 822463 10005')).toBe('Amex')
