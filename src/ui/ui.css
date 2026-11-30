@@ -188,6 +188,7 @@ p {
 /* ---------- Card (inset grouped section) ---------- */
 .ui-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* contents wrap instead of widening the card past the screen */
   gap: 0.4rem;
 }
 .ui-card > h2 {
@@ -201,6 +202,7 @@ p {
   border-radius: var(--radius);
   padding: 0.75rem 1rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 .ui-card__hint {

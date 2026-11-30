@@ -1,0 +1,139 @@
+// Edge Function: admin-users — the family admin manages accounts from the app's Settings.
+//
+// The only place that uses Supabase's secret key: it is injected by Supabase into this function's
+// environment (SUPABASE_SECRET_KEYS / SUPABASE_SERVICE_ROLE_KEY) and is never in the app or repo.
+// Every request must carry a signed-in user's token; that user must be an admin of a household,
+// and every target must be a member of the same household. Passwords are never logged or returned.
+//
+// Deployed with verify_jwt = false: the token is checked here with auth.getUser (works with both
+// the legacy JWT secret and the new signing keys).
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import { allowedOrigin, blocked, parseAction } from './rules.ts'
+
+const url = Deno.env.get('SUPABASE_URL')!
+const secretKey =
+  (JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>)['default'] ??
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+const admin = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+const MAX_BODY = 10_000
+
+function reply(body: unknown, status: number, origin: string | null) {
+  const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'Origin' }
+  if (origin) {
+    headers['access-control-allow-origin'] = origin
+    headers['access-control-allow-headers'] = 'authorization, apikey, content-type, x-client-info'
+    headers['access-control-allow-methods'] = 'POST, OPTIONS'
+  }
+  return new Response(body === null ? null : JSON.stringify(body), { status, headers })
+}
+
+Deno.serve(async (req) => {
+  const origin = allowedOrigin(req.headers.get('origin'))
+  if (req.method === 'OPTIONS') return reply(null, 204, origin)
+  if (req.method !== 'POST') return reply({ error: 'Brug POST.' }, 405, origin)
+
+  // Who is asking?
+  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
+  const { data: auth, error: authErr } = await admin.auth.getUser(token)
+  if (authErr || !auth.user) return reply({ error: 'Log ind igen.' }, 401, origin)
+  const actor = auth.user.id
+
+  const { data: me } = await admin.from('members').select('household_id, role').eq('user_id', actor).maybeSingle()
+  if (!me || me.role !== 'admin') return reply({ error: 'Kun administratoren kan det.' }, 403, origin)
+  const household = me.household_id as string
+
+  const text = await req.text()
+  if (text.length > MAX_BODY) return reply({ error: 'For stor forespørgsel.' }, 413, origin)
+  let body: unknown
+  try {
+    body = JSON.parse(text)
+  } catch {
+    return reply({ error: 'Ugyldig forespørgsel.' }, 400, origin)
+  }
+  const a = parseAction(body)
+  if ('error' in a) return reply(a, 400, origin)
+
+  const { data: family, error: famErr } = await admin
+    .from('members')
+    .select('user_id, display_name, color, role, created_at')
+    .eq('household_id', household)
+    .order('created_at')
+  if (famErr) return reply({ error: 'Kunne ikke hente familien.' }, 502, origin)
+  const admins = family.filter((m) => m.role === 'admin').map((m) => m.user_id as string)
+
+  const log = async (action: string, target: string | null, detail: string | null = null) => {
+    const { error } = await admin.from('admin_log').insert({ household_id: household, actor, action, target, detail })
+    if (error) console.error('admin_log insert failed', error.message)
+  }
+
+  if (a.action === 'list') {
+    const people = await Promise.all(
+      family.map(async (m) => {
+        const { data } = await admin.auth.admin.getUserById(m.user_id as string)
+        return { ...m, email: data.user?.email ?? null, last_sign_in_at: data.user?.last_sign_in_at ?? null }
+      }),
+    )
+    return reply({ people }, 200, origin)
+  }
+
+  if (a.action === 'create') {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: a.email,
+      password: a.password,
+      email_confirm: true,
+      user_metadata: { name: a.display_name },
+    })
+    if (error) {
+      const taken = /already|exists|registered/i.test(error.message)
+      return reply(
+        { error: taken ? 'Der findes allerede en konto med den e-mail.' : 'Kunne ikke oprette personen.' },
+        taken ? 409 : 502,
+        origin,
+      )
+    }
+    // The sign-up trigger adds the person to the family; make sure it is *this* family.
+    const { data: row } = await admin.from('members').select('household_id').eq('user_id', data.user.id).maybeSingle()
+    if (!row || row.household_id !== household) {
+      await admin.auth.admin.deleteUser(data.user.id)
+      return reply({ error: 'Kunne ikke knytte personen til familien.' }, 502, origin)
+    }
+    await log('create', data.user.id, a.email)
+    return reply({ user_id: data.user.id }, 200, origin)
+  }
+
+  // Everything else acts on someone in this family.
+  if (!family.some((m) => m.user_id === a.user_id)) return reply({ error: 'Personen er ikke i familien.' }, 404, origin)
+  const no = blocked(a, actor, admins)
+  if (no) return reply({ error: no }, 409, origin)
+
+  if (a.action === 'set_email') {
+    const { error } = await admin.auth.admin.updateUserById(a.user_id, { email: a.email, email_confirm: true })
+    if (error) {
+      const taken = /already|exists|registered/i.test(error.message)
+      return reply({ error: taken ? 'Den e-mail bruges allerede.' : 'Kunne ikke skifte e-mail.' }, taken ? 409 : 502, origin)
+    }
+    await log('set_email', a.user_id, a.email)
+    return reply({ ok: true }, 200, origin)
+  }
+
+  if (a.action === 'set_password') {
+    const { error } = await admin.auth.admin.updateUserById(a.user_id, { password: a.password })
+    if (error) return reply({ error: 'Kunne ikke sætte adgangskoden.' }, 502, origin)
+    await log('set_password', a.user_id)
+    return reply({ ok: true }, 200, origin)
+  }
+
+  if (a.action === 'set_role') {
+    const { error } = await admin.from('members').update({ role: a.role }).eq('user_id', a.user_id).eq('household_id', household)
+    if (error) return reply({ error: 'Kunne ikke skifte rolle.' }, 502, origin)
+    await log('set_role', a.user_id, a.role)
+    return reply({ ok: true }, 200, origin)
+  }
+
+  // remove: the account goes; their member row cascades, their items/receipts keep (added_by -> null).
+  const { error } = await admin.auth.admin.deleteUser(a.user_id)
+  if (error) return reply({ error: 'Kunne ikke fjerne personen.' }, 502, origin)
+  await log('remove', a.user_id)
+  return reply({ ok: true }, 200, origin)
+})

@@ -27,7 +27,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
     if (!userId) return
     const { data: mine, error } = await supabase
       .from('members')
-      .select('user_id, household_id, display_name, color')
+      .select('user_id, household_id, display_name, color, role')
       .eq('user_id', userId)
       .maybeSingle()
     if (error) return // offline: keep cached values
@@ -39,7 +39,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
     const [{ data: all }, { data: hh }] = await Promise.all([
       supabase
         .from('members')
-        .select('user_id, household_id, display_name, color')
+        .select('user_id, household_id, display_name, color, role')
         .eq('household_id', mine.household_id)
         .order('created_at'),
       supabase.from('households').select('id, name').eq('id', mine.household_id).maybeSingle(),

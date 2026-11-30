@@ -41,6 +41,7 @@ Hard constraint: **no paid Apple Developer account** → no App Store / TestFlig
 ## Security rules
 
 - Frontend uses only the **Project URL + publishable (anon) key**. Never commit or use the `service_role`/secret key or DB password.
+- **One exception (owner's decision 30 Nov 2026):** the `admin-users` Edge Function (`supabase/functions/admin-users`) reads Supabase's secret key from its own environment (injected by Supabase, never in the repo or app) to change e-mails/passwords and add/remove accounts. It must keep: token checked with `auth.getUser`, caller must be `members.role = 'admin'`, every target in the caller's household, the household keeps ≥ 1 admin, no self-removal, CORS only for the app/previews/localhost, every action written to `admin_log`, passwords never logged or returned. No other code may use the secret key.
 - Every table: RLS on, explicit grants, policies limiting access to members of the same household.
 
 ## Review guidelines (used by humans and by the Claude PR review)
@@ -70,7 +71,7 @@ Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, a
 ## Data model (v1, see supabase/migrations/)
 
 - `households` (id, name, created_at)
-- `members` (user_id → auth.users, household_id, display_name, color) — one row per family member
+- `members` (user_id → auth.users, household_id, display_name, color, role 'admin'|'member') — one row per family member. Migration 0016: only `display_name`/`color` are updatable from the app (column grant); members edit themselves, admins (`private.is_admin`) edit anyone in the household; roles change only through `admin-users`. `admin_log` (household, actor, action, target, detail, at) readable by admins. Settings → "Administrér familien" (admins only, `src/app/AdminSheet.tsx` + `useAdmin.ts`): rename, e-mail, new password ("Lav en" generates one), admin toggle, add person, remove from family
 - `categories` (id, household_id, name, sort_order) — sorted in store walking order
 - `shopping_items` (id, household_id, name, quantity, note, category_id, added_by, created_at, checked bool, checked_by, checked_at)
 - `item_history` (household_id, name_key, name, category_id, use_count) — filled by trigger; powers suggestions, "Ofte købt" and remembered categories
