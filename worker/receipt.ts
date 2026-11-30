@@ -1,3 +1,5 @@
+import { isPrivateLine, redact } from './privacy'
+
 /**
  * Receipt reading, the pure parts (no Cloudflare APIs, unit-tested):
  * the prompt we send to the vision model, digging the JSON out of its reply,
@@ -27,6 +29,14 @@ export interface ReadReceipt {
 }
 
 const MAX_LINES = 150
+/** Longest string we look at at all (privacy checks run on this, before shortening). */
+const FULL = 2000
+
+/** The chain name only: a store field that mentions a person, contact or payment is dropped. */
+function safeStore(store: string): string | null {
+  if (!store || isPrivateLine(store)) return null
+  return redact(store).slice(0, 80) || null
+}
 
 export function buildPrompt(categories: string[]): string {
   return [
@@ -40,6 +50,7 @@ export function buildPrompt(categories: string[]): string {
     '- "qty"/"unit": the quantity and unit if printed (e.g. 0.734 and "kg", or 2 and null), else null.',
     `- "category" must be exactly one of: ${categories.map((c) => JSON.stringify(c)).join(', ')}; or null for discount, deposit and non-product lines.`,
     '- Do NOT include lines for subtotal, TOTAL/I ALT, MOMS, payment (DANKORT, MOBILEPAY, KONTANT, BYTTEPENGE), card details or bonus points.',
+    '- Never write down personal data: no card numbers (not even the last digits), member or customer numbers, names of people (cashier, member), phone numbers, e-mail addresses, terminal or transaction ids. Leave such lines out completely.',
     '- "total" is the amount paid (TOTAL / I ALT / AT BETALE). "store" is the chain name. "date" is the purchase date.',
     '- The photo may show only part of a long receipt (top, middle or bottom). Read only what is visible; use null for store, date or total when they are not in this photo.',
     '- If the photo is not a receipt, reply {"store": null, "date": null, "total": null, "lines": []}.',
@@ -88,7 +99,7 @@ function isoDate(v: unknown): string | null {
   return wanted
 }
 
-/** Strict, bounded shape for the app; null when nothing usable was read. */
+/** Strict, bounded shape for the app, with personal data removed (privacy.ts); null when nothing usable was read. */
 export function sanitizeReceipt(raw: unknown, categories: string[]): ReadReceipt | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
@@ -97,12 +108,19 @@ export function sanitizeReceipt(raw: unknown, categories: string[]): ReadReceipt
   for (const item of Array.isArray(r.lines) ? r.lines.slice(0, MAX_LINES) : []) {
     if (!item || typeof item !== 'object') continue
     const l = item as Record<string, unknown>
+    // Check and redact the whole strings first, then shorten (an identifier must not be cut in half).
+    const fullText = str(l.text, FULL)
+    const fullName = str(l.name, FULL)
+    // Payment, card, member and cashier lines are not products: never pass them on.
+    if (isPrivateLine(fullText) || isPrivateLine(fullName)) continue
+    const text = redact(fullText).slice(0, 200)
+    const name = redact(fullName).slice(0, 120)
     const amount = toNumber(l.amount)
     if (amount === null || Math.abs(amount) > 100000) continue
     const qty = toNumber(l.qty)
     lines.push({
-      text: str(l.text, 200),
-      name: str(l.name, 120),
+      text,
+      name,
       qty: qty !== null && qty > 0 && qty < 10000 ? qty : null,
       unit: str(l.unit, 10).toLowerCase() || null,
       amount: Math.round(amount * 100) / 100,
@@ -112,7 +130,7 @@ export function sanitizeReceipt(raw: unknown, categories: string[]): ReadReceipt
   const total = toNumber(r.total)
   if (lines.length === 0 && total === null) return null
   return {
-    store: str(r.store, 80) || null,
+    store: safeStore(str(r.store, FULL)),
     date: isoDate(r.date),
     total: total !== null && Math.abs(total) <= 100000 ? Math.round(total * 100) / 100 : null,
     lines,

@@ -67,6 +67,11 @@ describe('cleanReceipt', () => {
     expect(out.lines).toEqual([expect.objectContaining({ name: 'Kaffe', amount_ore: 3500 })])
   })
 
+  it('keeps member discounts but drops member number lines', () => {
+    const out = cleanReceipt(read([line('KAFFE', 45, 'Kaffe'), line('MEDLEMSRABAT', -10), line('Medlemsnr 1234', 0.5)]), categories)
+    expect(out.lines).toEqual([expect.objectContaining({ name: 'Kaffe', amount_ore: 3500 })])
+  })
+
   it('adds deposit (pant) to the drink above, but keeps deposit returns', () => {
     const out = cleanReceipt(
       read([line('COCA COLA 1,5L', 18, 'Coca-Cola 1,5 l', 'Drikkevarer'), line('PANT B', 3), line('PANT RETUR', -6)]),
