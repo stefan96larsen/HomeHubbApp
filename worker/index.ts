@@ -5,6 +5,11 @@
  * POST /api/receipt  { images: ["data:image/jpeg;base64,…", …] (1–4 photos of ONE receipt, top to bottom), categories: string[] }
  *   -> 200 ReadReceipt | 400 bad input | 401 not signed in | 413 too big | 422 unreadable | 502 AI error
  *
+ * POST /api/recipe   { url: "https://…" } or { images: ["data:image/jpeg;base64,…"] (1–3 photos of one recipe) }
+ *   -> 200 ImportedRecipe | 400 bad input | 401 | 413 | 422 no recipe found / page unreachable | 502 AI error
+ *   Links: we fetch the page ourselves (public http(s) only, no cookies, 8 s, 3 MB, ≤ 3 redirects, each checked),
+ *   read the schema.org Recipe block if there is one (else the page text) and let the model write a short card.
+ *
  * Security: the caller must send their Supabase session (Authorization: Bearer
  * <access token> + apikey: <publishable key>), checked against our own Supabase
  * project's /auth/v1/user. Only family accounts exist (sign-ups are off). The
@@ -12,6 +17,16 @@
  * database; the app saves the result under Row Level Security.
  */
 import { buildPrompt, extractJson, mergeParts, sanitizeReceipt, type ReadReceipt } from './receipt'
+import {
+  buildRecipePrompt,
+  describeRaw,
+  findJsonLdRecipe,
+  htmlToText,
+  mergeRecipes,
+  safeUrl,
+  sanitizeRecipe,
+  type ImportedRecipe,
+} from './recipe'
 
 interface Env {
   AI: { run(model: string, input: unknown): Promise<unknown> }
@@ -32,10 +47,10 @@ const json = (body: unknown, status = 200) =>
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   })
 
-/** Read the body, but stop (and drop it) as soon as it passes `limit` bytes. */
-async function readLimited(request: Request, limit: number): Promise<string | null> {
-  if (!request.body) return ''
-  const reader = (request.body as ReadableStream<Uint8Array>).getReader()
+/** Read a body, but stop (and drop it) as soon as it passes `limit` bytes. */
+async function readLimited(source: Request | Response, limit: number): Promise<string | null> {
+  if (!source.body) return ''
+  const reader = (source.body as ReadableStream<Uint8Array>).getReader()
   const chunks: Uint8Array[] = []
   let size = 0
   for (;;) {
@@ -128,10 +143,131 @@ async function readPhoto(image: string, categories: string[], env: Env): Promise
   return sanitizeReceipt(raw, categories)
 }
 
+const MAX_RECIPE_IMAGES = 3
+const MAX_PAGE_BYTES = 3_000_000
+const MAX_REDIRECTS = 3
+
+/** Fetch a public recipe page; every redirect target is checked with safeUrl as well. */
+async function fetchPage(start: URL): Promise<{ html: string; url: URL } | { error: string; status: number }> {
+  let url = start
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const res = await fetch(url.toString(), {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        accept: 'text/html,application/xhtml+xml',
+        'accept-language': 'da,en;q=0.8',
+        'user-agent': 'Mozilla/5.0 (compatible; HomeHubb recipe import)',
+      },
+    })
+    if (res.status >= 300 && res.status < 400) {
+      const next = safeUrl(new URL(res.headers.get('location') ?? '', url).toString())
+      await res.body?.cancel()
+      if (!next) return { error: 'Linket sender videre til en side, vi ikke åbner.', status: 422 }
+      url = next
+      continue
+    }
+    if (!res.ok) {
+      await res.body?.cancel()
+      return { error: 'Siden ville ikke dele opskriften. Tag et billede af den i stedet.', status: 422 }
+    }
+    if (!/html/i.test(res.headers.get('content-type') ?? '')) {
+      await res.body?.cancel()
+      return { error: 'Linket er ikke en webside med en opskrift.', status: 422 }
+    }
+    const html = await readLimited(res, MAX_PAGE_BYTES)
+    if (html === null) return { error: 'Siden er for stor.', status: 413 }
+    return { html, url }
+  }
+  return { error: 'Linket sender for mange gange videre.', status: 422 }
+}
+
+async function askModel(env: Env, content: unknown): Promise<unknown> {
+  const reply = await env.AI.run(MODEL, {
+    messages: [
+      { role: 'system', content: buildRecipePrompt() },
+      { role: 'user', content },
+    ],
+    max_tokens: 2048,
+    temperature: 0.1,
+  })
+  const out = (reply ?? {}) as { response?: unknown }
+  return typeof out.response === 'string' ? extractJson(out.response) : out.response
+}
+
+async function importRecipe(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'Brug POST.' }, 405)
+  let signedIn: boolean
+  try {
+    signedIn = await isSignedIn(request, env)
+  } catch (e) {
+    console.error('auth check failed', e)
+    return json({ error: 'Kunne ikke tjekke login. Prøv igen om lidt.' }, 502)
+  }
+  if (!signedIn) return json({ error: 'Log ind igen.' }, 401)
+
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return json({ error: 'Billederne er for store.' }, 413)
+  const text = await readLimited(request, MAX_BODY_BYTES)
+  if (text === null) return json({ error: 'Billederne er for store.' }, 413)
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return json({ error: 'Ugyldig forespørgsel.' }, 400)
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return json({ error: 'Ugyldig forespørgsel.' }, 400)
+  const body = parsed as { url?: unknown; images?: unknown }
+
+  try {
+    if (body.url !== undefined) {
+      const url = safeUrl(body.url)
+      if (!url) return json({ error: 'Det ligner ikke et link til en opskrift.' }, 400)
+      let page: Awaited<ReturnType<typeof fetchPage>>
+      try {
+        page = await fetchPage(url)
+      } catch (e) {
+        console.error('page fetch failed', e)
+        return json({ error: 'Siden svarer ikke. Prøv igen, eller tag et billede.' }, 422)
+      }
+      if ('error' in page) return json({ error: page.error }, page.status)
+      const raw = findJsonLdRecipe(page.html)
+      const source = raw ? describeRaw(raw) : htmlToText(page.html)
+      if (source.length < 80) return json({ error: 'Kunne ikke finde en opskrift på siden.' }, 422)
+      const recipe = sanitizeRecipe(await askModel(env, source), url.toString())
+      if (!recipe) return json({ error: 'Kunne ikke finde en opskrift på siden.' }, 422)
+      return json({ ...recipe, servings: recipe.servings ?? raw?.servings ?? null } satisfies ImportedRecipe)
+    }
+
+    const images = (Array.isArray(body.images) ? body.images : []).filter((i): i is string => typeof i === 'string')
+    if (images.length === 0 || images.length > MAX_RECIPE_IMAGES || !images.every((i) => IMAGE_PREFIX.test(i)))
+      return json({ error: `Send et link eller 1–${MAX_RECIPE_IMAGES} billeder.` }, 400)
+    // One call per photo (an ingredients page and a method page), joined in code. Photos are never stored.
+    const parts = await Promise.all(
+      images.map(async (image) =>
+        sanitizeRecipe(
+          await askModel(env, [
+            { type: 'text', text: 'Read the recipe in this photo. It may be one page of several.' },
+            { type: 'image_url', image_url: { url: image } },
+          ]),
+          null,
+          true,
+        ),
+      ),
+    )
+    const recipe = mergeRecipes(parts.filter((p): p is ImportedRecipe => p !== null))
+    if (!recipe) return json({ error: 'Kunne ikke læse en opskrift på billedet. Prøv i bedre lys.' }, 422)
+    return json(recipe)
+  } catch (e) {
+    console.error('AI error', e)
+    return json({ error: 'Opskriftslæseren svarer ikke. Prøv igen om lidt.' }, 502)
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url)
     if (pathname === '/api/receipt') return readReceipt(request, env)
+    if (pathname === '/api/recipe') return importRecipe(request, env)
     if (pathname.startsWith('/api/')) return json({ error: 'Not found' }, 404)
     return env.ASSETS.fetch(request)
   },

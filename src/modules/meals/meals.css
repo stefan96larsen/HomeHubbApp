@@ -200,3 +200,75 @@
   background: color-mix(in srgb, var(--danger) 14%, transparent);
   font-size: 0.95rem;
 }
+
+.meals-import {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+.meals-import__buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.meals-file {
+  display: none;
+}
+.meals-editor__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+.meals-ingredient__row.is-home > span:not(.meals-home),
+.meals-ingredient__row.is-home > b {
+  color: var(--muted);
+}
+.meals-home {
+  flex: none;
+  min-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.35rem;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.meals-home.is-on {
+  color: var(--accent);
+  font-weight: 600;
+}
+span.meals-home {
+  min-height: 0;
+  cursor: default;
+}
+.meals-servings {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: -0.25rem 0 0.75rem;
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+.meals-steps {
+  margin: 1rem 0 0.5rem;
+  padding-left: 1.4rem;
+  display: grid;
+  gap: 0.45rem;
+  line-height: 1.45;
+}
+.meals-steps li::marker {
+  color: var(--accent);
+  font-weight: 600;
+}
+.meals-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--tap);
+  color: var(--accent);
+  text-decoration: none;
+}
