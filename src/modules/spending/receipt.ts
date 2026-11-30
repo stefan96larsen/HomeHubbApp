@@ -1,3 +1,4 @@
+import { addDays, isoDay } from '../../core/dates'
 import type { Category, Store } from '../../core/types'
 import type { DraftLine, ReadReceipt, SpendingReceipt } from './types'
 
@@ -126,4 +127,19 @@ export function isDuplicateReceipt(
 /** Total minus the lines (øre): > 0 means some lines were not read. */
 export function lineGap(total_ore: number, lines: { amount_ore: number }[]): number {
   return total_ore - lines.reduce((s, l) => s + l.amount_ore, 0)
+}
+
+/** How far back a receipt date may be (receipts are scanned soon after shopping). */
+export const MAX_RECEIPT_AGE_DAYS = 60
+
+/**
+ * The date read from the receipt, if it is believable; otherwise the scan date.
+ * The AI sometimes misreads the year ("30.11.26" as 2023) or a smudged date, and
+ * a receipt dated years ago or in the future would vanish from the week/month totals.
+ */
+export function plausibleDate(read: string | null, today: Date): string {
+  const now = isoDay(today)
+  if (!read || !/^\d{4}-\d{2}-\d{2}$/.test(read)) return now
+  // Never after the scan day: a misread "tomorrow" would move the receipt into the next period.
+  return read <= now && read >= isoDay(addDays(today, -MAX_RECEIPT_AGE_DAYS)) ? read : now
 }

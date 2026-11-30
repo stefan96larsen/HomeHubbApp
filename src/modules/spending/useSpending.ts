@@ -3,8 +3,7 @@ import { SUPABASE_PUBLISHABLE_KEY } from '../../core/config'
 import { load, save } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import type { Category, Store } from '../../core/types'
-import { isoDay } from './periods'
-import { cleanReceipt, isDuplicateReceipt, matchStore } from './receipt'
+import { cleanReceipt, isDuplicateReceipt, matchStore, plausibleDate } from './receipt'
 import type { ReadReceipt, SpendingLine, SpendingReceipt } from './types'
 
 const RECEIPT_COLUMNS =
@@ -103,7 +102,7 @@ export function useSpending(householdId: string) {
         household_id: householdId,
         store_id: store?.id ?? null,
         store_name: store?.name ?? clean.store_name,
-        bought_on: clean.bought_on ?? isoDay(new Date()),
+        bought_on: plausibleDate(clean.bought_on, new Date()),
         total_ore: clean.total_ore,
       }
       const dup = receipts.find((r) => isDuplicateReceipt([r], receipt))

@@ -55,7 +55,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const [amountFor, setAmountFor] = useState<AmountTarget | null>(null)
   const [favoritesOpen, setFavoritesOpen] = useState(false)
   const [routeOpen, setRouteOpen] = useState(false)
-  const [showBought, setShowBought] = useState(true)
+  const [showBought, setShowBought] = useState(false) // "Købt" starts folded: the list is what's left to buy
   const [notice, setNotice] = useState<string | null>(null)
   const [added, setAdded] = useState<AddedBatch | null>(null)
   const [storeId, setStoreId] = useState<string | null>(() => load(`store:${householdId}`, null))

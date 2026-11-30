@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Category, Store } from '../../core/types'
-import { cleanReceipt, formatKr, isDuplicateReceipt, krInput, lineGap, matchStore, parseKr } from './receipt'
+import { cleanReceipt, formatKr, isDuplicateReceipt, krInput, lineGap, matchStore, parseKr, plausibleDate } from './receipt'
 import type { ReadReceipt } from './types'
 
 const cat = (id: string, name: string): Category => ({ id, household_id: 'h', name, emoji: '', sort_order: 0 })
@@ -138,5 +138,20 @@ describe('isDuplicateReceipt / lineGap', () => {
   })
   it('shows how much of the total the lines do not cover', () => {
     expect(lineGap(41250, [{ amount_ore: 39800 }])).toBe(1450)
+  })
+})
+
+describe('plausibleDate', () => {
+  const today = new Date('2026-11-30T15:00:00')
+  it('keeps a believable date', () => {
+    expect(plausibleDate('2026-11-28', today)).toBe('2026-11-28')
+    expect(plausibleDate('2026-10-15', today)).toBe('2026-10-15')
+  })
+  it('uses the scan date for a misread year, a future date or no date', () => {
+    expect(plausibleDate('2023-11-30', today)).toBe('2026-11-30')
+    expect(plausibleDate('2027-01-03', today)).toBe('2026-11-30')
+    expect(plausibleDate('2026-12-01', today)).toBe('2026-11-30')
+    expect(plausibleDate(null, today)).toBe('2026-11-30')
+    expect(plausibleDate('30.11.26', today)).toBe('2026-11-30')
   })
 })
