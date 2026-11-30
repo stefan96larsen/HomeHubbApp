@@ -25,6 +25,7 @@
   --danger: #ff453a;
   --on-color: #ffffff; /* text on coloured avatars and the delete swipe */
   --backdrop: rgba(0, 0, 0, 0.6);
+  --photo-badge: rgba(0, 0, 0, 0.62); /* discs/badges on top of a photo: same in every theme (the photo doesn't change) */
   --bar: rgba(15, 13, 11, 0.78); /* translucent top/bottom bars */
   --shadow: none;
   --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.5);

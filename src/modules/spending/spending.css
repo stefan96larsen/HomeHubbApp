@@ -181,7 +181,7 @@
   border-radius: 11px;
   display: grid;
   place-items: center;
-  background: var(--backdrop);
+  background: var(--photo-badge);
   color: var(--on-color);
   font-size: var(--text-label);
   font-weight: 600;
@@ -197,7 +197,7 @@
   box-sizing: content-box;
   padding: 5px;
   border-radius: 50%;
-  background: var(--backdrop);
+  background: var(--photo-badge);
 }
 .spending-photo--add {
   border: 1.5px dashed var(--surface-3);
