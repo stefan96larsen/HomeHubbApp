@@ -67,7 +67,7 @@ review agent, Copilot once, merge when green). Tick a phase off here in the PR t
    Same migration (from PR #22 review): **unique (household_id, color)** on `members` so two phones can't
    save the same colour at once (Settings reports the clash), and `handle_new_user` picks a free colour.
    The figure is the visible second cue next to colour in the list rows.
-4. **Bevægelse og fejring** (M) — tick: check pops/draws, crumbs, the adder's toast hops; last item ticked
+4. ✅ **Bevægelse og fejring** (M) — tick: check pops/draws, crumbs, the adder's toast hops; last item ticked
    **on this phone** → confetti + "Alt er i kurven" sheet with the toast jumping out of the toaster and
    "Ryd købte". Never on delete/clear, never twice for the same list. All < 1 s, none with reduced motion.
 5. **Små øjeblikke i listen** (M) — greeting ("God aften, Stefan"), "x af y i kurven" bar, icons on the

@@ -1,6 +1,6 @@
-import { memo } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { Member, ShoppingItem } from '../../core/types'
-import { Avatar, Icon, IconButton, SwipeRow } from '../../ui'
+import { Avatar, Burst, Icon, IconButton, SwipeRow } from '../../ui'
 import { amountLabel } from '../../core/amount'
 
 interface Props {
@@ -17,21 +17,39 @@ interface Props {
 /** One row of the list. Memoised: it only re-renders when its own item changes. */
 export const ItemRow = memo(function ItemRow({ item, adder, checked, onToggle, onAmount, onEdit, onDelete }: Props) {
   const amount = amountLabel(item.quantity)
+  // A short celebration only when this row is ticked while on screen (not for rows that mount already ticked).
+  const [popping, setPopping] = useState(false)
+  const wasChecked = useRef(checked)
+  useEffect(() => {
+    if (checked && !wasChecked.current) {
+      setPopping(true)
+      const t = window.setTimeout(() => setPopping(false), 700)
+      wasChecked.current = checked
+      return () => window.clearTimeout(t)
+    }
+    if (!checked) setPopping(false) // unticked within 700 ms: ready to pop again next time
+    wasChecked.current = checked
+  }, [checked])
   return (
-    <SwipeRow className={`shopping-item${checked ? ' is-checked' : ''}`} actionLabel="Slet" onSwipe={() => onDelete(item)}>
+    <SwipeRow
+      className={`shopping-item${checked ? ' is-checked' : ''}${popping ? ' is-popping' : ''}`}
+      actionLabel="Slet"
+      onSwipe={() => onDelete(item)}
+    >
       <div className="shopping-item__row">
         <button type="button" className="shopping-item__main" onClick={() => onToggle(item)} aria-pressed={checked}>
           <span className="shopping-item__check" aria-hidden="true">
             <span className="shopping-item__tick">
               <Icon name="check" size={14} strokeWidth={3} />
             </span>
+            {popping && <Burst />}
           </span>
           <span className="shopping-item__text">
             <span className="shopping-item__name">{item.name}</span>
             {item.note && <span className="shopping-item__note">{item.note}</span>}
           </span>
         </button>
-        {adder && <Avatar member={adder} faded={checked} />}
+        {adder && <Avatar member={adder} faded={checked} hop={popping} />}
         <button type="button" className="shopping-item__amount" onClick={() => onAmount(item)} aria-label={`Antal ${item.name}: ${amount}`}>
           {amount}
         </button>

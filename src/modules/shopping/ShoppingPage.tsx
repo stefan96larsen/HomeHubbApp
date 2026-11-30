@@ -3,13 +3,14 @@ import { useHome } from '../../core/home'
 import { load, save } from '../../core/storage'
 import type { ModuleProps } from '../../core/module'
 import type { ShoppingItem } from '../../core/types'
-import { Button, Dropdown, EmptyState, Icon, IconButton, Toast } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Toast, celebrate } from '../../ui'
 import { nameKey } from '../../core/amount'
 import { AddBar } from './AddBar'
 import { AmountSheet } from './AmountSheet'
 import { guessCategory } from '../../core/categorize'
 import { EditSheet } from './EditSheet'
 import { FavoritesSheet } from './FavoritesSheet'
+import { FinishedSheet } from './FinishedSheet'
 import { ItemRow } from './ItemRow'
 import { StoreOrderSheet } from './StoreOrderSheet'
 import { orderCategories } from './order'
@@ -49,7 +50,7 @@ function useDelayedFlag(on: boolean, ms: number): boolean {
 }
 
 export function ShoppingPage({ householdId }: ModuleProps) {
-  const { session, members } = useHome()
+  const { session, members, me } = useHome()
   const shop = useShopping(householdId, session?.user.id ?? null)
   const [editing, setEditing] = useState<ShoppingItem | null>(null)
   const [amountFor, setAmountFor] = useState<AmountTarget | null>(null)
@@ -58,6 +59,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const [showBought, setShowBought] = useState(false) // "Købt" starts folded: the list is what's left to buy
   const [notice, setNotice] = useState<string | null>(null)
   const [added, setAdded] = useState<AddedBatch | null>(null)
+  const [finished, setFinished] = useState<number | null>(null) // items in the basket when the last one was ticked here
   const [storeId, setStoreId] = useState<string | null>(() => load(`store:${householdId}`, null))
   useEffect(() => save(`store:${householdId}`, storeId), [householdId, storeId])
   const store = shop.stores.find((s) => s.id === storeId) ?? shop.stores[0] ?? null
@@ -165,8 +167,41 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const removeLater = undo.remove
   const deleteItem = useCallback((item: ShoppingItem) => removeLater([item.id], `${item.name} er slettet`), [removeLater])
   const toggle = shop.toggleItem
+  // Latest list for the stable tick handler: did this tick empty the list?
+  const visibleRef = useRef(visible)
+  useEffect(() => {
+    visibleRef.current = visible
+  }, [visible])
+  const finishTimer = useRef<number | undefined>(undefined)
+  // Ticked ids at the last celebration (kept on the phone, so leaving the page doesn't reset it):
+  // unticking and re-ticking the same basket doesn't celebrate again.
+  const celebratedKey = `celebrated:${householdId}`
+  useEffect(() => () => window.clearTimeout(finishTimer.current), [])
+  // Something to buy again (added here, on another phone, or an undone delete): the sheet no longer fits.
+  const hasOpen = visible.some((i) => !i.checked)
+  // Reset (not just hide) so only a new local completion can open the sheet again (render-time update, no effect).
+  if (finished !== null && hasOpen) setFinished(null)
   const onToggle = useCallback(
     (item: ShoppingItem) => {
+      if (!item.checked) {
+        const list = visibleRef.current
+        const othersOpen = list.some((i) => !i.checked && i.id !== item.id)
+        if (!othersOpen) {
+          // The last item, ticked on this phone: confetti, then "Alt er i kurven" (docs/HOMIE-PLAN.md phase 4).
+          window.clearTimeout(finishTimer.current)
+          finishTimer.current = window.setTimeout(() => {
+            // Check again: another phone may have added something, or the row was deleted meanwhile.
+            const now = visibleRef.current
+            if (now.some((i) => !i.checked) || !now.some((i) => i.id === item.id && i.checked)) return
+            const basket = now.filter((i) => i.checked).map((i) => i.id)
+            const before = new Set(load<string[]>(celebratedKey, []))
+            if (basket.every((id) => before.has(id))) return
+            save(celebratedKey, basket)
+            celebrate(members.map((m) => m.color))
+            setFinished(basket.length)
+          }, 350)
+        }
+      } else window.clearTimeout(finishTimer.current)
       const timers = settleTimers.current
       window.clearTimeout(timers.get(item.id))
       if (!item.checked) {
@@ -193,7 +228,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       }
       toggle(item)
     },
-    [toggle],
+    [toggle, members, celebratedKey],
   )
   const onAmount = useCallback((item: ShoppingItem) => setAmountFor({ name: item.name, note: null, item }), [])
   const onEdit = useCallback((item: ShoppingItem) => setEditing(item), [])
@@ -303,6 +338,23 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         />
       ) : (
         notice && <Toast message={notice} />
+      )}
+
+      {finished !== null && (
+        <FinishedSheet
+          name={me?.display_name ?? null}
+          count={finished}
+          onClose={() => setFinished(null)}
+          onClear={() => {
+            const done = visibleRef.current.filter((i) => i.checked)
+            setFinished(null)
+            if (done.length)
+              undo.remove(
+                done.map((i) => i.id),
+                `${done.length} ${done.length === 1 ? 'købt vare' : 'købte varer'} er ryddet`,
+              )
+          }}
+        />
       )}
 
       {routeOpen && store && (

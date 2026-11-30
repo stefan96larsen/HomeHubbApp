@@ -303,6 +303,180 @@ p {
 .ui-avatar--faded {
   opacity: 0.45;
 }
+.ui-avatar--hop {
+  animation: ui-hop 0.5s 0.12s ease-out both;
+}
+@keyframes ui-hop {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(-6px) rotate(-8deg);
+  }
+  70% {
+    transform: rotate(4deg);
+  }
+}
+
+/* ---------- Burst (crumbs from a ticked check) ---------- */
+.ui-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.ui-burst__arm {
+  position: absolute;
+  left: -2.5px;
+  top: -2.5px;
+}
+.ui-burst__crumb {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 1.5px;
+  background: var(--toast-bread);
+  animation: ui-crumb 0.55s 0.08s ease-out both;
+}
+.ui-burst__arm:nth-child(even) .ui-burst__crumb {
+  background: var(--toast-kid-crust);
+}
+@keyframes ui-crumb {
+  from {
+    transform: translateY(-11px) scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-22px) scale(0.4);
+    opacity: 0;
+  }
+}
+
+/* ---------- Toaster ---------- */
+.ui-toaster {
+  position: relative;
+  width: 170px;
+  height: 170px;
+  flex: none;
+}
+.ui-toaster__steam {
+  position: absolute;
+  left: 41px;
+  top: 0;
+  overflow: visible;
+}
+.ui-toaster__steam path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 3;
+  stroke-linecap: round;
+  animation: ui-steam 1.6s ease-out infinite;
+}
+.ui-toaster__steam path:nth-child(2) {
+  animation-delay: 0.5s;
+}
+.ui-toaster__steam path:nth-child(3) {
+  animation-delay: 1s;
+}
+.ui-toaster__slot {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 80px;
+  overflow: hidden;
+}
+.ui-toaster__toast {
+  position: absolute;
+  left: 30px;
+  top: 80px;
+}
+.ui-toaster--pop .ui-toaster__toast {
+  animation: ui-toaster-pop 0.75s cubic-bezier(0.25, 0.9, 0.35, 1) 0.05s both;
+}
+.ui-toaster--loading .ui-toaster__toast {
+  animation: ui-toaster-bob 1.4s ease-in-out infinite;
+}
+.ui-toaster__body {
+  position: absolute;
+  left: 0;
+  top: 70px;
+}
+.ui-toaster__shell {
+  fill: var(--toaster-shell);
+  stroke: var(--toast-ink);
+}
+.ui-toaster__lever {
+  fill: var(--toaster-lever);
+  stroke: var(--toast-ink);
+}
+.ui-toaster__foot {
+  fill: var(--toast-ink);
+}
+@keyframes ui-toaster-pop {
+  0% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-92px) rotate(-8deg);
+  }
+  70% {
+    transform: translateY(-74px) rotate(4deg);
+  }
+  100% {
+    transform: translateY(-78px);
+  }
+}
+@keyframes ui-toaster-bob {
+  0%,
+  100% {
+    transform: translateY(-34px);
+  }
+  50% {
+    transform: translateY(-44px);
+  }
+}
+@keyframes ui-steam {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(-22px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-toaster--pop .ui-toaster__toast {
+    animation: none;
+    transform: translateY(-78px);
+  }
+  .ui-toaster--loading .ui-toaster__toast {
+    animation: none;
+    transform: translateY(-40px);
+  }
+  .ui-toaster__steam,
+  .ui-burst {
+    display: none;
+  }
+  .ui-avatar--hop {
+    animation: none;
+  }
+}
+
+/* ---------- Confetti (src/ui/confetti.ts) ---------- */
+.ui-confetti {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1000;
+}
 
 /* ---------- Card (inset grouped section) ---------- */
 .ui-card {

@@ -16,18 +16,21 @@ export function Avatar({
   size = 'sm',
   faded = false,
   decorative = false,
+  hop = false,
 }: {
   member: Pick<Member, 'display_name' | 'color' | 'figure_sex' | 'birth_year'>
   kind?: MascotKind
   size?: 'sm' | 'lg' | 'xl'
   faded?: boolean
   decorative?: boolean
+  /** A small happy hop (when this member's item was just ticked). */
+  hop?: boolean
 }) {
   const name = member.display_name.trim()
   const labelled = !decorative && name !== ''
   return (
     <span
-      className={`ui-avatar ui-avatar--${size}${faded ? ' ui-avatar--faded' : ''}`}
+      className={`ui-avatar ui-avatar--${size}${faded ? ' ui-avatar--faded' : ''}${hop ? ' ui-avatar--hop' : ''}`}
       style={{ background: member.color }}
       {...(labelled ? { role: 'img', 'aria-label': name, title: name } : { 'aria-hidden': true })}
     >
