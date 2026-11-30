@@ -239,6 +239,10 @@ p {
   min-width: 0;
 }
 .ui-navrow__value {
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--muted);
   font-size: var(--text-sub);
   white-space: nowrap;
