@@ -14,7 +14,8 @@ export interface HomeState {
   updateMe: (patch: Partial<Pick<Member, 'display_name' | 'color'>>) => Promise<string | null>
   /** Returns an error message, or null on success. */
   signIn: (email: string, password: string) => Promise<string | null>
-  signOut: () => Promise<void>
+  /** Resolves with a reason when logging out isn't possible right now; null = logged out. */
+  signOut: () => Promise<string | null>
 }
 
 export const HomeContext = createContext<HomeState | null>(null)

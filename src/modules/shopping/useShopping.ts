@@ -187,8 +187,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
   // ---------------------------------------------------------------- lifecycle
   useEffect(() => {
     if (!householdId) return
+    const retry = retryRef.current
     // Async fetch: state is only set after the network call resolves.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchAll().then(() => flush())
 
     const channel = supabase
@@ -245,7 +245,6 @@ export function useShopping(householdId: string | null, userId: string | null) {
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
       document.removeEventListener('visibilitychange', onVisible)
-      const retry = retryRef.current
       if (retry.timer) clearTimeout(retry.timer)
       retry.timer = null
     }

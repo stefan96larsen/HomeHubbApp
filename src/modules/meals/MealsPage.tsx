@@ -174,7 +174,7 @@ export function MealsPage({ householdId }: ModuleProps) {
         </section>
       </main>
 
-      {notice && !sheet && <Toast message={notice} />}
+      {notice && <Toast message={notice} />}
 
       {sheet?.kind === 'pick' && (
         <DishPickerSheet

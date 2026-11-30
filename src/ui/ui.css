@@ -625,7 +625,7 @@ p {
   left: 50%;
   transform: translateX(-50%);
   bottom: calc(76px + var(--safe-bottom));
-  z-index: 15;
+  z-index: 30; /* above sheets (20), below full-screen layers (40) */
   width: min(calc(100% - 1.5rem), 480px);
   display: flex;
   align-items: center;
@@ -646,10 +646,19 @@ p {
 }
 .ui-toast__text {
   flex: 1;
+  padding: 0.6rem 0;
   font-size: var(--text-sub);
+  line-height: 1.35;
+  /* Error messages are sentences: up to three lines rather than cut off. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+/* A sheet is open: show the message at the top, clear of the sheet's own buttons. */
+body:has(.ui-sheet-backdrop) .ui-toast {
+  top: calc(var(--safe-top) + 0.5rem);
+  bottom: auto;
 }
 .ui-toast__action {
   border: 0;

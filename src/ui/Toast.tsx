@@ -1,6 +1,12 @@
-/** Short message above the bottom bar, optionally with one action (e.g. "Fortryd"). */
+import { createPortal } from 'react-dom'
+
+/**
+ * Short message above the bottom bar, optionally with one action (e.g. "Fortryd").
+ * Rendered on <body> above sheets, so a message is never hidden behind one; while a sheet is open
+ * it moves to the top of the screen, clear of the sheet's buttons.
+ */
 export function Toast({ message, actionLabel, onAction }: { message: string; actionLabel?: string; onAction?: () => void }) {
-  return (
+  return createPortal(
     <div className="ui-toast" role="status" aria-live="polite">
       <span className="ui-toast__text">{message}</span>
       {actionLabel && onAction && (
@@ -8,6 +14,7 @@ export function Toast({ message, actionLabel, onAction }: { message: string; act
           {actionLabel}
         </button>
       )}
-    </div>
+    </div>,
+    document.body,
   )
 }

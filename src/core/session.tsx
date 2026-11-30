@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { clearAll, load, save } from './storage'
+import { hasUnsavedListChanges } from './listCache'
 import { HomeContext } from './home'
 import type { Household, Member } from './types'
 
@@ -94,12 +95,19 @@ export function HomeProvider({ children }: { children: ReactNode }) {
     return navigator.onLine ? error.message : 'Du er offline. Opret forbindelse til internettet for at logge ind.'
   }, [])
 
-  const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
+  /** Resolves with a message when the user can't be logged out right now (null = logged out). */
+  const signOut = useCallback(async (): Promise<string | null> => {
+    // Unsaved shopping changes live only on this phone: logging out would wipe them.
+    if (household && hasUnsavedListChanges(household.id))
+      return 'Indkøbslisten har ændringer, der ikke er gemt endnu. Prøv igen, når du har forbindelse.'
+    // Local scope: works offline too (the global scope needs the server and keeps the session if it fails).
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    if (error) return 'Kunne ikke logge ud. Prøv igen.'
     clearAll()
     setMembers([])
     setHousehold(null)
-  }, [])
+    return null
+  }, [household])
 
   return (
     <HomeContext.Provider value={{ session, ready, me, household, members, setupError, refreshMembers, updateMe, signIn, signOut }}>

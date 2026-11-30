@@ -74,7 +74,9 @@ export function toNumber(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
   if (typeof v !== 'string') return null
   let s = v.trim().replace(/\s|kr\.?/gi, '')
-  if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.') // Danish 1.234,50
+  if (/,\d{1,2}$/.test(s))
+    s = s.replace(/\./g, '').replace(',', '.') // Danish 1.234,50
+  else if (/^-?\d{1,3}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, '') // Danish thousands: "1.234"
   const n = Number(s)
   return s !== '' && Number.isFinite(n) ? n : null
 }

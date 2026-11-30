@@ -36,7 +36,15 @@ export function useSpending(householdId: string) {
   const [stores, setStores] = useState<Store[]>(() => load(`spending-stores:${householdId}`, []))
   const [loaded, setLoaded] = useState(() => load<SpendingReceipt[] | null>(`receipts:${householdId}`, null) !== null)
 
-  useEffect(() => save(`receipts:${householdId}`, receipts), [householdId, receipts])
+  // The offline copy keeps about 13 months without the raw printed text: years of receipts would
+  // otherwise fill Safari's ~5 MB localStorage and stop the shopping list's own copy from saving.
+  useEffect(() => save(`receipts:${householdId}`, forCache(receipts)), [householdId, receipts])
+  /** Bumped by every change made on this phone; a load that started before one is outdated. */
+  const changeSeqRef = useRef(0)
+  const local = useCallback((apply: (list: SpendingReceipt[]) => SpendingReceipt[]) => {
+    changeSeqRef.current += 1
+    setReceipts(apply)
+  }, [])
   useEffect(() => save(`spending-categories:${householdId}`, categories), [householdId, categories])
   useEffect(() => save(`spending-stores:${householdId}`, stores), [householdId, stores])
   useEffect(() => save(`spending-cards:${householdId}`, cards), [householdId, cards])
@@ -100,11 +108,12 @@ export function useSpending(householdId: string) {
       if (!r.photo_paths.length || !photosExpired(r.created_at, now)) continue
       const { error: uErr } = await supabase.from('spending_receipts').update({ photo_paths: [] }).eq('id', id)
       if (uErr) console.warn('Could not clear photo paths', uErr)
-      else setReceipts((list) => list.map((x) => (x.id === id ? { ...x, photo_paths: [] } : x)))
+      else local((list) => list.map((x) => (x.id === id ? { ...x, photo_paths: [] } : x)))
     }
-  }, [householdId])
+  }, [householdId, local])
 
   const fetchAll = useCallback(async () => {
+    const startSeq = changeSeqRef.current
     const [r, c, s, k] = await Promise.all([
       supabase
         .from('spending_receipts')
@@ -126,7 +135,8 @@ export function useSpending(householdId: string) {
         .order('sort_order')
         .order('created_at'),
     ])
-    if (!r.error) {
+    // Changed on this phone while loading (an edit, a new scan): this answer is older, so keep what's shown.
+    if (!r.error && changeSeqRef.current === startSeq) {
       const rows = r.data as unknown as SpendingReceipt[]
       setReceipts(
         rows.map((x) => ({
@@ -204,7 +214,7 @@ export function useSpending(householdId: string) {
 
   /** Send 1–4 photos of one receipt to the reader, clean the result and save it. */
   const readReceipt = useCallback(
-    async (images: string[], cardId: string | null): Promise<ReadResult> => {
+    async (images: string[], cardId: string | null, signal?: AbortSignal): Promise<ReadResult> => {
       if (!navigator.onLine) return { error: 'Det kræver internet at læse en kvittering.' }
       const { data } = await supabase.auth.getSession()
       const token = data.session?.access_token
@@ -216,6 +226,7 @@ export function useSpending(householdId: string) {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, apikey: SUPABASE_PUBLISHABLE_KEY },
           body: JSON.stringify({ images, categories: categories.map((c) => c.name) }),
+          signal,
         })
         const body = (await res.json().catch(() => ({}))) as { error?: string }
         if (!res.ok) return { error: body.error ?? 'Kunne ikke læse kvitteringen. Prøv igen.' }
@@ -223,6 +234,8 @@ export function useSpending(householdId: string) {
       } catch {
         return { error: 'Ingen forbindelse til kvitteringslæseren. Prøv igen.' }
       }
+      // Cancelled while the reader worked: save nothing.
+      if (signal?.aborted) return { error: 'Annulleret.' }
 
       const clean = cleanReceipt(read, categories)
       if (clean.lines.length === 0) return { error: 'Kunne ikke læse kvitteringen – prøv i bedre lys.' }
@@ -264,35 +277,35 @@ export function useSpending(householdId: string) {
         created_at: new Date().toISOString(),
         lines: (saved as SpendingLine[]).sort((a, b) => a.position - b.position),
       }
-      setReceipts((list) => [full, ...list])
+      local((list) => [full, ...list])
       // Keep a small copy of the photos for 30 days. The receipt is already saved; a failed
       // upload only means no photo to look at later.
       const photo_paths = await keepPhotos(receipt.id, images)
       if (photo_paths.length) {
         full.photo_paths = photo_paths
-        setReceipts((list) => list.map((x) => (x.id === receipt.id ? { ...x, photo_paths } : x)))
+        local((list) => list.map((x) => (x.id === receipt.id ? { ...x, photo_paths } : x)))
       }
       // Reload the cards (one is gone) only now that the receipt and its lines are saved.
       if (cardGone) await fetchAll()
       return { receipt: full, photoSaved: photo_paths.length > 0, cardGone }
     },
-    [householdId, categories, stores, cards, receipts, settle, keepPhotos, fetchAll],
+    [householdId, categories, stores, cards, receipts, settle, keepPhotos, fetchAll, local],
   )
 
   const updateReceipt = useCallback(
     async (id: string, patch: Partial<Pick<SpendingReceipt, 'store_id' | 'store_name' | 'bought_on' | 'total_ore' | 'card_id'>>) => {
-      setReceipts((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+      local((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r)))
       const { error } = await supabase.from('spending_receipts').update(patch).eq('id', id)
       const settled = await settle(error)
       return error?.code === '23503' && navigator.onLine ? CARD_GONE : settled
     },
-    [settle],
+    [settle, local],
   )
 
   const deleteReceipt = useCallback(
     async (id: string) => {
       const paths = receipts.find((r) => r.id === id)?.photo_paths ?? []
-      setReceipts((list) => list.filter((r) => r.id !== id))
+      local((list) => list.filter((r) => r.id !== id))
       const { error } = await supabase.from('spending_receipts').delete().eq('id', id)
       // Photos only once the receipt is really gone; if this fails, the next sweep finds them as orphans.
       if (!error && paths.length) {
@@ -301,27 +314,39 @@ export function useSpending(householdId: string) {
       }
       return settle(error)
     },
-    [settle, receipts],
+    [settle, receipts, local],
   )
 
   const updateLine = useCallback(
     async (line: SpendingLine, patch: Partial<Pick<SpendingLine, 'name' | 'amount_ore' | 'category_id'>>) => {
-      setReceipts((list) =>
+      local((list) =>
         list.map((r) => (r.id === line.receipt_id ? { ...r, lines: r.lines.map((l) => (l.id === line.id ? { ...l, ...patch } : l)) } : r)),
       )
       const { error } = await supabase.from('spending_lines').update(patch).eq('id', line.id)
       return settle(error)
     },
-    [settle],
+    [settle, local],
+  )
+
+  /** Undo for a deleted line: puts it back with its own id and position. */
+  const restoreLine = useCallback(
+    async (line: SpendingLine) => {
+      local((list) =>
+        list.map((r) => (r.id === line.receipt_id ? { ...r, lines: [...r.lines, line].sort((a, b) => a.position - b.position) } : r)),
+      )
+      const { error } = await supabase.from('spending_lines').insert({ ...line, household_id: householdId })
+      return settle(error)
+    },
+    [householdId, settle, local],
   )
 
   const deleteLine = useCallback(
     async (line: SpendingLine) => {
-      setReceipts((list) => list.map((r) => (r.id === line.receipt_id ? { ...r, lines: r.lines.filter((l) => l.id !== line.id) } : r)))
+      local((list) => list.map((r) => (r.id === line.receipt_id ? { ...r, lines: r.lines.filter((l) => l.id !== line.id) } : r)))
       const { error } = await supabase.from('spending_lines').delete().eq('id', line.id)
       return settle(error)
     },
-    [settle],
+    [settle, local],
   )
 
   /** Makes one card the default (null: no default), all in one database step. */
@@ -375,11 +400,11 @@ export function useSpending(householdId: string) {
   const deleteCard = useCallback(
     async (id: string): Promise<string | null> => {
       setCards((list) => list.filter((c) => c.id !== id))
-      setReceipts((list) => list.map((r) => (r.card_id === id ? { ...r, card_id: null } : r)))
+      local((list) => list.map((r) => (r.card_id === id ? { ...r, card_id: null } : r)))
       const { error } = await supabase.from('payment_cards').delete().eq('id', id)
       return settle(error)
     },
-    [settle],
+    [settle, local],
   )
 
   return {
@@ -397,6 +422,7 @@ export function useSpending(householdId: string) {
     updateReceipt,
     deleteReceipt,
     updateLine,
+    restoreLine,
     deleteLine,
     refresh: fetchAll,
   }
@@ -405,4 +431,12 @@ export function useSpending(householdId: string) {
 /** settle()'s message, but in words for the unique-name rule (online only: offline keeps settle's message). */
 function cardError(settled: string | null, error: { code?: string; message: string }): string | null {
   return navigator.onLine && error.code === '23505' ? 'Der findes allerede et kort med det navn.' : settled
+}
+
+const CACHE_DAYS = 400
+
+/** What the offline copy keeps: recent receipts, without the raw printed text. */
+function forCache(receipts: SpendingReceipt[]): SpendingReceipt[] {
+  const since = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString().slice(0, 10)
+  return receipts.filter((r) => r.bought_on >= since).map((r) => ({ ...r, lines: r.lines.map((l) => ({ ...l, raw_text: null })) }))
 }

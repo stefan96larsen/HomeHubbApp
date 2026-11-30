@@ -155,3 +155,20 @@ describe('plausibleDate', () => {
     expect(plausibleDate('30.11.26', today)).toBe('2026-11-30')
   })
 })
+
+describe('audit fixes (30 Nov 2026)', () => {
+  it('keeps a bottle return as its own line instead of taking it off the item above', () => {
+    for (const text of ['RETURPANT', 'PANTRETUR', 'FLASKE RETUR']) {
+      const out = cleanReceipt(read([line('BANANER', 10, 'Bananer'), line(text, -6)]), categories)
+      expect(out.lines.map((l) => [l.name, l.amount_ore])).toEqual([
+        ['Bananer', 1000],
+        ['Pantretur', -600],
+      ])
+    }
+  })
+  it('reads "1.234" as thousands', () => {
+    expect(parseKr('1.234')).toBe(123400)
+    expect(parseKr('1.234,50')).toBe(123450)
+    expect(parseKr('12.5')).toBe(1250)
+  })
+})
