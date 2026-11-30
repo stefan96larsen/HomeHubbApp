@@ -41,7 +41,12 @@ Deno.serve(async (req) => {
   if (authErr || !auth.user) return reply({ error: 'Log ind igen.' }, 401, origin)
   const actor = auth.user.id
 
-  const { data: me } = await admin.from('members').select('household_id, role').eq('user_id', actor).maybeSingle()
+  const { data: me, error: meErr } = await admin.from('members').select('household_id, role').eq('user_id', actor).maybeSingle()
+  // A failed lookup is not "not an admin": say so, so a permissions problem isn't mistaken for one.
+  if (meErr) {
+    console.error('members lookup failed', meErr.message)
+    return reply({ error: 'Kunne ikke hente din rolle. Prøv igen.' }, 502, origin)
+  }
   if (!me || me.role !== 'admin') return reply({ error: 'Kun administratoren kan det.' }, 403, origin)
   const household = me.household_id as string
 
