@@ -41,7 +41,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   /** Shown inside the receipt that was just scanned (a toast would be hidden behind it). */
-  const [photoWarning, setPhotoWarning] = useState<string | null>(null)
+  const [sheetWarning, setSheetWarning] = useState<string | null>(null)
   // The capture session: photos of one receipt, until "Læs kvittering".
   const [capture, setCapture] = useState<{ photos: string[]; reading: boolean; error: string | null; cardId: string | null } | null>(null)
   /** Overview filter: every receipt, one card's, or those without a card. */
@@ -58,6 +58,9 @@ export function SpendingPage({ householdId }: ModuleProps) {
     return () => window.clearTimeout(t)
   }, [notice])
   const report = (p: Promise<string | null>) => void p.then((err) => err && setNotice(err))
+  /** While a receipt is open its errors show inside it (a toast would be hidden behind the sheet). */
+  const reportInSheet = (p: Promise<string | null>) =>
+    void p.then((err) => err && setSheetWarning((w) => (w && !w.includes(err) ? `${w} ${err}` : err)))
 
   const today = new Date()
   const range = periodRange(kind, today)
@@ -91,7 +94,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
     if ('receipt' in result) {
       setCapture(null)
       setOpenId(result.receipt.id)
-      setPhotoWarning(
+      setSheetWarning(
         [
           result.cardGone && 'Kortet var slettet på en anden telefon, så kvitteringen er gemt uden kort.',
           !result.photoSaved && 'Kvitteringen er gemt, men billedet kunne ikke gemmes.',
@@ -325,18 +328,18 @@ export function SpendingPage({ householdId }: ModuleProps) {
           stores={s.stores}
           cards={s.cards}
           categories={s.categories}
-          warning={photoWarning}
+          warning={sheetWarning}
           onPhotos={s.photoUrls}
-          onUpdate={(patch) => report(s.updateReceipt(open.id, patch))}
-          onUpdateLine={(line, patch) => report(s.updateLine(line, patch))}
-          onDeleteLine={(line) => report(s.deleteLine(line))}
+          onUpdate={(patch) => reportInSheet(s.updateReceipt(open.id, patch))}
+          onUpdateLine={(line, patch) => reportInSheet(s.updateLine(line, patch))}
+          onDeleteLine={(line) => reportInSheet(s.deleteLine(line))}
           onDelete={() => {
             setOpenId(null)
             report(s.deleteReceipt(open.id))
           }}
           onClose={() => {
             setOpenId(null)
-            setPhotoWarning(null)
+            setSheetWarning(null)
           }}
         />
       )}

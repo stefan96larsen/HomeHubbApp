@@ -246,7 +246,6 @@ export function useSpending(householdId: string) {
       if (cardGone) {
         receipt.card_id = null
         ;({ error: rErr } = await supabase.from('spending_receipts').insert(receipt))
-        void fetchAll()
       }
       if (rErr) return { error: (await settle(rErr)) ?? 'Kunne ikke gemme kvitteringen.' }
       const lines = clean.lines.map((l, position) => ({ ...l, household_id: householdId, receipt_id: receipt.id, position }))
@@ -273,6 +272,8 @@ export function useSpending(householdId: string) {
         full.photo_paths = photo_paths
         setReceipts((list) => list.map((x) => (x.id === receipt.id ? { ...x, photo_paths } : x)))
       }
+      // Reload the cards (one is gone) only now that the receipt and its lines are saved.
+      if (cardGone) await fetchAll()
       return { receipt: full, photoSaved: photo_paths.length > 0, cardGone }
     },
     [householdId, categories, stores, cards, receipts, settle, keepPhotos, fetchAll],
@@ -346,7 +347,11 @@ export function useSpending(householdId: string) {
       }
       setCards((list) => [...list, card])
       const { error } = await supabase.from('payment_cards').insert(card)
-      if (error) return { saved: false, error: cardError(await settle(error), error) }
+      if (error) {
+        // Undo here: offline, settle() can't reload, and the unsaved card would block a retry as a "duplicate".
+        setCards((list) => list.filter((c) => c.id !== card.id))
+        return { saved: false, error: cardError(await settle(error), error) }
+      }
       return { saved: true, error: makeDefault ? await setDefaultCard(card.id) : null }
     },
     [householdId, cards, settle, setDefaultCard],
