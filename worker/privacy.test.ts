@@ -46,9 +46,22 @@ describe('redact', () => {
     expect(redact('+45 12 34 56 78')).toBe('')
     expect(redact('kontakt anna@example.com')).toBe('kontakt')
     expect(redact('Æg 5701234567890')).toBe('Æg')
+    expect(redact('skriv til anna@føtex.dk')).toBe('skriv til')
+    expect(redact('XXXX XXXX XXXX 12 34')).toBe('')
+    expect(redact('Netto tlf. 70.12.34.56')).toBe('Netto tlf.')
+    expect(redact('Kort 4571 1234 5678 9012')).toBe('Kort')
   })
   it('leaves amounts, sizes and brands alone', () => {
-    for (const t of ['2 X 12,95', 'Minimælk 1 l 0,5%', 'REMA 1000', 'Kyllingebryst 1.234,50', '0,734 kg', 'Cola 1,5 l 6 stk'])
+    for (const t of [
+      '2 X 12,95',
+      'Minimælk 1 l 0,5%',
+      'REMA 1000',
+      'Kyllingebryst 1.234,50',
+      '0,734 kg',
+      'Cola 1,5 l 6 stk',
+      'REMA 1000 200 g',
+      'Medlemsrabat 10,00',
+    ])
       expect(redact(t), t).toBe(t)
   })
 })

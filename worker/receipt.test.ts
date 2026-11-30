@@ -130,6 +130,14 @@ describe('mergeParts', () => {
 })
 
 describe('sanitizeReceipt privacy', () => {
+  it('drops a store field that names a person', () => {
+    expect(sanitizeReceipt({ store: 'Lidl — Ekspedient: Mette', total: 10, lines: [] }, [])?.store).toBeNull()
+    expect(sanitizeReceipt({ store: 'Netto Viby', total: 10, lines: [] }, [])?.store).toBe('Netto Viby')
+  })
+  it('redacts identifiers that cross the length limit', () => {
+    const long = `${'a'.repeat(195)} 5701234567890`
+    expect(sanitizeReceipt({ total: 10, lines: [{ text: long, name: 'Vare', amount: 1 }] }, [])?.lines[0].text).toBe('a'.repeat(195))
+  })
   it('drops payment, member and cashier lines and cuts identifiers out of the rest', () => {
     const out = sanitizeReceipt(
       {
@@ -146,7 +154,7 @@ describe('sanitizeReceipt privacy', () => {
       },
       [],
     )
-    expect(out?.store).toBe('Netto Aarhus tlf')
+    expect(out?.store).toBeNull()
     expect(out?.lines.map((l) => [l.text, l.name])).toEqual([
       ['OKO BANAN', 'Økologiske bananer'],
       ['MÆLK', 'Mælk'],

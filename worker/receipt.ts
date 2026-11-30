@@ -29,6 +29,14 @@ export interface ReadReceipt {
 }
 
 const MAX_LINES = 150
+/** Longest string we look at at all (privacy checks run on this, before shortening). */
+const FULL = 2000
+
+/** The chain name only: a store field that mentions a person, contact or payment is dropped. */
+function safeStore(store: string): string | null {
+  if (!store || isPrivateLine(store)) return null
+  return redact(store).slice(0, 80) || null
+}
 
 export function buildPrompt(categories: string[]): string {
   return [
@@ -100,10 +108,13 @@ export function sanitizeReceipt(raw: unknown, categories: string[]): ReadReceipt
   for (const item of Array.isArray(r.lines) ? r.lines.slice(0, MAX_LINES) : []) {
     if (!item || typeof item !== 'object') continue
     const l = item as Record<string, unknown>
-    const text = redact(str(l.text, 200))
-    const name = redact(str(l.name, 120))
+    // Check and redact the whole strings first, then shorten (an identifier must not be cut in half).
+    const fullText = str(l.text, FULL)
+    const fullName = str(l.name, FULL)
     // Payment, card, member and cashier lines are not products: never pass them on.
-    if (isPrivateLine(str(l.text, 200)) || isPrivateLine(str(l.name, 120))) continue
+    if (isPrivateLine(fullText) || isPrivateLine(fullName)) continue
+    const text = redact(fullText).slice(0, 200)
+    const name = redact(fullName).slice(0, 120)
     const amount = toNumber(l.amount)
     if (amount === null || Math.abs(amount) > 100000) continue
     const qty = toNumber(l.qty)
@@ -119,7 +130,7 @@ export function sanitizeReceipt(raw: unknown, categories: string[]): ReadReceipt
   const total = toNumber(r.total)
   if (lines.length === 0 && total === null) return null
   return {
-    store: redact(str(r.store, 80)) || null,
+    store: safeStore(str(r.store, FULL)),
     date: isoDate(r.date),
     total: total !== null && Math.abs(total) <= 100000 ? Math.round(total * 100) / 100 : null,
     lines,
