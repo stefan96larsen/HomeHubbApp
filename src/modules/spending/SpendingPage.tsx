@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ModuleProps } from '../../core/module'
-import { Button, EmptyState, Icon, IconButton, Meter, Segmented, Toast } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Segmented, Toast } from '../../ui'
 import { ArchiveSheet } from './ArchiveSheet'
+import { ALL_CARDS, NO_CARD, defaultCardId, filterByCard, validFilter, type CardFilter } from './cards'
+import { CardSheet } from './CardSheet'
 import { CaptureSheet, MAX_PHOTOS } from './CaptureSheet'
 import { shrinkImage } from '../../core/image'
 import { periodRange, previousToDate, summarise, totalIn, type PeriodKind } from './periods'
 import { formatKr } from './receipt'
 import { ReceiptRow } from './ReceiptRow'
 import { ReceiptSheet } from './ReceiptSheet'
-import type { SpendingReceipt } from './types'
+import type { PaymentCard, SpendingReceipt } from './types'
 import { useSpending } from './useSpending'
 
 const PERIODS: { value: PeriodKind; label: string }[] = [
@@ -39,9 +41,14 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   /** Shown inside the receipt that was just scanned (a toast would be hidden behind it). */
-  const [photoWarning, setPhotoWarning] = useState<string | null>(null)
+  const [sheetWarning, setSheetWarning] = useState<string | null>(null)
   // The capture session: photos of one receipt, until "Læs kvittering".
-  const [capture, setCapture] = useState<{ photos: string[]; reading: boolean; error: string | null } | null>(null)
+  const [capture, setCapture] = useState<{ photos: string[]; reading: boolean; error: string | null; cardId: string | null } | null>(null)
+  /** Overview filter: every receipt, one card's, or those without a card. */
+  const [cardFilterRaw, setCardFilter] = useState<CardFilter>(ALL_CARDS)
+  const cardFilter = validFilter(cardFilterRaw, s.cards)
+  /** The card sheet: a card to change, 'new', or closed. */
+  const [cardSheet, setCardSheet] = useState<PaymentCard | 'new' | null>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const libraryRef = useRef<HTMLInputElement>(null)
 
@@ -51,11 +58,15 @@ export function SpendingPage({ householdId }: ModuleProps) {
     return () => window.clearTimeout(t)
   }, [notice])
   const report = (p: Promise<string | null>) => void p.then((err) => err && setNotice(err))
+  /** While a receipt is open its errors show inside it (a toast would be hidden behind the sheet). */
+  const reportInSheet = (p: Promise<string | null>) =>
+    void p.then((err) => err && setSheetWarning((w) => (w && !w.includes(err) ? `${w} ${err}` : err)))
 
   const today = new Date()
   const range = periodRange(kind, today)
-  const summary = useMemo(() => summarise(s.receipts, s.categories, range), [s.receipts, s.categories, range.start, range.end]) // eslint-disable-line react-hooks/exhaustive-deps
-  const before = totalIn(s.receipts, previousToDate(kind, today))
+  const shown = useMemo(() => filterByCard(s.receipts, cardFilter), [s.receipts, cardFilter])
+  const summary = useMemo(() => summarise(shown, s.categories, range), [shown, s.categories, range.start, range.end]) // eslint-disable-line react-hooks/exhaustive-deps
+  const before = totalIn(shown, previousToDate(kind, today))
   const diff = summary.total_ore - before
   const biggest = Math.max(1, ...summary.categories.map((c) => c.ore), summary.unassigned_ore)
   const open = s.receipts.find((r) => r.id === openId) ?? null
@@ -65,7 +76,12 @@ export function SpendingPage({ householdId }: ModuleProps) {
     const room = MAX_PHOTOS - (capture?.photos.length ?? 0)
     try {
       const shrunk = await Promise.all([...files].slice(0, room).map((f) => shrinkImage(f)))
-      setCapture((c) => ({ photos: [...(c?.photos ?? []), ...shrunk], reading: false, error: null }))
+      setCapture((c) => ({
+        photos: [...(c?.photos ?? []), ...shrunk],
+        reading: false,
+        error: null,
+        cardId: c ? c.cardId : defaultCardId(s.cards),
+      }))
     } catch {
       setNotice('Kunne ikke åbne billedet.')
     }
@@ -74,11 +90,18 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const read = async () => {
     if (!capture) return
     setCapture({ ...capture, reading: true, error: null })
-    const result = await s.readReceipt(capture.photos)
+    const result = await s.readReceipt(capture.photos, capture.cardId)
     if ('receipt' in result) {
       setCapture(null)
       setOpenId(result.receipt.id)
-      setPhotoWarning(result.photoSaved ? null : 'Kvitteringen er gemt, men billedet kunne ikke gemmes.')
+      setSheetWarning(
+        [
+          result.cardGone && 'Kortet var slettet på en anden telefon, så kvitteringen er gemt uden kort.',
+          !result.photoSaved && 'Kvitteringen er gemt, men billedet kunne ikke gemmes.',
+        ]
+          .filter(Boolean)
+          .join(' ') || null,
+      )
     } else if (result.existingId) {
       setCapture(null)
       setOpenId(result.existingId)
@@ -94,6 +117,20 @@ export function SpendingPage({ householdId }: ModuleProps) {
     <>
       <main className="spending-page">
         <Segmented label="Periode" options={PERIODS} value={kind} onChange={setKind} />
+        {s.cards.length > 0 && (
+          <div className="spending-filter">
+            <Dropdown
+              label="Kort"
+              value={cardFilter}
+              onChange={setCardFilter}
+              options={[
+                { value: ALL_CARDS, label: 'Alle kort' },
+                ...s.cards.map((c) => ({ value: c.id, label: c.name })),
+                { value: NO_CARD, label: 'Uden kort' },
+              ]}
+            />
+          </div>
+        )}
 
         {s.loaded && s.receipts.length === 0 ? (
           <EmptyState icon="receipt" title="Ingen kvitteringer endnu">
@@ -162,7 +199,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
                 <li>
                   <button type="button" className="spending-row spending-row--link" onClick={() => setArchiveOpen(true)}>
                     <span className="spending-row__text">Alle kvitteringer</span>
-                    <span className="muted small">{s.receipts.length}</span>
+                    <span className="muted small">{shown.length}</span>
                     <span className="spending-chevron">
                       <Icon name="chevron-right" size={16} strokeWidth={2} />
                     </span>
@@ -172,6 +209,29 @@ export function SpendingPage({ householdId }: ModuleProps) {
             </section>
           </>
         )}
+
+        <section className="spending-section">
+          <h3>Betalingskort</h3>
+          <ul className="spending-list">
+            {s.cards.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="spending-row" onClick={() => setCardSheet(c)}>
+                  <span className="spending-row__text">{c.name}</span>
+                  {c.is_default && <span className="muted small">Standard</span>}
+                  <span className="spending-chevron">
+                    <Icon name="chevron-right" size={16} strokeWidth={2} />
+                  </span>
+                </button>
+              </li>
+            ))}
+            <li>
+              <button type="button" className="spending-row spending-row--link" onClick={() => setCardSheet('new')}>
+                <Icon name="plus" size={18} />
+                <span className="spending-row__text">Tilføj kort</span>
+              </button>
+            </li>
+          </ul>
+        </section>
       </main>
 
       <div className="spending-scanbar">
@@ -218,32 +278,68 @@ export function SpendingPage({ householdId }: ModuleProps) {
           reading={capture.reading}
           error={capture.error}
           onAddPhoto={() => cameraRef.current?.click()}
+          cards={s.cards}
+          cardId={capture.cardId}
+          onCard={(cardId) => setCapture((c) => (c ? { ...c, cardId } : c))}
           onRemovePhoto={(i) => setCapture((c) => (c ? { ...c, photos: c.photos.filter((_, j) => j !== i), error: null } : c))}
           onRead={() => void read()}
           onClose={() => setCapture(null)}
         />
       )}
 
-      {archiveOpen && <ArchiveSheet receipts={s.receipts} onOpen={openReceipt} onClose={() => setArchiveOpen(false)} />}
+      {archiveOpen && <ArchiveSheet receipts={shown} onOpen={openReceipt} onClose={() => setArchiveOpen(false)} />}
+
+      {cardSheet && (
+        <CardSheet
+          key={cardSheet === 'new' ? 'new' : cardSheet.id}
+          card={cardSheet === 'new' ? null : cardSheet}
+          cards={s.cards}
+          onSave={async (name, makeDefault) => {
+            if (cardSheet === 'new') {
+              const r = await s.addCard(name, makeDefault)
+              if (!r.saved) return r.error
+              // The card is stored; only "standard" failed: close and say so instead of keeping a sheet that can't save twice.
+              if (r.error) setNotice(`Kortet er gemt, men blev ikke standard: ${r.error}`)
+              return null
+            }
+            if (name !== cardSheet.name) {
+              const err = await s.renameCard(cardSheet.id, name)
+              if (err) return err
+            }
+            if (makeDefault !== cardSheet.is_default) return s.setDefaultCard(makeDefault ? cardSheet.id : null)
+            return null
+          }}
+          onDelete={
+            cardSheet === 'new'
+              ? undefined
+              : () => {
+                  setCardSheet(null)
+                  report(s.deleteCard(cardSheet.id))
+                }
+          }
+          onClose={() => setCardSheet(null)}
+        />
+      )}
 
       {open && (
         <ReceiptSheet
           key={open.id}
           receipt={open}
           stores={s.stores}
+          cards={s.cards}
           categories={s.categories}
-          warning={photoWarning}
+          warning={sheetWarning}
           onPhotos={s.photoUrls}
-          onUpdate={(patch) => report(s.updateReceipt(open.id, patch))}
-          onUpdateLine={(line, patch) => report(s.updateLine(line, patch))}
-          onDeleteLine={(line) => report(s.deleteLine(line))}
+          onUpdate={(patch) => reportInSheet(s.updateReceipt(open.id, patch))}
+          onUpdateLine={(line, patch) => reportInSheet(s.updateLine(line, patch))}
+          onDeleteLine={(line) => reportInSheet(s.deleteLine(line))}
           onDelete={() => {
             setOpenId(null)
             report(s.deleteReceipt(open.id))
           }}
           onClose={() => {
             setOpenId(null)
-            setPhotoWarning(null)
+            setSheetWarning(null)
           }}
         />
       )}
