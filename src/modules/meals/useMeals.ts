@@ -12,6 +12,8 @@ const DISH_COLUMNS = 'id, household_id, name, use_count, ingredients:meals_ingre
 const PLAN_COLUMNS = 'id, household_id, day, dish_id, contributions'
 /** Another phone changed the list or plan between our read and our write: read again and retry. */
 const CONFLICT = '40001'
+/** Lost a lock race with another transaction: also safe to retry. */
+const DEADLOCK = '40P01'
 const ATTEMPTS = 3
 
 const capitalise = (s: string) => {
@@ -103,7 +105,11 @@ export function useMeals(householdId: string, userId: string | null) {
   /** The unbought list and every plan, as they are right now. */
   const snapshot = useCallback(async (): Promise<Snapshot | { error: string }> => {
     const [items, plans] = await Promise.all([
-      supabase.from('shopping_items').select('id, name, quantity, note, from_meal').eq('household_id', householdId).eq('checked', false),
+      supabase
+        .from('shopping_items')
+        .select('id, name, quantity, note, from_meal, meal_tag')
+        .eq('household_id', householdId)
+        .eq('checked', false),
       supabase.from('meals_plan').select(PLAN_COLUMNS).eq('household_id', householdId),
     ])
     if (items.error) return { error: items.error.message }
@@ -138,12 +144,13 @@ export function useMeals(householdId: string, userId: string | null) {
               quantity: r.quantity,
               note: r.note,
               category_id: built.categories?.get(r.id) ?? null,
+              meal_tag: r.meal_tag,
             })),
             ...(built.add ? { plan_insert: built.add } : {}),
             ...(built.deleteDish ? { dish_delete: built.deleteDish } : {}),
           },
         })
-        if (error?.code === CONFLICT && attempt < ATTEMPTS) continue
+        if ((error?.code === CONFLICT || error?.code === DEADLOCK) && attempt < ATTEMPTS) continue
         if (error) {
           const message =
             error.code === '23505'

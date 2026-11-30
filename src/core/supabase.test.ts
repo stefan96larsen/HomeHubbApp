@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { isRetryable } from './supabase'
 
 describe('isRetryable', () => {
+  it('retries lost lock races (serialization failure, deadlock)', () => {
+    expect(isRetryable({ code: '40001', message: 'could not serialize access' })).toBe(true)
+    expect(isRetryable({ code: '40P01', message: 'deadlock detected' })).toBe(true)
+  })
   it('retries network failures', () => {
     expect(isRetryable({ message: 'TypeError: Load failed' })).toBe(true)
     expect(isRetryable({ message: 'Failed to fetch' })).toBe(true)

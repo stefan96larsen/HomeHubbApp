@@ -24,11 +24,21 @@ export interface ListRow {
   quantity: string | null
   note: string | null
   from_meal: boolean
+  /**
+   * Meal "life" of the row: set when a plan first adds to it, cleared by the
+   * database when the row is bought. A contribution only counts while the row
+   * still has the tag it was made under, so old plans can't touch a re-added item.
+   */
+  meal_tag: string | null
 }
 
 /** What one plan added to one shopping-list row. */
 export interface Contribution {
   id: string
+  /** Row's meal tag when this was added (see ListRow.meal_tag). */
+  tag: string
+  /** Ingredient name key: a row renamed since is left alone. */
+  key: string
   /** Amount this plan added (null: "some"). */
   quantity: string | null
   /** Note labels this plan owns on the row (dish name, brand…). */
@@ -40,7 +50,7 @@ export interface ListDiff {
   updates: {
     id: string
     expect: { name: string; quantity: string | null; note: string | null }
-    set: { quantity: string | null; note: string | null }
+    set: { quantity: string | null; note: string | null; meal_tag: string | null }
   }[]
   deletes: { id: string; name: string; quantity: string | null; note: string | null }[]
 }
@@ -81,9 +91,10 @@ export function combineQuantity(a: string | null, b: string | null): string | nu
 const COUNT = /^\d+$/
 
 /**
- * The list shows a missing amount as 1, so next to a plain count it *is* 1:
- * "Løg" (no amount) + "2" -> "3", not "2". Next to "500 g" or another missing
- * amount it still means "some".
+ * The list shows a missing amount as 1, so on a row the family added, next to a
+ * plain count it *is* 1: "Løg" (no amount) + "2" -> "3", not "2". Next to "500 g"
+ * or another missing amount it still means "some", and so does a recipe's own
+ * missing amount on a row a plan made (that's how the recipe is written).
  */
 export function countAware(a: string | null, b: string | null): [string | null, string | null] {
   const x = normaliseAmount(a)
@@ -136,6 +147,10 @@ export function removeFromNote(note: string | null, label: string): string | nul
   return parts.length ? parts.join(', ') : null
 }
 
+/** Contributions of other plans that still count on this row. */
+const live = (others: Contribution[], row: ListRow) =>
+  others.filter((c) => c.id === row.id && c.tag === row.meal_tag && c.key === nameKey(row.name))
+
 /** Same ingredient twice in one recipe: count it once, with the amounts combined. */
 function mergeRecipe(ingredients: Ingredient[]): Ingredient[] {
   const merged = new Map<string, Ingredient>()
@@ -175,19 +190,26 @@ export function addDish(
     const i = rows.findIndex((r) => nameKey(r.name) === nameKey(ing.name))
     if (i >= 0) {
       const row = rows[i]
-      const [have, quantity] = countAware(row.quantity, ing.quantity)
+      const [have, quantity] = row.from_meal ? [row.quantity, normaliseAmount(ing.quantity)] : countAware(row.quantity, ing.quantity)
+      const tag = row.meal_tag ?? newId()
       const present = new Set(splitNote(row.note).map(lower))
-      const owned = new Set(others.filter((c) => c.id === row.id).flatMap((c) => c.labels.map(lower)))
+      const owned = new Set(live(others, row).flatMap((c) => c.labels.map(lower)))
       // Own a label we add, or one another plan added (it stays while either needs it);
       // never one the family wrote themselves.
       const labels = wanted.filter((l) => !present.has(lower(l)) || owned.has(lower(l)))
-      rows[i] = { ...row, quantity: combineQuantity(have, quantity), note: wanted.reduce<string | null>(addToNote, row.note) }
-      contributions.push({ id: row.id, quantity, labels })
+      rows[i] = {
+        ...row,
+        quantity: combineQuantity(have, quantity),
+        note: wanted.reduce<string | null>(addToNote, row.note),
+        meal_tag: tag,
+      }
+      contributions.push({ id: row.id, tag, key: nameKey(ing.name), quantity, labels })
     } else {
       const quantity = normaliseAmount(ing.quantity)
       const id = newId()
-      rows.push({ id, name: ing.name, quantity, note: wanted.reduce<string | null>(addToNote, null), from_meal: true })
-      contributions.push({ id, quantity, labels: wanted })
+      const tag = newId()
+      rows.push({ id, name: ing.name, quantity, note: wanted.reduce<string | null>(addToNote, null), from_meal: true, meal_tag: tag })
+      contributions.push({ id, tag, key: nameKey(ing.name), quantity, labels: wanted })
     }
   }
   return { list: rows, contributions }
@@ -203,8 +225,9 @@ export function removeDish(list: ListRow[], contributions: Contribution[], other
   let rows = [...list]
   for (const c of contributions) {
     const row = rows.find((r) => r.id === c.id)
-    if (!row) continue
-    const rest = others.filter((o) => o.id === c.id)
+    // Bought since (tag changed) or renamed into something else: not ours any more.
+    if (!row || row.meal_tag !== c.tag || nameKey(row.name) !== c.key) continue
+    const rest = live(others, row)
     const quantity = subtractQuantity(row.quantity, c.quantity)
     if (rest.length === 0 && row.from_meal && quantity === null) {
       rows = rows.filter((r) => r.id !== c.id)
@@ -212,7 +235,7 @@ export function removeDish(list: ListRow[], contributions: Contribution[], other
     }
     const keep = new Set(rest.flatMap((o) => o.labels.map(lower)))
     const note = c.labels.filter((l) => !keep.has(lower(l))).reduce(removeFromNote, row.note)
-    rows = rows.map((r) => (r.id === c.id ? { ...r, quantity, note } : r))
+    rows = rows.map((r) => (r.id === c.id ? { ...r, quantity, note, meal_tag: rest.length ? r.meal_tag : null } : r))
   }
   return rows
 }
@@ -226,11 +249,11 @@ export function diffList(before: ListRow[], after: ListRow[]): ListDiff {
   for (const r of after) {
     const o = old.get(r.id)
     if (!o) diff.inserts.push(r)
-    else if (o.quantity !== r.quantity || o.note !== r.note)
+    else if (o.quantity !== r.quantity || o.note !== r.note || o.meal_tag !== r.meal_tag)
       diff.updates.push({
         id: r.id,
         expect: { name: o.name, quantity: o.quantity, note: o.note },
-        set: { quantity: r.quantity, note: r.note },
+        set: { quantity: r.quantity, note: r.note, meal_tag: r.meal_tag },
       })
   }
   return diff

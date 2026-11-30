@@ -79,8 +79,9 @@
 .meals-day.is-today .meals-day__date b {
   color: var(--accent);
 }
-.meals-day.is-past {
-  opacity: 0.55;
+.meals-day.is-past .meals-day__date,
+.meals-day.is-past .meals-day__dish {
+  color: var(--muted);
 }
 .meals-day__dish {
   flex: 1;

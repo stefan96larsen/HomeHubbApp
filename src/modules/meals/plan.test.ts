@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   addDish,
-  countAware,
   addToNote,
   combineQuantity,
+  countAware,
   diffList,
   removeDish,
   removeFromNote,
@@ -16,12 +16,20 @@ const ids = () => {
   let n = 0
   return () => `new${++n}`
 }
-const row = (id: string, name: string, quantity: string | null = null, note: string | null = null, from_meal = false): ListRow => ({
+const row = (
+  id: string,
+  name: string,
+  quantity: string | null = null,
+  note: string | null = null,
+  from_meal = false,
+  meal_tag: string | null = null,
+): ListRow => ({ id, name, quantity, note, from_meal, meal_tag })
+const c = (id: string, tag: string, key: string, quantity: string | null, labels: string[]): Contribution => ({
   id,
-  name,
+  tag,
+  key,
   quantity,
-  note,
-  from_meal,
+  labels,
 })
 
 describe('combineQuantity / subtractQuantity', () => {
@@ -53,15 +61,23 @@ describe('countAware', () => {
     expect(countAware(null, null)).toEqual([null, null])
   })
   it("keeps the family's one when a recipe adds onions, and gives it back", () => {
-    const before = [row('a', 'Løg')]
-    const planned = addDish(before, [{ name: 'Løg', quantity: '2', note: null }], 'Chili', [], ids())
+    const planned = addDish([row('a', 'Løg')], [{ name: 'Løg', quantity: '2', note: null }], 'Chili', [], ids())
     expect(planned.list[0].quantity).toBe('3')
     expect(removeDish(planned.list, planned.contributions, [])[0].quantity).toBe('1')
   })
-  it('counts "et løg" (no amount) as one when merging', () => {
+  it('counts "et løg" (no amount) as one on a family row', () => {
     const r = addDish([row('a', 'Løg', '2')], [{ name: 'Løg', quantity: null, note: null }], 'Chili', [], ids())
     expect(r.list[0].quantity).toBe('3')
     expect(r.contributions[0].quantity).toBe('1')
+  })
+  it('two plans sharing a plan-made row without an amount leave nothing behind, in either order', () => {
+    const a = addDish([], [{ name: 'Løg', quantity: null, note: null }], 'Chili', [], ids())
+    const b = addDish(a.list, [{ name: 'Løg', quantity: '2', note: null }], 'Lasagne', a.contributions, ids())
+    expect(b.list[0].quantity).toBe('2')
+    const aFirst = removeDish(b.list, a.contributions, b.contributions)
+    expect(removeDish(aFirst, b.contributions, [])).toEqual([])
+    const bFirst = removeDish(b.list, b.contributions, a.contributions)
+    expect(removeDish(bFirst, a.contributions, [])).toEqual([])
   })
 })
 
@@ -88,11 +104,12 @@ describe('addDish', () => {
       [],
       ids(),
     )
-    expect(r.list).toEqual([row('a', 'Hakket oksekød', '1000 g', 'Chili'), row('b', 'Mælk'), row('new1', 'Løg', '3', 'Chili', true)])
-    expect(r.contributions).toEqual([
-      { id: 'a', quantity: '500 g', labels: ['Chili'] },
-      { id: 'new1', quantity: '3', labels: ['Chili'] },
+    expect(r.list).toEqual([
+      row('a', 'Hakket oksekød', '1000 g', 'Chili', false, 'new1'),
+      row('b', 'Mælk'),
+      row('new2', 'Løg', '3', 'Chili', true, 'new3'),
     ])
+    expect(r.contributions).toEqual([c('a', 'new1', 'hakket oksekød', '500 g', ['Chili']), c('new2', 'new3', 'løg', '3', ['Chili'])])
   })
 
   it('keeps the ingredient note (brand) when merging', () => {
@@ -105,13 +122,13 @@ describe('addDish', () => {
     const family = addDish([row('a', 'Løg', null, 'Chili')], [{ name: 'Løg', quantity: '1', note: null }], 'Chili', [], ids())
     expect(family.contributions[0].labels).toEqual([])
     const shared = addDish(
-      [row('a', 'Løg', '1', 'Chili', true)],
+      [row('a', 'Løg', '1', 'Chili', true, 't')],
       [{ name: 'Løg', quantity: '1', note: null }],
       'Chili',
-      [{ id: 'a', quantity: '1', labels: ['Chili'] }],
+      [c('a', 't', 'løg', '1', ['Chili'])],
       ids(),
     )
-    expect(shared.contributions[0].labels).toEqual(['Chili'])
+    expect(shared.contributions[0]).toEqual(c('a', 't', 'løg', '1', ['Chili']))
   })
 
   it('does nothing for an empty recipe', () => {
@@ -121,12 +138,11 @@ describe('addDish', () => {
 
 describe('removeDish', () => {
   it('removes only its own share when two dishes share an ingredient', () => {
-    // Chili created the beef row (500 g), Lasagne merged another 500 g into it.
-    const chili: Contribution[] = [{ id: 'a', quantity: '500 g', labels: ['Chili'] }]
-    const lasagne: Contribution[] = [{ id: 'a', quantity: '500 g', labels: ['Lasagne'] }]
-    const list = [row('a', 'Hakket oksekød', '1000 g', 'Chili, Lasagne', true)]
+    const chili = [c('a', 't', 'hakket oksekød', '500 g', ['Chili'])]
+    const lasagne = [c('a', 't', 'hakket oksekød', '500 g', ['Lasagne'])]
+    const list = [row('a', 'Hakket oksekød', '1000 g', 'Chili, Lasagne', true, 't')]
     const afterChili = removeDish(list, chili, lasagne)
-    expect(afterChili).toEqual([row('a', 'Hakket oksekød', '500 g', 'Lasagne', true)])
+    expect(afterChili).toEqual([row('a', 'Hakket oksekød', '500 g', 'Lasagne', true, 't')])
     // Then Lasagne goes too: a plan made the row and nobody needs it any more.
     expect(removeDish(afterChili, lasagne, [])).toEqual([])
   })
@@ -137,31 +153,41 @@ describe('removeDish', () => {
     expect(removeDish(planned.list, planned.contributions, [])).toEqual(before)
   })
 
-  it('keeps a shared label while another plan still needs it', () => {
-    const a: Contribution[] = [{ id: 'x', quantity: '1', labels: ['Chili'] }]
-    const b: Contribution[] = [{ id: 'x', quantity: '1', labels: ['Chili'] }]
-    expect(removeDish([row('x', 'Løg', '2', 'Chili', true)], a, b)).toEqual([row('x', 'Løg', '1', 'Chili', true)])
-  })
-
   it("keeps what the family added on top of a plan's row", () => {
-    const c: Contribution[] = [{ id: 'a', quantity: '500 g', labels: ['Chili'] }]
-    expect(removeDish([row('a', 'Hakket oksekød', '1000 g', 'Chili', true)], c, [])).toEqual([
-      row('a', 'Hakket oksekød', '500 g', null, true),
+    const list = [row('a', 'Hakket oksekød', '1000 g', 'Chili', true, 't')]
+    expect(removeDish(list, [c('a', 't', 'hakket oksekød', '500 g', ['Chili'])], [])).toEqual([
+      row('a', 'Hakket oksekød', '500 g', null, true, null),
     ])
   })
 
+  it('keeps a shared label while another plan still needs it', () => {
+    const a = [c('x', 't', 'løg', '1', ['Chili'])]
+    const b = [c('x', 't', 'løg', '1', ['Chili'])]
+    expect(removeDish([row('x', 'Løg', '2', 'Chili', true, 't')], a, b)).toEqual([row('x', 'Løg', '1', 'Chili', true, 't')])
+  })
+
+  it('leaves a row alone once it was bought and added again (new tag)', () => {
+    const list = [row('a', 'Løg', '2', null, false, null)]
+    expect(removeDish(list, [c('a', 'old', 'løg', '2', ['Chili'])], [])).toEqual(list)
+  })
+
+  it('leaves a renamed row alone', () => {
+    const list = [row('a', 'Kartofler', '2', 'Chili', true, 't')]
+    expect(removeDish(list, [c('a', 't', 'løg', '2', ['Chili'])], [])).toEqual(list)
+  })
+
   it('leaves bought rows alone', () => {
-    expect(removeDish([row('b', 'Mælk')], [{ id: 'gone', quantity: '1', labels: ['Chili'] }], [])).toEqual([row('b', 'Mælk')])
+    expect(removeDish([row('b', 'Mælk')], [c('gone', 't', 'løg', '1', ['Chili'])], [])).toEqual([row('b', 'Mælk')])
   })
 })
 
 describe('diffList', () => {
   it('lists inserts, checked updates and deletes', () => {
     const before = [row('a', 'A', '1'), row('b', 'B'), row('c', 'C')]
-    const after = [row('a', 'A', '2'), row('b', 'B'), row('d', 'D', null, null, true)]
+    const after = [row('a', 'A', '2', null, false, 't'), row('b', 'B'), row('d', 'D', null, null, true, 'u')]
     expect(diffList(before, after)).toEqual({
-      inserts: [row('d', 'D', null, null, true)],
-      updates: [{ id: 'a', expect: { name: 'A', quantity: '1', note: null }, set: { quantity: '2', note: null } }],
+      inserts: [row('d', 'D', null, null, true, 'u')],
+      updates: [{ id: 'a', expect: { name: 'A', quantity: '1', note: null }, set: { quantity: '2', note: null, meal_tag: 't' } }],
       deletes: [{ id: 'c', name: 'C', quantity: null, note: null }],
     })
   })
