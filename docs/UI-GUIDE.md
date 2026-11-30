@@ -55,6 +55,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | A share of a total (bar)           | `<Meter value label>`                                                   |
 | Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`                        |
 | A family member                    | `<Avatar member>`                                                       |
+| The toast mascot                   | `<Mascot kind mood hat size label>` (rules in docs/HOMIE-PLAN.md)       |
 | Nothing to show / loading          | `<EmptyState icon title>`                                               |
 | Work that takes several seconds    | `<ProgressSteps label steps>` (ticked / current / next steps)           |
 | Member colour choices              | `MEMBER_COLORS`                                                         |

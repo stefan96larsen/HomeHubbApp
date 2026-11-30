@@ -32,7 +32,10 @@ review agent, Copilot once, merge when green). Tick a phase off here in the PR t
 - Colour literals are only allowed in `src/ui/tokens.css` and `src/ui/palette.ts` (CI `tokens-only`).
   → The mascot's colours become tokens (`--toast-*`), and the SVG parts are styled by kit classes.
 - The kit already has a `Toast` (the undo message). → The mascot component is **`Mascot`**.
-- `Avatar` is used in 9 places → putting the mascot inside `Avatar` changes them all at once.
+- `Avatar` is used in 5 places → putting the mascot inside `Avatar` changes them all at once. With the
+  same toast for everyone, colour tells members apart: Settings lets each colour belong to one person only
+  (a new member can still get a used colour from `handle_new_user` after someone is removed: change it
+  in Settings). Phase 3 figures add a second cue.
 - Modules talk only through `core`/`ui`. → "Tilføj til listen" from Forbrug and "Madplan i kroner" need a
   `core` helper; they are the last phases.
 - "Ryd købte" deletes rows, so the list has no purchase history. → Rhythm comes from receipts
@@ -55,12 +58,15 @@ review agent, Copilot once, merge when green). Tick a phase off here in the PR t
 
 ## Phases
 
-1. **Fundament og navn** (S) — warm palette + "Helt sort", rounded titles, name Homie (manifest, title,
+1. ✅ **Fundament og navn** (S, #21) — warm palette + "Helt sort", rounded titles, name Homie (manifest, title,
    login), toast icon in every size (`docs/brand/` → `scripts/make-icons.sh`), guides, this plan.
-2. **Toasten i kittet** (M) — `Mascot` with all figures/moods/hat, `--toast-*` tokens, `Avatar` uses it.
+2. ✅ **Toasten i kittet** (M) — `Mascot` with all figures/moods/hat, `--toast-*` tokens, `Avatar` uses it.
 3. **Din figur** (M) — migration: `members.figure_sex` (`mand|kvinde|andet`) + `members.birth_year`
    (checked range), extend the column grant (self + admins, like display_name/color); `figureFor` + tests;
    "Din figur" sheet in Settings (gender segmented, birth-year slider, colour); admins can set it for others.
+   Same migration (from PR #22 review): **unique (household_id, color)** on `members` so two phones can't
+   save the same colour at once (Settings reports the clash), and `handle_new_user` picks a free colour.
+   The figure is the visible second cue next to colour in the list rows.
 4. **Bevægelse og fejring** (M) — tick: check pops/draws, crumbs, the adder's toast hops; last item ticked
    **on this phone** → confetti + "Alt er i kurven" sheet with the toast jumping out of the toaster and
    "Ryd købte". Never on delete/clear, never twice for the same list. All < 1 s, none with reduced motion.

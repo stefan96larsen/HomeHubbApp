@@ -23,11 +23,40 @@
   --accent-soft: #3a2a10;
   --warn: #ffb340;
   --danger: #ff453a;
-  --on-color: #ffffff; /* text on coloured avatars and the delete swipe */
+  --on-color: #ffffff; /* text on coloured backgrounds (e.g. the delete swipe) */
   --backdrop: rgba(0, 0, 0, 0.6);
   --bar: rgba(15, 13, 11, 0.78); /* translucent top/bottom bars */
   --shadow: none;
   --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.5);
+
+  /* Homie's toast mascot (src/ui/Mascot.tsx): the same in every theme */
+  --toast-bread: #f6d49a;
+  --toast-crust: #a8692f;
+  --toast-kid-bread: #fbe3b5;
+  --toast-kid-crust: #c99a5b;
+  --toast-rye: #9a6b47;
+  --toast-rye-crust: #5a3820;
+  --toast-seed: #d9b98c;
+  --toast-baby: #fff1da;
+  --toast-baby-crust: #e2b77a;
+  --toast-burnt: #c98b4e;
+  --toast-ink: #2a1a05;
+  --toast-shine: #ffffff;
+  --toast-blush: #ff8fa3;
+  --toast-butter: #ffe58a;
+  --toast-hair: #6e4220;
+  --toast-hair-shine: #93602f;
+  --toast-bow: #ff6f91;
+  --toast-bow-knot: #e0506f;
+  --toast-phones: #5b7bb0;
+  --toast-phones-lilac: #a78bfa;
+  --toast-glass: rgba(255, 255, 255, 0.25);
+  --toast-moustache: #f4eee6;
+  --toast-bun: #e4ddd3;
+  --toast-bun-line: #9c9488;
+  --toast-hat: #d9343f;
+  --toast-trim: #faf5ec;
+  --toast-smoke: #8f877c;
 
   /* Shape, type & spacing (same in every theme) */
   --radius: 12px;

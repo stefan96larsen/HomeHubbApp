@@ -100,6 +100,9 @@
 .app-swatch.is-active {
   border-color: var(--text);
 }
+.app-swatch.is-taken {
+  opacity: 0.25;
+}
 .app-members {
   list-style: none;
   padding: 0;
