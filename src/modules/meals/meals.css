@@ -420,3 +420,11 @@ span.meals-home {
     transition: none;
   }
 }
+
+/* A day being planned or cleared: quiet until the server answers. */
+.meals-day.is-busy {
+  opacity: 0.55;
+}
+.meals-day.is-busy .meals-day__dish {
+  font-style: italic;
+}

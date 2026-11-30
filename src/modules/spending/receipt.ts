@@ -13,6 +13,7 @@ export function parseKr(text: string): number | null {
   let s = text.trim().replace(/\s|kr\.?/gi, '')
   if (!s) return null
   if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.')
+  else if (/^-?[1-9]\d{0,2}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, '') // "1.234" is Danish thousands, not 1,23
   const n = Number(s)
   return Number.isFinite(n) ? Math.round(n * 100) : null
 }
@@ -34,8 +35,9 @@ export function krInput(ore: number): string {
 const JUNK =
   /\b(?:sub)?total\b|\bi alt\b|at betale|\bmoms\b|dankort|mobile ?pay|kontant|byttepenge|\bvisa\b|mastercard|kortnr|kort nr|\bpoint\b|bonus|afrunding|\bmedlems?(?:nr|nummer|kort)?\b|kunde ?nr|kundenummer|ekspedient|betjent af|kasserer|\bterminal\b|transaktion|autorisation/i
 const DISCOUNT = /rabat|\bspar\b|tilbud|kampagne|mængde|discount/i
-const DEPOSIT = /\bpant\b/i
-const DEPOSIT_RETURN = /pant.*retur|retur.*pant|flaskeretur/i
+// Also inside words: "RETURPANT", "PANTRETUR", "FLASKE RETUR".
+const DEPOSIT = /pant|flaske ?retur/i
+const DEPOSIT_RETURN = /pant.*retur|retur.*pant|flaske ?retur/i
 const MULTI = /^\s*(\d+)\s*[x*]\s*\d/i
 
 const tidy = (text: string) => {

@@ -78,11 +78,18 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     return () => window.clearTimeout(t)
   }, [added])
 
+  // The clock only runs while the notice is actually shown (an undo toast takes precedence).
+  const noticeShown = !!notice && !undo.pending && !added
   useEffect(() => {
-    if (!notice) return
+    if (!noticeShown) return
     const t = window.setTimeout(() => setNotice(null), 3500)
     return () => window.clearTimeout(t)
-  }, [notice])
+  }, [noticeShown, notice])
+  // A change the server refused for good (not a network problem) must not vanish silently.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (shop.dropped > 0) setNotice('En ændring kunne ikke gemmes. Tjek listen.')
+  }, [shop.dropped])
   const report = (p: Promise<string | null>) => void p.then((err) => err && setNotice(err))
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members])
@@ -145,7 +152,13 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const addMany = (list: ParsedItem[]) => {
     finishDeletesOf(list.map((p) => p.name))
     const ids = list.map((p) => add(p.name, p.quantity ?? shop.defaultFor(p.name), p.note)).filter((id): id is string => id !== null)
-    setAdded({ ids, label: `${list.length} varer tilføjet` })
+    // Only new rows count as "tilføjet" (and only they can be undone); the rest were already on the list.
+    const updated = list.length - ids.length
+    const label =
+      ids.length === 0
+        ? 'Varerne var allerede på listen'
+        : `${ids.length} ${ids.length === 1 ? 'vare' : 'varer'} tilføjet${updated ? `, ${updated} opdateret` : ''}`
+    setAdded({ ids, label })
   }
 
   // Stable handlers, so memoised rows don't re-render when something else changes.
@@ -349,7 +362,11 @@ export function ShoppingPage({ householdId }: ModuleProps) {
             setEditing(null)
           }}
           onSave={(patch) => {
-            shop.updateItem(editing.id, patch)
+            // Send only what was changed here, so a partner's newer change to another field survives.
+            const changed = Object.fromEntries(
+              Object.entries(patch).filter(([k, v]) => v !== editing[k as keyof typeof patch]),
+            ) as typeof patch
+            if (Object.keys(changed).length) shop.updateItem(editing.id, changed)
             setEditing(null)
           }}
         />

@@ -84,11 +84,24 @@ export function combineQuantity(a: string | null, b: string | null): string | nu
       const mp = parts[i].match(AMOUNT)!
       const sum = fromNumber(toNumber(mp[1]) + toNumber(my[1]))
       parts[i] = my[2] ? `${sum} ${my[2]}` : sum
-      return parts.join(' + ').slice(0, 40)
+      return fit(parts)
     }
   }
-  return [...parts, y].join(' + ').slice(0, 40)
+  return fit([...parts, y])
 }
+
+/** Every part is kept: cutting ("… + 3") or dropping one would lose amounts. Too long for the list is refused by apply(). */
+const fit = (parts: string[]) => parts.join(' + ')
+
+/** The list's quantity column holds 40 characters. */
+export const MAX_QUANTITY = 40
+
+/** A dish name as a note label: commas would split it into several labels ("Kylling, ris og salat"). */
+export const dishLabel = (name: string) =>
+  name
+    .replace(/\s*,\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 
 const COUNT = /^\d+$/
 
@@ -190,7 +203,7 @@ export function addDish(
   const rows = [...list]
   const contributions: Contribution[] = []
   for (const ing of mergeRecipe(ingredients)) {
-    const wanted = [...splitNote(ing.note), dishName.trim()].filter(Boolean)
+    const wanted = [...splitNote(ing.note), dishLabel(dishName)].filter(Boolean)
     const i = rows.findIndex((r) => nameKey(r.name) === nameKey(ing.name))
     if (i >= 0) {
       const row = rows[i]

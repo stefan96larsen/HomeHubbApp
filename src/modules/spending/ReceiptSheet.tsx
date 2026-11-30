@@ -23,6 +23,7 @@ interface Props {
 }
 
 const OTHER = 'other'
+const days = (n: number) => `${n} ${n === 1 ? 'dag' : 'dage'}`
 
 /** "Kvittering": already saved; fix a misread line with a tap, swipe junk away. */
 export function ReceiptSheet({
@@ -69,7 +70,6 @@ export function ReceiptSheet({
           setEditing(null)
         }}
         onBack={() => setEditing(null)}
-        onClose={onClose}
       />
     )
   }
@@ -83,7 +83,7 @@ export function ReceiptSheet({
             <img key={url} src={url} alt={`Kvittering, billede ${i + 1} af ${photos.length}`} loading="lazy" />
           ))}
         </div>
-        <p className="muted tiny">Billedet slettes automatisk om {photoDaysLeft(receipt.created_at, new Date())} dage.</p>
+        <p className="muted tiny">Billedet slettes automatisk om {days(photoDaysLeft(receipt.created_at, new Date()))}.</p>
       </Sheet>
     )
   }
@@ -112,7 +112,7 @@ export function ReceiptSheet({
             <Icon name="image" size={18} />
             {loadingPhotos ? 'Henter…' : 'Se kvitteringen'}
           </Button>
-          <span className="muted tiny">Slettes om {photoDaysLeft(receipt.created_at, new Date())} dage</span>
+          <span className="muted tiny">Slettes om {days(photoDaysLeft(receipt.created_at, new Date()))}</span>
         </div>
       )}
       {warning && (
@@ -126,7 +126,11 @@ export function ReceiptSheet({
           label="Butik"
           value={receipt.store_id ?? OTHER}
           onChange={(v) =>
-            onUpdate(v === OTHER ? { store_id: null } : { store_id: v, store_name: stores.find((s) => s.id === v)?.name ?? null })
+            onUpdate(
+              v === OTHER
+                ? { store_id: null, store_name: null }
+                : { store_id: v, store_name: stores.find((s) => s.id === v)?.name ?? null },
+            )
           }
           options={[
             ...stores.map((s) => ({ value: s.id, label: s.name })),
@@ -201,14 +205,12 @@ function LineEditor({
   onSave,
   onDelete,
   onBack,
-  onClose,
 }: {
   line: SpendingLine
   categories: Category[]
   onSave: (patch: Partial<Pick<SpendingLine, 'name' | 'amount_ore' | 'category_id'>>) => void
   onDelete: () => void
   onBack: () => void
-  onClose: () => void
 }) {
   const [name, setName] = useState(line.name)
   const [amount, setAmount] = useState(krInput(line.amount_ore))
@@ -217,13 +219,9 @@ function LineEditor({
   return (
     <Sheet
       title="Ret linje"
-      onClose={onClose}
-      headerExtra={
-        <Button variant="ghost" size="sm" onClick={onBack}>
-          <Icon name="chevron-left" size={16} strokeWidth={2.2} />
-          Tilbage
-        </Button>
-      }
+      // Closing goes back to the receipt; "Færdig" here used to close everything and drop the edit.
+      closeLabel="Tilbage"
+      onClose={onBack}
       footer={
         <>
           <Button variant="danger" onClick={onDelete}>

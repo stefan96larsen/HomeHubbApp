@@ -10,7 +10,7 @@ import { periodRange, previousToDate, summarise, totalIn, type PeriodKind } from
 import { formatKr } from './receipt'
 import { ReceiptRow } from './ReceiptRow'
 import { ReceiptSheet } from './ReceiptSheet'
-import type { PaymentCard, SpendingReceipt } from './types'
+import type { PaymentCard, SpendingLine, SpendingReceipt } from './types'
 import { useSpending } from './useSpending'
 
 const PERIODS: { value: PeriodKind; label: string }[] = [
@@ -49,6 +49,13 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const cardFilter = validFilter(cardFilterRaw, s.cards)
   /** The card sheet: a card to change, 'new', or closed. */
   const [cardSheet, setCardSheet] = useState<PaymentCard | 'new' | null>(null)
+  /** The last deleted receipt line, offered back with "Fortryd" for a few seconds. */
+  const [deletedLine, setDeletedLine] = useState<SpendingLine | null>(null)
+  useEffect(() => {
+    if (!deletedLine) return
+    const t = window.setTimeout(() => setDeletedLine(null), 5000)
+    return () => window.clearTimeout(t)
+  }, [deletedLine])
   const cameraRef = useRef<HTMLInputElement>(null)
   const libraryRef = useRef<HTMLInputElement>(null)
 
@@ -87,10 +94,25 @@ export function SpendingPage({ householdId }: ModuleProps) {
     }
   }
 
+  /** The read in progress; "Annuller" aborts it so nothing is saved and a new scan isn't disturbed. */
+  const readingRef = useRef<AbortController | null>(null)
+  const closeCapture = () => {
+    readingRef.current?.abort()
+    readingRef.current = null
+    setCapture(null)
+  }
   const read = async () => {
     if (!capture) return
+    const ctrl = new AbortController()
+    readingRef.current = ctrl
     setCapture({ ...capture, reading: true, error: null })
-    const result = await s.readReceipt(capture.photos, capture.cardId)
+    const result = await s.readReceipt(capture.photos, capture.cardId, ctrl.signal)
+    if (ctrl.signal.aborted) {
+      // Cancelled after the reader had answered: it was already saving, so say so rather than hide it.
+      if ('receipt' in result) setNotice('Kvitteringen nåede at blive gemt. Du finder den under Alle kvitteringer.')
+      return
+    }
+    readingRef.current = null
     if ('receipt' in result) {
       setCapture(null)
       setOpenId(result.receipt.id)
@@ -105,7 +127,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
     } else if (result.existingId) {
       setCapture(null)
       setOpenId(result.existingId)
-      setNotice(result.error)
+      setSheetWarning(result.error) // shown inside the receipt that opens, so it isn't mistaken for the new scan
     } else {
       setCapture((c) => (c ? { ...c, reading: false, error: result.error } : c))
     }
@@ -270,7 +292,18 @@ export function SpendingPage({ householdId }: ModuleProps) {
         }}
       />
 
-      {!capture && !open && notice && <Toast message={notice} />}
+      {deletedLine ? (
+        <Toast
+          message="Linjen er slettet"
+          actionLabel="Fortryd"
+          onAction={() => {
+            reportInSheet(s.restoreLine(deletedLine))
+            setDeletedLine(null)
+          }}
+        />
+      ) : (
+        notice && <Toast message={notice} />
+      )}
 
       {capture && (
         <CaptureSheet
@@ -283,7 +316,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
           onCard={(cardId) => setCapture((c) => (c ? { ...c, cardId } : c))}
           onRemovePhoto={(i) => setCapture((c) => (c ? { ...c, photos: c.photos.filter((_, j) => j !== i), error: null } : c))}
           onRead={() => void read()}
-          onClose={() => setCapture(null)}
+          onClose={closeCapture}
         />
       )}
 
@@ -332,7 +365,13 @@ export function SpendingPage({ householdId }: ModuleProps) {
           onPhotos={s.photoUrls}
           onUpdate={(patch) => reportInSheet(s.updateReceipt(open.id, patch))}
           onUpdateLine={(line, patch) => reportInSheet(s.updateLine(line, patch))}
-          onDeleteLine={(line) => reportInSheet(s.deleteLine(line))}
+          onDeleteLine={(line) => {
+            // "Fortryd" only once the delete is saved: an earlier restore would clash with it.
+            void s.deleteLine(line).then((err) => {
+              if (err) reportInSheet(Promise.resolve(err))
+              else setDeletedLine(line)
+            })
+          }}
           onDelete={() => {
             setOpenId(null)
             report(s.deleteReceipt(open.id))

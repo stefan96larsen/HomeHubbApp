@@ -46,6 +46,27 @@ export function useShopping(householdId: string | null, userId: string | null) {
   }, [serverItems])
   /** The running flush, shared: a second caller (pull to refresh) waits for it instead of skipping. */
   const flushingRef = useRef<Promise<void> | null>(null)
+  /** Retry after the server refused a change for a passing reason (weak signal): backs off 2 s → 30 s. */
+  /** The latest flush(), for the retry timer (set after flush is created below). */
+  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve())
+  /** False once the page is gone: a drain still waiting on the network must not schedule retries for a dead copy. */
+  const aliveRef = useRef(true)
+  const retryRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; delay: number }>({ timer: null, delay: 2000 })
+  /**
+   * Realtime changes with a sequence number. A refetch that started before a change arrived
+   * returns the older state; the changes it missed are applied again on top of it.
+   */
+  const liveRef = useRef<{ seq: number; apply: (list: ShoppingItem[]) => ShoppingItem[] }[]>([])
+  const seqRef = useRef(0)
+  /** Start sequence of every fetch still running: events are kept until the oldest of them has used them. */
+  const fetchStartsRef = useRef<number[]>([])
+  const live = useCallback((apply: (list: ShoppingItem[]) => ShoppingItem[]) => {
+    seqRef.current += 1
+    if (fetchStartsRef.current.length) liveRef.current = [...liveRef.current, { seq: seqRef.current, apply }]
+    setServerItems(apply)
+  }, [])
+  /** Changes the server refused for good (not a network problem): the page tells the user. */
+  const [dropped, setDropped] = useState(0)
 
   // Persist the offline copy.
   useEffect(() => save(itemsCacheKey(key), serverItems), [key, serverItems])
@@ -59,7 +80,15 @@ export function useShopping(householdId: string | null, userId: string | null) {
   // ---------------------------------------------------------------- fetching
   const fetchAll = useCallback(async () => {
     if (!householdId) return
-    const [items, cats, hist, shops, favs, defs] = await Promise.all([
+    const startSeq = seqRef.current
+    fetchStartsRef.current = [...fetchStartsRef.current, startSeq]
+    const done = () => {
+      const i = fetchStartsRef.current.indexOf(startSeq)
+      fetchStartsRef.current = fetchStartsRef.current.filter((_, j) => j !== i)
+      const oldest = Math.min(...fetchStartsRef.current)
+      liveRef.current = liveRef.current.filter((e) => e.seq > oldest) // empty when no fetch is left (min of [] = Infinity)
+    }
+    const all = await Promise.all([
       supabase.from('shopping_items').select(ITEM_COLUMNS).eq('household_id', householdId).order('created_at'),
       supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId).order('sort_order'),
       supabase
@@ -75,9 +104,13 @@ export function useShopping(householdId: string | null, userId: string | null) {
         .order('sort_order'),
       supabase.from('favorites').select('id, household_id, name, name_key, sort_order').eq('household_id', householdId).order('sort_order'),
       supabase.from('item_defaults').select('household_id, name_key, quantity').eq('household_id', householdId),
-    ])
+    ]).catch(() => null) // a thrown network error must still end this fetch's claim on the event log
+    const missed = liveRef.current.filter((e) => e.seq > startSeq)
+    done()
+    if (!all) return
+    const [items, cats, hist, shops, favs, defs] = all
     if (!items.error) {
-      setServerItems(items.data)
+      setServerItems(missed.reduce((list, e) => e.apply(list), items.data as ShoppingItem[]))
       setLoaded(true)
     }
     if (!cats.error) setCategories(cats.data)
@@ -91,36 +124,55 @@ export function useShopping(householdId: string | null, userId: string | null) {
   /** Send the queued writes in order (call flush(), which runs one drain at a time). */
   const drain = useCallback(async () => {
     setFlushing(true)
+    let waiting = false // stopped on a passing error: try again later
     try {
       // After iOS has frozen the app the login token may have expired:
       // getSession() refreshes it first, so the queued writes are accepted.
       if (queueRef.current.length > 0) await supabase.auth.getSession()
-      while (queueRef.current.length > 0) {
-        const op = queueRef.current[0]
-        let error: { code?: string; message?: string } | null = null
-        if (op.kind === 'insert') {
-          const { created_at: _c, updated_at: _u, ...row } = op.item
-          ;({ error } = await supabase.from('shopping_items').upsert(row, { onConflict: 'id', ignoreDuplicates: true }))
-        } else if (op.kind === 'update') {
-          const { id: _id, household_id: _h, created_at: _c, updated_at: _u, added_by: _a, ...patch } = op.patch
-          ;({ error } = await supabase.from('shopping_items').update(patch).eq('id', op.id))
-        } else {
-          ;({ error } = await supabase.from('shopping_items').delete().in('id', op.ids))
+      // Changes queued while we refetch below join this same run (callers get this run's promise).
+      for (;;) {
+        while (queueRef.current.length > 0 && aliveRef.current) {
+          let op = queueRef.current[0]
+          let error = await send(op)
+          // A category deleted on another phone meanwhile: keep the item, without the category.
+          if (error?.code === '23503' && op.kind !== 'delete' && hasCategory(op)) {
+            op = withoutCategory(op)
+            error = await send(op)
+          }
+          if (error && isRetryable(error)) {
+            waiting = true
+            break
+          }
+          if (error) {
+            console.warn('Dropped change the server refused:', error)
+            setDropped((n) => n + 1)
+          }
+          // Move the saved change into the server copy in the same render as it
+          // leaves the queue, so the row never flickers back to its old state
+          // while we wait for the realtime echo / refetch.
+          const saved = op
+          if (!error) setServerItems((list) => applyOps(list, [saved]))
+          const next = queueRef.current.slice(1)
+          queueRef.current = next
+          setQueue(next)
         }
-        if (error && isRetryable(error)) break // try again later
-        if (error) console.warn('Dropped change the server refused:', error)
-        // Move the saved change into the server copy in the same render as it
-        // leaves the queue, so the row never flickers back to its old state
-        // while we wait for the realtime echo / refetch.
-        if (!error) setServerItems((list) => applyOps(list, [op]))
-        const next = queueRef.current.slice(1)
-        queueRef.current = next
-        setQueue(next)
+        if (waiting || !aliveRef.current) break
+        await fetchAll()
+        if (queueRef.current.length === 0) break
       }
     } finally {
       setFlushing(false)
     }
-    if (queueRef.current.length === 0) await fetchAll()
+    const retry = retryRef.current
+    if (retry.timer) clearTimeout(retry.timer)
+    retry.timer = null
+    if (waiting && aliveRef.current) {
+      retry.timer = setTimeout(() => {
+        retry.timer = null
+        void flushRef.current()
+      }, retry.delay)
+      retry.delay = Math.min(retry.delay * 2, 30_000)
+    } else retry.delay = 2000
   }, [fetchAll])
 
   const flush = useCallback((): Promise<void> => {
@@ -132,6 +184,9 @@ export function useShopping(householdId: string | null, userId: string | null) {
     flushingRef.current = run
     return run
   }, [drain])
+  useEffect(() => {
+    flushRef.current = flush
+  }, [flush])
 
   const enqueue = useCallback(
     (op: Op) => {
@@ -146,24 +201,28 @@ export function useShopping(householdId: string | null, userId: string | null) {
   // ---------------------------------------------------------------- lifecycle
   useEffect(() => {
     if (!householdId) return
+    const retry = retryRef.current
+    aliveRef.current = true
     // Async fetch: state is only set after the network call resolves.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchAll().then(() => flush())
 
     const channel = supabase
-      .channel(`shopping:${householdId}`)
+      .channel(`shopping:${householdId}:${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'shopping_items', filter: `household_id=eq.${householdId}` },
         (payload) => {
-          if (payload.eventType === 'DELETE') {
-            const id = (payload.old as { id?: string }).id
-            if (id) setServerItems((list) => list.filter((i) => i.id !== id))
-          } else {
-            setServerItems((list) => upsertById(list, payload.new as ShoppingItem))
-          }
+          if (payload.eventType === 'DELETE') return // handled below
+          const row = payload.new as ShoppingItem
+          live((list) => upsertById(list, row))
         },
       )
+      // Realtime can't filter deletes (the old row carries only its id), so listen to all of them
+      // and drop the ids we have; ids from other households simply match nothing here.
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'shopping_items' }, (payload) => {
+        const id = (payload.old as { id?: string }).id
+        if (id) live((list) => list.filter((i) => i.id !== id))
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'categories', filter: `household_id=eq.${householdId}` }, () => {
         void fetchAll()
       })
@@ -201,8 +260,11 @@ export function useShopping(householdId: string | null, userId: string | null) {
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
       document.removeEventListener('visibilitychange', onVisible)
+      aliveRef.current = false
+      if (retry.timer) clearTimeout(retry.timer)
+      retry.timer = null
     }
-  }, [householdId, fetchAll, flush])
+  }, [householdId, fetchAll, flush, live])
 
   // ---------------------------------------------------------------- actions
   const items = useMemo(() => applyOps(serverItems, queue), [serverItems, queue])
@@ -404,6 +466,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
 
   return {
     loaded,
+    dropped,
     items,
     categories,
     history,
@@ -425,4 +488,27 @@ export function useShopping(householdId: string | null, userId: string | null) {
     defaultFor,
     refresh: fetchAll,
   }
+}
+
+type SendError = { code?: string; message?: string } | null
+
+/** Sends one queued change; resolves with the server's error, if any. */
+async function send(op: Op): Promise<SendError> {
+  if (op.kind === 'insert') {
+    const { created_at: _c, updated_at: _u, ...row } = op.item
+    return (await supabase.from('shopping_items').upsert(row, { onConflict: 'id', ignoreDuplicates: true })).error
+  }
+  if (op.kind === 'update') {
+    const { id: _id, household_id: _h, created_at: _c, updated_at: _u, added_by: _a, ...patch } = op.patch
+    return (await supabase.from('shopping_items').update(patch).eq('id', op.id)).error
+  }
+  return (await supabase.from('shopping_items').delete().in('id', op.ids)).error
+}
+
+const hasCategory = (op: Op) => (op.kind === 'insert' && op.item.category_id !== null) || (op.kind === 'update' && !!op.patch.category_id)
+
+function withoutCategory(op: Op): Op {
+  if (op.kind === 'insert') return { ...op, item: { ...op.item, category_id: null } }
+  if (op.kind === 'update') return { ...op, patch: { ...op.patch, category_id: null } }
+  return op
 }

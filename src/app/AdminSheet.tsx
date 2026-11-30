@@ -273,7 +273,9 @@ function AddSheet({ admin, onDone, onBack }: { admin: Admin; onDone: () => void;
             Lav en ny
           </Button>
         </div>
-        <p className="muted tiny">Giv personen e-mail og adgangskode. De kan logge ind med det samme og skifte adgangskode bagefter.</p>
+        <p className="muted tiny">
+          Giv personen e-mail og adgangskode. De kan logge ind med det samme. Du kan give dem en ny adgangskode her, når som helst.
+        </p>
         {error && <p className="error small">{error}</p>}
       </div>
     </Sheet>

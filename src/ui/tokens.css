@@ -51,7 +51,7 @@
   --text: #1c1c1e;
   --muted: #6e6e73;
   --line: #dcdce1;
-  --accent: #b86e00;
+  --accent: #9a5a00; /* ≥ 4.5:1 on white and on --bg */
   --accent-ink: #ffffff;
   --accent-soft: #fbefdc;
   --warn: #a35a00;
@@ -72,7 +72,7 @@
     --text: #1c1c1e;
     --muted: #6e6e73;
     --line: #dcdce1;
-    --accent: #b86e00;
+    --accent: #9a5a00; /* ≥ 4.5:1 on white and on --bg */
     --accent-ink: #ffffff;
     --accent-soft: #fbefdc;
     --warn: #a35a00;

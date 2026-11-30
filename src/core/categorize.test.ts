@@ -28,6 +28,9 @@ const guess = (item: string, history: HistoryEntry[] = []) =>
 describe('guessCategory', () => {
   it.each([
     ['Bananer', 'Frugt & grønt'],
+    ['Pærer', 'Frugt & grønt'],
+    ['Kikærter', 'Pasta, ris & konserves'],
+    ['Lyspærer', 'Husholdning & rengøring'],
     ['Rugbrød', 'Brød & bagværk'],
     ['Hakket oksekød', 'Kød & fisk'],
     ['Leverpostej', 'Pålæg & færdigretter'],
@@ -87,4 +90,22 @@ describe('parseQuantity', () => {
   ])('"%s" → name "%s", quantity %s', (input, name, quantity) => {
     expect(parseQuantity(input)).toEqual({ name, quantity })
   })
+})
+
+describe('guessCategory: compounds go by their last part', () => {
+  it.each([
+    ['Kartoffelmel', 'Morgenmad & bagning'],
+    ['Appelsinjuice', 'Drikkevarer'],
+    ['Æblejuice', 'Drikkevarer'],
+    ['Rødvin', 'Drikkevarer'],
+    ['Laksefilet', 'Kød & fisk'],
+    ['Piskefløde', 'Mejeri & æg'],
+    ['Hindbærsyltetøj', 'Morgenmad & bagning'],
+    ['Mælkechokolade', 'Snacks & slik'],
+    ['Bananer', 'Frugt & grønt'],
+    ['Pærer', 'Frugt & grønt'],
+    ['Kikærter', 'Pasta, ris & konserves'],
+    ['Lyspærer', 'Husholdning & rengøring'],
+    ['Mælk', 'Mejeri & æg'],
+  ])('%s → %s', (item, cat) => expect(guess(item)).toBe(cat))
 })

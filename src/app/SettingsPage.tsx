@@ -20,6 +20,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
   const { me, members, updateMe, signOut, session, refreshMembers } = useHome()
   const [adminOpen, setAdminOpen] = useState(false)
   const [installOpen, setInstallOpen] = useState(false)
+  const [signOutError, setSignOutError] = useState<string | null>(null)
   const isAdmin = me?.role === 'admin'
   // Only while typing; otherwise the field shows the saved name (it may change from the admin sheet).
   const [draft, setDraft] = useState<string | null>(null)
@@ -101,9 +102,14 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
           <NavRow icon="external" label="Installér på iPhone" onClick={() => setInstallOpen(true)} />
         </Card>
 
-        <Button variant="danger" wide onClick={() => void signOut()}>
+        <Button variant="danger" wide onClick={() => void signOut().then(setSignOutError)}>
           Log ud
         </Button>
+        {signOutError && (
+          <p className="error small" role="alert">
+            {signOutError}
+          </p>
+        )}
       </main>
       {installOpen && (
         <Sheet title="Installér på iPhone" onClose={() => setInstallOpen(false)}>

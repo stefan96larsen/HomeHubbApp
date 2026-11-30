@@ -206,3 +206,20 @@ describe('diffList', () => {
     })
   })
 })
+
+describe('audit fixes (30 Nov 2026)', () => {
+  it('keeps a dish name with a comma as one label that comes off again', () => {
+    let n = 0
+    const id = () => `n${++n}`
+    const { list, contributions } = addDish([], [{ name: 'Ris', quantity: '200 g', note: null }], 'Kylling, ris og salat', [], id)
+    expect(list[0].note).toBe('Kylling ris og salat')
+    const again = addDish(list, [{ name: 'Ris', quantity: '200 g', note: null }], 'Kylling, ris og salat', contributions, id)
+    expect(again.list[0].note).toBe('Kylling ris og salat')
+  })
+  it('never cuts or drops an amount (too long is refused when applying, not silently shortened)', () => {
+    expect(combineQuantity('500 g + 1 pakke + 2 dl + 1 knivspids', '3 fed')).toBe('500 g + 1 pakke + 2 dl + 1 knivspids + 3 fed')
+  })
+  it('adds "1.5 l" and "1,5 l"', () => {
+    expect(combineQuantity('1.5 l', '1,5 l')).toBe('3 l')
+  })
+})

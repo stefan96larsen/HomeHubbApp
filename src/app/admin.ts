@@ -11,10 +11,12 @@ export function generatePassword(
   return Array.from(values, (v) => ALPHABET[v % ALPHABET.length]).join('')
 }
 
-/** "i dag", "i går", "for 5 dage siden", or a date; "aldrig" when never signed in. */
+/** "i dag", "i går", "for 5 dage siden", or a date; "aldrig" when never signed in. Counts calendar days, not 24-hour windows. */
 export function lastSeen(iso: string | null, now: Date): string {
   if (!iso) return 'aldrig'
-  const days = Math.floor((now.getTime() - Date.parse(iso)) / 86_400_000)
+  const then = new Date(iso)
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const days = Math.round((midnight(now) - midnight(then)) / 86_400_000)
   if (!Number.isFinite(days)) return 'aldrig'
   if (days <= 0) return 'i dag'
   if (days === 1) return 'i går'
