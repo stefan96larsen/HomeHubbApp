@@ -7,10 +7,10 @@ import { supabase } from '../../core/supabase'
 import type { Category, Store } from '../../core/types'
 import { PHOTO_BUCKET, PHOTO_MAX_SIDE, PHOTO_QUALITY, photoPath, photosExpired, photosToDelete, type StoredPhoto } from './photos'
 import { cleanReceipt, isDuplicateReceipt, matchStore, plausibleDate } from './receipt'
-import type { ReadReceipt, SpendingLine, SpendingReceipt } from './types'
+import type { PaymentCard, ReadReceipt, SpendingLine, SpendingReceipt } from './types'
 
 const RECEIPT_COLUMNS =
-  'id, household_id, store_id, store_name, bought_on, total_ore, created_at, photo_paths, lines:spending_lines(id, receipt_id, position, name, raw_text, quantity, unit, amount_ore, category_id)'
+  'id, household_id, store_id, store_name, bought_on, total_ore, created_at, photo_paths, card_id, lines:spending_lines(id, receipt_id, position, name, raw_text, quantity, unit, amount_ore, category_id)'
 
 /** Result of reading photos: the saved receipt, or a message for the user. */
 export type ReadResult = { receipt: SpendingReceipt; photoSaved: boolean } | { error: string; existingId?: string }
@@ -23,8 +23,13 @@ export type ReadResult = { receipt: SpendingReceipt; photoSaved: boolean } | { e
 export function useSpending(householdId: string) {
   // Receipts cached by an older app version have no photo_paths yet.
   const [receipts, setReceipts] = useState<SpendingReceipt[]>(() =>
-    load<SpendingReceipt[]>(`receipts:${householdId}`, []).map((r) => ({ ...r, photo_paths: r.photo_paths ?? [] })),
+    load<SpendingReceipt[]>(`receipts:${householdId}`, []).map((r) => ({
+      ...r,
+      photo_paths: r.photo_paths ?? [],
+      card_id: r.card_id ?? null,
+    })),
   )
+  const [cards, setCards] = useState<PaymentCard[]>(() => load(`spending-cards:${householdId}`, []))
   const [categories, setCategories] = useState<Category[]>(() => load(`spending-categories:${householdId}`, []))
   const [stores, setStores] = useState<Store[]>(() => load(`spending-stores:${householdId}`, []))
   const [loaded, setLoaded] = useState(() => load<SpendingReceipt[] | null>(`receipts:${householdId}`, null) !== null)
@@ -32,6 +37,7 @@ export function useSpending(householdId: string) {
   useEffect(() => save(`receipts:${householdId}`, receipts), [householdId, receipts])
   useEffect(() => save(`spending-categories:${householdId}`, categories), [householdId, categories])
   useEffect(() => save(`spending-stores:${householdId}`, stores), [householdId, stores])
+  useEffect(() => save(`spending-cards:${householdId}`, cards), [householdId, cards])
 
   /**
    * Photos are kept 30 days. Once per app start, whoever opens Forbrug sweeps the household's
@@ -97,7 +103,7 @@ export function useSpending(householdId: string) {
   }, [householdId])
 
   const fetchAll = useCallback(async () => {
-    const [r, c, s] = await Promise.all([
+    const [r, c, s, k] = await Promise.all([
       supabase
         .from('spending_receipts')
         .select(RECEIPT_COLUMNS)
@@ -111,17 +117,29 @@ export function useSpending(householdId: string) {
         .select('id, household_id, name, category_order, sort_order')
         .eq('household_id', householdId)
         .order('sort_order'),
+      supabase
+        .from('payment_cards')
+        .select('id, household_id, name, is_default, sort_order')
+        .eq('household_id', householdId)
+        .order('sort_order')
+        .order('created_at'),
     ])
     if (!r.error) {
       const rows = r.data as unknown as SpendingReceipt[]
       setReceipts(
-        rows.map((x) => ({ ...x, photo_paths: x.photo_paths ?? [], lines: [...x.lines].sort((a, b) => a.position - b.position) })),
+        rows.map((x) => ({
+          ...x,
+          photo_paths: x.photo_paths ?? [],
+          card_id: x.card_id ?? null,
+          lines: [...x.lines].sort((a, b) => a.position - b.position),
+        })),
       )
       setLoaded(true)
       void sweepPhotos()
     }
     if (!c.error) setCategories(c.data)
     if (!s.error) setStores(s.data)
+    if (!k.error) setCards(k.data)
   }, [householdId, sweepPhotos])
 
   useEffect(() => {
@@ -184,7 +202,7 @@ export function useSpending(householdId: string) {
 
   /** Send 1–4 photos of one receipt to the reader, clean the result and save it. */
   const readReceipt = useCallback(
-    async (images: string[]): Promise<ReadResult> => {
+    async (images: string[], cardId: string | null): Promise<ReadResult> => {
       if (!navigator.onLine) return { error: 'Det kræver internet at læse en kvittering.' }
       const { data } = await supabase.auth.getSession()
       const token = data.session?.access_token
@@ -215,6 +233,7 @@ export function useSpending(householdId: string) {
         bought_on: plausibleDate(clean.bought_on, new Date()),
         total_ore: clean.total_ore,
         photo_paths: [],
+        card_id: cardId && cards.some((c) => c.id === cardId) ? cardId : null,
       }
       const dup = receipts.find((r) => isDuplicateReceipt([r], receipt))
       if (dup) return { error: 'Kvitteringen findes allerede.', existingId: dup.id }
@@ -247,11 +266,11 @@ export function useSpending(householdId: string) {
       }
       return { receipt: full, photoSaved: photo_paths.length > 0 }
     },
-    [householdId, categories, stores, receipts, settle, keepPhotos],
+    [householdId, categories, stores, cards, receipts, settle, keepPhotos],
   )
 
   const updateReceipt = useCallback(
-    async (id: string, patch: Partial<Pick<SpendingReceipt, 'store_id' | 'store_name' | 'bought_on' | 'total_ore'>>) => {
+    async (id: string, patch: Partial<Pick<SpendingReceipt, 'store_id' | 'store_name' | 'bought_on' | 'total_ore' | 'card_id'>>) => {
       setReceipts((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r)))
       const { error } = await supabase.from('spending_receipts').update(patch).eq('id', id)
       return settle(error)
@@ -294,8 +313,61 @@ export function useSpending(householdId: string) {
     [settle],
   )
 
+  /** Makes one card the default (null: no default), all in one database step. */
+  const setDefaultCard = useCallback(
+    async (id: string | null): Promise<string | null> => {
+      setCards((list) => list.map((c) => ({ ...c, is_default: c.id === id })))
+      const { error } = await supabase.rpc('spending_set_default_card', { p_household: householdId, p_card: id })
+      return settle(error)
+    },
+    [householdId, settle],
+  )
+
+  /** A new card; the first one becomes the default by itself. */
+  const addCard = useCallback(
+    async (name: string, makeDefault: boolean): Promise<string | null> => {
+      const card: PaymentCard = {
+        id: crypto.randomUUID(),
+        household_id: householdId,
+        name,
+        is_default: false,
+        sort_order: cards.length ? Math.max(...cards.map((c) => c.sort_order)) + 1 : 0,
+      }
+      setCards((list) => [...list, card])
+      const { error } = await supabase.from('payment_cards').insert(card)
+      if (error) return cardError(await settle(error), error)
+      return makeDefault || cards.length === 0 ? setDefaultCard(card.id) : null
+    },
+    [householdId, cards, settle, setDefaultCard],
+  )
+
+  const renameCard = useCallback(
+    async (id: string, name: string): Promise<string | null> => {
+      setCards((list) => list.map((c) => (c.id === id ? { ...c, name } : c)))
+      const { error } = await supabase.from('payment_cards').update({ name }).eq('id', id)
+      return error ? cardError(await settle(error), error) : null
+    },
+    [settle],
+  )
+
+  /** Deletes a card; its receipts stay and simply lose the card (the database clears card_id). */
+  const deleteCard = useCallback(
+    async (id: string): Promise<string | null> => {
+      setCards((list) => list.filter((c) => c.id !== id))
+      setReceipts((list) => list.map((r) => (r.card_id === id ? { ...r, card_id: null } : r)))
+      const { error } = await supabase.from('payment_cards').delete().eq('id', id)
+      return settle(error)
+    },
+    [settle],
+  )
+
   return {
     loaded,
+    cards,
+    addCard,
+    renameCard,
+    setDefaultCard,
+    deleteCard,
     receipts,
     categories,
     stores,
@@ -307,4 +379,9 @@ export function useSpending(householdId: string) {
     deleteLine,
     refresh: fetchAll,
   }
+}
+
+/** settle()'s message, but in words for the unique-name rule (online only: offline keeps settle's message). */
+function cardError(settled: string | null, error: { code?: string; message: string }): string | null {
+  return navigator.onLine && error.code === '23505' ? 'Der findes allerede et kort med det navn.' : settled
 }

@@ -23,6 +23,12 @@ Hard constraint: **no paid Apple Developer account** → no App Store / TestFlig
 - **Stefan is the owner**: decides features and priorities. **Claude orchestrates the tech stack**: designs, builds, reviews and
   **merges PRs itself** when CI + Cloudflare checks are green and the review (incl. bot reviewers' findings) is addressed;
   `main` deploys automatically. No owner approval needed for routine merges.
+- **Review loop (owner's request 30 Nov 2026: quality without the waiting):** (1) before the PR, `npm run check` + Playwright
+  screenshots while **one fresh review agent** reads the diff against the review guidelines below and reports only real
+  findings (concrete failure scenario, no nits); fix them in one batch. (2) Open the PR; Copilot reviews **once**. Fix its
+  findings in one commit, reply + resolve the threads, then merge when the checks are green; **no re-review for small
+  fixes**. A second Copilot round only after a large rework or a fix touching security/data loss. New "previously missed"
+  mediums on unchanged code: fix in the same commit if quick, otherwise note them as follow-ups instead of another round.
 - **Draw the owner in** (message him, don't just log it) for: security issues or suspected data exposure; risk of data loss;
   free-tier limits getting close (Supabase DB/storage/egress, Workers AI daily neurons, Cloudflare builds/requests, GitHub
   Actions minutes); outages or a broken deploy on `main`; anything that would cost money; irreversible actions (dropping

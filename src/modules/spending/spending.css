@@ -199,6 +199,10 @@
 
 /* ---------- receipt sheet ---------- */
 .spending-receipt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
   margin: -0.4rem 0 -0.2rem -0.25rem;
 }
 .spending-pair {
@@ -264,4 +268,19 @@
   height: auto;
   border-radius: 10px;
   background: var(--surface-2);
+}
+
+/* ---------- payment cards ---------- */
+.spending-filter {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: -0.5rem;
+}
+.spending-paid-with {
+  display: grid;
+  gap: 0.4rem;
+}
+.spending-card-form {
+  display: grid;
+  gap: 1rem;
 }

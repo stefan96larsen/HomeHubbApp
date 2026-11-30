@@ -1,4 +1,6 @@
-import { Button, EmptyState, Icon, IconButton, Sheet } from '../../ui'
+import { Button, Chips, EmptyState, Icon, IconButton, Sheet } from '../../ui'
+import { NO_CARD } from './cards'
+import type { PaymentCard } from './types'
 
 export const MAX_PHOTOS = 4
 
@@ -8,6 +10,10 @@ interface Props {
   error: string | null
   onAddPhoto: () => void
   onRemovePhoto: (index: number) => void
+  cards: PaymentCard[]
+  /** The card it was paid with (null: none). */
+  cardId: string | null
+  onCard: (id: string | null) => void
   onRead: () => void
   onClose: () => void
 }
@@ -17,7 +23,7 @@ interface Props {
  * A short receipt is one photo; a long one is photographed top to bottom in
  * a few overlapping parts.
  */
-export function CaptureSheet({ photos, reading, error, onAddPhoto, onRemovePhoto, onRead, onClose }: Props) {
+export function CaptureSheet({ photos, reading, error, onAddPhoto, onRemovePhoto, cards, cardId, onCard, onRead, onClose }: Props) {
   return (
     <Sheet
       title="Ny kvittering"
@@ -65,6 +71,18 @@ export function CaptureSheet({ photos, reading, error, onAddPhoto, onRemovePhoto
               </button>
             )}
           </div>
+          {cards.length > 0 && (
+            <div className="spending-paid-with">
+              <span className="muted small">Betalt med</span>
+              <Chips
+                label="Betalt med"
+                layout="wrap"
+                value={cardId ?? NO_CARD}
+                onChange={(v) => onCard(v === NO_CARD ? null : v)}
+                options={[...cards.map((c) => ({ value: c.id, label: c.name })), { value: NO_CARD, label: 'Intet kort' }]}
+              />
+            </div>
+          )}
           <p className="muted tiny">Lang kvittering? Tag op til {MAX_PHOTOS} billeder oppefra og ned, så de overlapper lidt.</p>
           <p className="muted tiny">
             Billedet gemmes i 30 dage, så I kan se kvitteringen igen, og kun jeres husstand kan se det. Kortnumre, medlemsnumre og navne

@@ -3,17 +3,19 @@ import type { Category, Store } from '../../core/types'
 import { Button, Dropdown, Field, Icon, SelectField, Sheet, SwipeRow } from '../../ui'
 import { photoDaysLeft, photosExpired } from './photos'
 import { formatKr, krInput, lineGap, parseKr } from './receipt'
-import type { SpendingLine, SpendingReceipt } from './types'
+import { NO_CARD } from './cards'
+import type { PaymentCard, SpendingLine, SpendingReceipt } from './types'
 
 interface Props {
   receipt: SpendingReceipt
   stores: Store[]
+  cards: PaymentCard[]
   categories: Category[]
   /** Shown at the top, e.g. when the photo copy couldn't be saved. */
   warning?: string | null
   /** Short-lived links for the stored photos. */
   onPhotos: (paths: string[]) => Promise<string[] | { error: string }>
-  onUpdate: (patch: Partial<Pick<SpendingReceipt, 'store_id' | 'store_name' | 'bought_on' | 'total_ore'>>) => void
+  onUpdate: (patch: Partial<Pick<SpendingReceipt, 'store_id' | 'store_name' | 'bought_on' | 'total_ore' | 'card_id'>>) => void
   onUpdateLine: (line: SpendingLine, patch: Partial<Pick<SpendingLine, 'name' | 'amount_ore' | 'category_id'>>) => void
   onDeleteLine: (line: SpendingLine) => void
   onDelete: () => void
@@ -26,6 +28,7 @@ const OTHER = 'other'
 export function ReceiptSheet({
   receipt,
   stores,
+  cards,
   categories,
   warning,
   onPhotos,
@@ -130,6 +133,14 @@ export function ReceiptSheet({
             { value: OTHER, label: receipt.store_id ? 'Anden butik' : receipt.store_name || 'Anden butik' },
           ]}
         />
+        {cards.length > 0 && (
+          <Dropdown
+            label="Betalt med"
+            value={receipt.card_id ?? NO_CARD}
+            onChange={(v) => onUpdate({ card_id: v === NO_CARD ? null : v })}
+            options={[...cards.map((c) => ({ value: c.id, label: c.name })), { value: NO_CARD, label: 'Intet kort' }]}
+          />
+        )}
       </div>
       <div className="spending-pair">
         <Field
