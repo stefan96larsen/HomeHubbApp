@@ -3,6 +3,7 @@ import { useHome } from '../core/home'
 import type { ModuleProps } from '../core/module'
 import { getTheme, setTheme, type Theme } from '../core/theme'
 import { Avatar, Button, Card, Field, Icon, MEMBER_COLORS, Segmented } from '../ui'
+import { AdminSheet } from './AdminSheet'
 import { MODULES } from './modules'
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -13,81 +14,99 @@ const THEMES: { value: Theme; label: string }[] = [
 
 /** General settings, followed by each module's own settings cards. */
 export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: () => void }) {
-  const { me, members, updateMe, signOut, session } = useHome()
-  const [name, setName] = useState(me?.display_name ?? '')
+  const { me, members, updateMe, signOut, session, refreshMembers } = useHome()
+  const [adminOpen, setAdminOpen] = useState(false)
+  const isAdmin = me?.role === 'admin'
+  // Only while typing; otherwise the field shows the saved name (it may change from the admin sheet).
+  const [draft, setDraft] = useState<string | null>(null)
+  const name = draft ?? me?.display_name ?? ''
   const [status, setStatus] = useState<string | null>(null)
   const [theme, setThemeState] = useState<Theme>(getTheme)
 
   const saveName = async () => {
     const trimmed = name.trim()
-    if (!trimmed || trimmed === me?.display_name) return
+    setDraft(null)
+    if (draft === null || !trimmed || trimmed === me?.display_name) return
     const err = await updateMe({ display_name: trimmed })
     setStatus(err ? `Kunne ikke gemme: ${err}` : 'Gemt')
   }
 
   return (
-    <main className="app-settings">
-      <Button variant="ghost" size="sm" className="app-settings__back" onClick={onBack}>
-        <Icon name="chevron-left" size={18} strokeWidth={2.2} />
-        Tilbage
-      </Button>
+    <>
+      <main className="app-settings">
+        <Button variant="ghost" size="sm" className="app-settings__back" onClick={onBack}>
+          <Icon name="chevron-left" size={18} strokeWidth={2.2} />
+          Tilbage
+        </Button>
 
-      <Card title="Dig">
-        <Field label="Dit navn" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} onBlur={() => void saveName()} />
-        <div className="app-swatches" role="radiogroup" aria-label="Din farve">
-          {MEMBER_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={me?.color === c}
-              aria-label={`Farve ${c}`}
-              className={`app-swatch${me?.color === c ? ' is-active' : ''}`}
-              onClick={() => void updateMe({ color: c }).then((err) => setStatus(err ?? 'Gemt'))}
-            >
-              <Avatar member={{ display_name: ' ', color: c }} size="lg" />
-            </button>
-          ))}
-        </div>
-        {status && <p className="muted small">{status}</p>}
-        <p className="muted small">Logget ind som {session?.user.email}</p>
-      </Card>
+        <Card title="Dig">
+          <Field label="Dit navn" value={name} onChange={(e) => setDraft(e.target.value)} maxLength={40} onBlur={() => void saveName()} />
+          <div className="app-swatches" role="radiogroup" aria-label="Din farve">
+            {MEMBER_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={me?.color === c}
+                aria-label={`Farve ${c}`}
+                className={`app-swatch${me?.color === c ? ' is-active' : ''}`}
+                onClick={() => void updateMe({ color: c }).then((err) => setStatus(err ?? 'Gemt'))}
+              >
+                <Avatar member={{ display_name: ' ', color: c }} size="lg" />
+              </button>
+            ))}
+          </div>
+          {status && <p className="muted small">{status}</p>}
+          <p className="muted small">Logget ind som {session?.user.email}</p>
+        </Card>
 
-      <Card title="Udseende">
-        <Segmented
-          label="Udseende"
-          options={THEMES}
-          value={theme}
-          onChange={(t) => {
-            setTheme(t)
-            setThemeState(t)
-          }}
-        />
-      </Card>
+        <Card title="Udseende">
+          <Segmented
+            label="Udseende"
+            options={THEMES}
+            value={theme}
+            onChange={(t) => {
+              setTheme(t)
+              setThemeState(t)
+            }}
+          />
+        </Card>
 
-      <Card title="Familie" hint="Nye familiemedlemmer oprettes i Supabase (se README).">
-        <ul className="app-members">
-          {members.map((m) => (
-            <li key={m.user_id}>
-              <Avatar member={m} />
-              {m.display_name}
-              {m.user_id === me?.user_id && <span className="muted small"> (dig)</span>}
-            </li>
-          ))}
-        </ul>
-      </Card>
+        <Card title="Familie" hint={isAdmin ? undefined : 'Spørg administratoren, hvis noget skal ændres.'}>
+          <ul className="app-members">
+            {members.map((m) => (
+              <li key={m.user_id}>
+                <Avatar member={m} />
+                {m.display_name}
+                {m.user_id === me?.user_id && <span className="muted small"> (dig)</span>}
+                {m.role === 'admin' && <span className="app-admin-badge">Admin</span>}
+              </li>
+            ))}
+          </ul>
+          {isAdmin && (
+            <Button wide onClick={() => setAdminOpen(true)}>
+              <Icon name="people" size={18} />
+              Administrér familien
+            </Button>
+          )}
+        </Card>
 
-      {MODULES.map((m) => m.Settings && <m.Settings key={m.id} householdId={householdId} />)}
+        {MODULES.map((m) => m.Settings && <m.Settings key={m.id} householdId={householdId} />)}
 
-      <Card title="Installér på iPhone">
-        <p className="small">
-          Åbn siden i <b>Safari</b>, tryk på <b>Del</b> og vælg <b>Føj til hjemmeskærm</b>. Åbn derefter HomeHubb fra det nye ikon.
-        </p>
-      </Card>
+        <Card title="Installér på iPhone">
+          <p className="small">
+            Åbn siden i <b>Safari</b>, tryk på <b>Del</b> og vælg <b>Føj til hjemmeskærm</b>. Åbn derefter HomeHubb fra det nye ikon.
+          </p>
+        </Card>
 
-      <Button variant="danger" wide onClick={() => void signOut()}>
-        Log ud
-      </Button>
-    </main>
+        <Button variant="danger" wide onClick={() => void signOut()}>
+          Log ud
+        </Button>
+      </main>
+      {/* Outside <main>: the page's slide-in transform would offset a fixed sheet. */}
+      {adminOpen && isAdmin && me && (
+        <AdminSheet meId={me.user_id} onChanged={() => void refreshMembers()} onClose={() => setAdminOpen(false)} />
+      )}
+    </>
   )
 }

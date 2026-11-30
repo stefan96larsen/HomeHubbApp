@@ -47,7 +47,7 @@ The database (tables, security rules, stores, categories) is already set up — 
 
 1. **Turn off public sign-ups** so only your family can have accounts:
    Supabase dashboard → **Authentication → Sign In / Providers** → turn off **Allow new users to sign up** → Save.
-2. **Add each family member:** **Authentication → Users → Add user → Create new user**.
+2. **Add each family member:** **Settings → **Administrér familien** → **Tilføj person** in the app (admin only), or Authentication → Users → Add user → Create new user**.
    Enter their email and a password, and tick **Auto Confirm User**.
    They join the family automatically; their name is taken from the email (e.g. `anna@…` → "Anna") and can be changed in the app under Settings.
 

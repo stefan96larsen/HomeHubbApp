@@ -8,6 +8,8 @@ export interface Member {
   household_id: string
   display_name: string
   color: string
+  /** "admin" can manage the family's accounts (Settings → Administrér familien). Missing in old caches. */
+  role?: 'admin' | 'member'
 }
 
 export interface Category {
