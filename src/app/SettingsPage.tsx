@@ -17,13 +17,16 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
   const { me, members, updateMe, signOut, session, refreshMembers } = useHome()
   const [adminOpen, setAdminOpen] = useState(false)
   const isAdmin = me?.role === 'admin'
-  const [name, setName] = useState(me?.display_name ?? '')
+  // Only while typing; otherwise the field shows the saved name (it may change from the admin sheet).
+  const [draft, setDraft] = useState<string | null>(null)
+  const name = draft ?? me?.display_name ?? ''
   const [status, setStatus] = useState<string | null>(null)
   const [theme, setThemeState] = useState<Theme>(getTheme)
 
   const saveName = async () => {
     const trimmed = name.trim()
-    if (!trimmed || trimmed === me?.display_name) return
+    setDraft(null)
+    if (draft === null || !trimmed || trimmed === me?.display_name) return
     const err = await updateMe({ display_name: trimmed })
     setStatus(err ? `Kunne ikke gemme: ${err}` : 'Gemt')
   }
@@ -37,7 +40,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
         </Button>
 
         <Card title="Dig">
-          <Field label="Dit navn" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} onBlur={() => void saveName()} />
+          <Field label="Dit navn" value={name} onChange={(e) => setDraft(e.target.value)} maxLength={40} onBlur={() => void saveName()} />
           <div className="app-swatches" role="radiogroup" aria-label="Din farve">
             {MEMBER_COLORS.map((c) => (
               <button

@@ -17,6 +17,8 @@ const secretKey =
 const admin = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
 
 const MAX_BODY = 10_000
+const LAST_ADMIN = /keep an admin|last_admin/i
+const KEEP_ADMIN = 'Familien skal have mindst én administrator.'
 
 function reply(body: unknown, status: number, origin: string | null) {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'Origin' }
@@ -126,14 +128,29 @@ Deno.serve(async (req) => {
 
   if (a.action === 'set_role') {
     const { error } = await admin.from('members').update({ role: a.role }).eq('user_id', a.user_id).eq('household_id', household)
-    if (error) return reply({ error: 'Kunne ikke skifte rolle.' }, 502, origin)
+    // The database keeps an admin even when two admins act at once (trigger members_keep_an_admin).
+    if (error) {
+      const last = LAST_ADMIN.test(`${error.message} ${error.hint ?? ''}`)
+      return reply({ error: last ? KEEP_ADMIN : 'Kunne ikke skifte rolle.' }, last ? 409 : 502, origin)
+    }
     await log('set_role', a.user_id, a.role)
     return reply({ ok: true }, 200, origin)
   }
 
   // remove: the account goes; their member row cascades, their items/receipts keep (added_by -> null).
+  // Supabase won't delete a user who owns Storage objects: their receipt photos go to the admin first.
+  const { error: moveErr } = await admin.rpc('admin_reassign_photos', { p_from: a.user_id, p_to: actor })
+  if (moveErr) return reply({ error: 'Kunne ikke overtage personens kvitteringsbilleder.' }, 502, origin)
   const { error } = await admin.auth.admin.deleteUser(a.user_id)
-  if (error) return reply({ error: 'Kunne ikke fjerne personen.' }, 502, origin)
+  if (error) {
+    // Possibly the last-admin trigger (two admins removing each other at once).
+    const { count } = await admin
+      .from('members')
+      .select('user_id', { count: 'exact', head: true })
+      .eq('household_id', household)
+      .eq('role', 'admin')
+    return reply({ error: count !== null && count <= 1 ? KEEP_ADMIN : 'Kunne ikke fjerne personen.' }, 502, origin)
+  }
   await log('remove', a.user_id)
   return reply({ ok: true }, 200, origin)
 })
