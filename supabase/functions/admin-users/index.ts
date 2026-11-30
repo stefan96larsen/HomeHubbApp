@@ -105,6 +105,8 @@ Deno.serve(async (req) => {
       password: a.password,
       email_confirm: true,
       user_metadata: { name: a.display_name },
+      // Blocked from signing in until we have checked which family the sign-up trigger put them in.
+      ban_duration: '876000h',
     })
     if (error) {
       await failed(entry, 'create')
@@ -117,8 +119,11 @@ Deno.serve(async (req) => {
     }
     // The sign-up trigger adds the person to the family; make sure it is *this* family.
     const { data: row } = await admin.from('members').select('household_id').eq('user_id', data.user.id).maybeSingle()
-    if (!row || row.household_id !== household) {
-      await admin.auth.admin.deleteUser(data.user.id)
+    const unban = row?.household_id === household ? await admin.auth.admin.updateUserById(data.user.id, { ban_duration: 'none' }) : null
+    if (!unban || unban.error) {
+      // Never leave a usable account behind: it stays blocked even if this clean-up fails.
+      const { error: delErr } = await admin.auth.admin.deleteUser(data.user.id)
+      if (delErr) console.error('cleanup of blocked account failed', data.user.id, delErr.message)
       await failed(entry, 'create')
       return reply({ error: 'Kunne ikke knytte personen til familien.' }, 502, origin)
     }
