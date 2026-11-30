@@ -26,7 +26,13 @@ export function PullToRefresh({ onRefresh, children }: Props) {
   useEffect(() => {
     const onStart = (e: TouchEvent) => {
       if (busyRef.current || window.scrollY > 0 || e.touches.length !== 1) return
-      if (e.target instanceof Element && e.target.closest('.ui-sheet, .ui-sortable, input, textarea, select')) return
+      if (e.target instanceof Element) {
+        // Sheets (panel and backdrop), sortable lists and fields have their own gestures.
+        if (e.target.closest('.ui-sheet, .ui-sheet-backdrop, .ui-sortable, input, textarea, select')) return
+        // A nested list that is scrolled down scrolls back up first.
+        for (let el: Element | null = e.target; el && el !== document.body; el = el.parentElement)
+          if (el.scrollTop > 0 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return
+      }
       start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
       pulling.current = false
     }
@@ -44,8 +50,10 @@ export function PullToRefresh({ onRefresh, children }: Props) {
       distance.current = Math.min(MAX, Math.max(0, dy * 0.5))
       setPull(distance.current)
     }
-    const onEnd = () => {
-      const pulled = pulling.current ? distance.current : 0
+    const onEnd = (e: TouchEvent) => {
+      if (busyRef.current) return // only the finished refresh collapses the spinner
+      // A cancelled touch (call, system gesture) abandons the pull instead of committing it.
+      const pulled = pulling.current && e.type === 'touchend' ? distance.current : 0
       start.current = null
       pulling.current = false
       distance.current = 0
