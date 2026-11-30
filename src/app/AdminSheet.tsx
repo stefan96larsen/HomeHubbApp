@@ -63,7 +63,7 @@ export function AdminSheet({ meId, onChanged, onClose }: { meId: string; onChang
         {admin.people?.map((p) => (
           <li key={p.user_id}>
             <button type="button" className="app-admin-row" onClick={() => setView({ kind: 'person', id: p.user_id })}>
-              <Avatar member={p} size="lg" />
+              <Avatar member={p} size="lg" decorative />
               <span className="spacer">
                 <b>
                   {p.display_name}

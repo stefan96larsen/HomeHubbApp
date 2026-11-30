@@ -48,19 +48,24 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
         <Card title="Dig">
           <Field label="Dit navn" value={name} onChange={(e) => setDraft(e.target.value)} maxLength={40} onBlur={() => void saveName()} />
           <div className="app-swatches" role="radiogroup" aria-label="Din farve">
-            {MEMBER_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={me?.color === c}
-                aria-label={`Farve ${c}`}
-                className={`app-swatch${me?.color === c ? ' is-active' : ''}`}
-                onClick={() => void updateMe({ color: c }).then((err) => setStatus(err ?? 'Gemt'))}
-              >
-                <Avatar member={{ display_name: ' ', color: c }} size="lg" />
-              </button>
-            ))}
+            {MEMBER_COLORS.map((c) => {
+              // Everyone is a toast now, so the colour is what tells family members apart: one colour per person.
+              const takenBy = members.find((m) => m.user_id !== me?.user_id && m.color === c)
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={me?.color === c}
+                  aria-label={takenBy ? `Farve ${c}, bruges af ${takenBy.display_name}` : `Farve ${c}`}
+                  disabled={!!takenBy}
+                  className={`app-swatch${me?.color === c ? ' is-active' : ''}${takenBy ? ' is-taken' : ''}`}
+                  onClick={() => void updateMe({ color: c }).then((err) => setStatus(err ?? 'Gemt'))}
+                >
+                  <Avatar member={{ display_name: '', color: c }} size="lg" decorative />
+                </button>
+              )
+            })}
           </div>
           {status && <p className="muted small">{status}</p>}
           <p className="muted small">Logget ind som {session?.user.email}</p>
@@ -93,7 +98,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
           <ul className="app-members">
             {members.map((m) => (
               <li key={m.user_id}>
-                <Avatar member={m} />
+                <Avatar member={m} decorative />
                 {m.display_name}
                 {m.user_id === me?.user_id && <span className="muted small"> (dig)</span>}
                 {m.role === 'admin' && <span className="app-admin-badge">Admin</span>}
