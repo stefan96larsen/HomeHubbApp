@@ -20,6 +20,8 @@ export interface SpendingReceipt {
   bought_on: string
   total_ore: number
   created_at: string
+  /** Stored photo copies (bucket receipt-photos), kept 30 days; [] when none or deleted. */
+  photo_paths: string[]
   lines: SpendingLine[]
 }
 

@@ -248,3 +248,20 @@
   font-size: var(--text-label);
   color: var(--muted);
 }
+
+.spending-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+.spending-viewer {
+  display: grid;
+  gap: 0.5rem;
+}
+.spending-viewer img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: var(--surface-2);
+}

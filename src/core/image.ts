@@ -23,14 +23,31 @@ async function decode(file: Blob): Promise<CanvasImageSource & { width: number; 
   }
 }
 
-export async function shrinkImage(file: Blob): Promise<string> {
+async function draw(file: Blob, maxSide: number): Promise<HTMLCanvasElement> {
   const image = await decode(file)
-  const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height))
+  const scale = Math.min(1, maxSide / Math.max(image.width, image.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(image.width * scale)
   canvas.height = Math.round(image.height * scale)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Kunne ikke behandle billedet.')
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/jpeg', QUALITY)
+  return canvas
+}
+
+export async function shrinkImage(file: Blob): Promise<string> {
+  return (await draw(file, MAX_SIDE)).toDataURL('image/jpeg', QUALITY)
+}
+
+/** A smaller JPEG to keep (e.g. a receipt photo for 30 days). */
+export async function shrinkToBlob(file: Blob, maxSide: number, quality: number): Promise<Blob> {
+  const canvas = await draw(file, maxSide)
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Kunne ikke behandle billedet.'))), 'image/jpeg', quality),
+  )
+}
+
+/** A data URI (as sent to the readers) back to a Blob. */
+export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
+  return (await fetch(dataUrl)).blob()
 }

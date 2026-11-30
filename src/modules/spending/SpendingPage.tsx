@@ -38,6 +38,8 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const [openId, setOpenId] = useState<string | null>(null)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  /** Shown inside the receipt that was just scanned (a toast would be hidden behind it). */
+  const [photoWarning, setPhotoWarning] = useState<string | null>(null)
   // The capture session: photos of one receipt, until "Læs kvittering".
   const [capture, setCapture] = useState<{ photos: string[]; reading: boolean; error: string | null } | null>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
@@ -76,6 +78,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
     if ('receipt' in result) {
       setCapture(null)
       setOpenId(result.receipt.id)
+      setPhotoWarning(result.photoSaved ? null : 'Kvitteringen er gemt, men billedet kunne ikke gemmes.')
     } else if (result.existingId) {
       setCapture(null)
       setOpenId(result.existingId)
@@ -229,6 +232,8 @@ export function SpendingPage({ householdId }: ModuleProps) {
           receipt={open}
           stores={s.stores}
           categories={s.categories}
+          warning={photoWarning}
+          onPhotos={s.photoUrls}
           onUpdate={(patch) => report(s.updateReceipt(open.id, patch))}
           onUpdateLine={(line, patch) => report(s.updateLine(line, patch))}
           onDeleteLine={(line) => report(s.deleteLine(line))}
@@ -236,7 +241,10 @@ export function SpendingPage({ householdId }: ModuleProps) {
             setOpenId(null)
             report(s.deleteReceipt(open.id))
           }}
-          onClose={() => setOpenId(null)}
+          onClose={() => {
+            setOpenId(null)
+            setPhotoWarning(null)
+          }}
         />
       )}
     </>

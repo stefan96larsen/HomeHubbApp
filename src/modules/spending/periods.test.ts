@@ -46,6 +46,7 @@ const line = (name: string, ore: number, category_id: string | null): SpendingLi
   category_id,
 })
 const receipt = (bought_on: string, total_ore: number, lines: SpendingLine[]): SpendingReceipt => ({
+  photo_paths: [],
   id: `r${n++}`,
   household_id: 'h',
   store_id: null,
