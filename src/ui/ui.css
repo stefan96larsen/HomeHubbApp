@@ -748,6 +748,72 @@ p {
 .ui-ptr__indicator.is-pulling {
   transition: none; /* follow the finger; animate only when letting go */
 }
+/* ---------- progress steps (long-running work) ---------- */
+.ui-steps ol {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.8rem 0.9rem;
+  list-style: none;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+.ui-steps__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  font-size: var(--text-sub);
+  transition: color 0.2s var(--ease);
+}
+.ui-steps__mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 0.05rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--line);
+  transition:
+    background 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+.ui-steps__item.is-done .ui-steps__mark {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.ui-steps__item.is-active .ui-steps__mark {
+  border-color: transparent;
+}
+.ui-steps__spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-3);
+  border-top-color: var(--accent);
+  animation: ui-spin 0.8s linear infinite;
+}
+.ui-steps__item.is-todo {
+  color: var(--muted);
+}
+.ui-steps__item.is-active .ui-steps__label {
+  font-weight: 600;
+}
+.ui-steps__text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.ui-steps__detail {
+  color: var(--muted);
+  font-size: var(--text-label);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-steps__spinner {
+    animation: none;
+  }
+}
 .sr-only {
   position: absolute;
   width: 1px;

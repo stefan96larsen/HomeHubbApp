@@ -9,8 +9,10 @@ import {
   htmlToText,
   mergeRecipes,
   parseServings,
+  progressLine,
   safeUrl,
   sanitizeRecipe,
+  wantsProgress,
   type ImportedRecipe,
 } from './recipe'
 
@@ -213,5 +215,23 @@ describe('mergeRecipes', () => {
   })
   it('needs at least one ingredient', () => {
     expect(mergeRecipes([r({ steps: ['Bag.'] })])).toBeNull()
+  })
+})
+
+describe('progress stream', () => {
+  it('is only sent to apps that ask for it', () => {
+    expect(wantsProgress('application/x-ndjson')).toBe(true)
+    expect(wantsProgress('application/json, application/x-ndjson;q=0.9')).toBe(true)
+    expect(wantsProgress('Application/X-NDJSON')).toBe(true)
+    expect(wantsProgress('application/json')).toBe(false)
+    expect(wantsProgress('*/*')).toBe(false)
+    expect(wantsProgress(null)).toBe(false)
+  })
+
+  it('writes one JSON object per line', () => {
+    expect(progressLine({ stage: 'fetch', host: 'www.valdemarsro.dk' })).toBe('{"stage":"fetch","host":"www.valdemarsro.dk"}\n')
+    const line = progressLine({ stage: 'error', error: 'Siden svarer ikke.\nPrøv igen.' })
+    expect(line.split('\n')).toHaveLength(2) // a newline inside a message is escaped, never a line break
+    expect(JSON.parse(line)).toEqual({ stage: 'error', error: 'Siden svarer ikke.\nPrøv igen.' })
   })
 })
