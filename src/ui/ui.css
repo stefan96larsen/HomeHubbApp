@@ -181,6 +181,10 @@ p {
   width: 36px;
   height: 36px;
 }
+.ui-avatar--xl {
+  width: 128px;
+  height: 128px;
+}
 
 /* ---------- Mascot (the toast) ---------- */
 .ui-mascot {

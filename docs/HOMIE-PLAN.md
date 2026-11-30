@@ -61,9 +61,9 @@ review agent, Copilot once, merge when green). Tick a phase off here in the PR t
 1. ✅ **Fundament og navn** (S, #21) — warm palette + "Helt sort", rounded titles, name Homie (manifest, title,
    login), toast icon in every size (`docs/brand/` → `scripts/make-icons.sh`), guides, this plan.
 2. ✅ **Toasten i kittet** (M) — `Mascot` with all figures/moods/hat, `--toast-*` tokens, `Avatar` uses it.
-3. **Din figur** (M) — migration: `members.figure_sex` (`mand|kvinde|andet`) + `members.birth_year`
+3. ✅ **Din figur** (M) — migration: `members.figure_sex` (`mand|kvinde|andet`) + `members.birth_year`
    (checked range), extend the column grant (self + admins, like display_name/color); `figureFor` + tests;
-   "Din figur" sheet in Settings (gender segmented, birth-year slider, colour); admins can set it for others.
+   "Din figur" sheet in Settings (gender segmented, birth-year slider, colour). (Admins setting it for others: dropped — every member has their own phone.)
    Same migration (from PR #22 review): **unique (household_id, color)** on `members` so two phones can't
    save the same colour at once (Settings reports the clash), and `handle_new_user` picks a free colour.
    The figure is the visible second cue next to colour in the list rows.

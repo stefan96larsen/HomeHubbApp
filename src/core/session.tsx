@@ -6,6 +6,8 @@ import { hasUnsavedListChanges } from './listCache'
 import { HomeContext } from './home'
 import type { Household, Member } from './types'
 
+const MEMBER_COLUMNS = 'user_id, household_id, display_name, color, role, figure_sex, birth_year'
+
 export function HomeProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(false)
@@ -26,11 +28,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
 
   const refreshMembers = useCallback(async () => {
     if (!userId) return
-    const { data: mine, error } = await supabase
-      .from('members')
-      .select('user_id, household_id, display_name, color, role')
-      .eq('user_id', userId)
-      .maybeSingle()
+    const { data: mine, error } = await supabase.from('members').select(MEMBER_COLUMNS).eq('user_id', userId).maybeSingle()
     if (error) return // offline: keep cached values
     if (!mine) {
       setSetupError('Din konto er ikke knyttet til en husstand endnu.')
@@ -38,11 +36,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
     }
     setSetupError(null)
     const [{ data: all }, { data: hh }] = await Promise.all([
-      supabase
-        .from('members')
-        .select('user_id, household_id, display_name, color, role')
-        .eq('household_id', mine.household_id)
-        .order('created_at'),
+      supabase.from('members').select(MEMBER_COLUMNS).eq('household_id', mine.household_id).order('created_at'),
       supabase.from('households').select('id, name').eq('id', mine.household_id).maybeSingle(),
     ])
     if (all) {
@@ -78,9 +72,14 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   const me = members.find((m) => m.user_id === userId) ?? null
 
   const updateMe = useCallback(
-    async (patch: Partial<Pick<Member, 'display_name' | 'color'>>) => {
+    async (patch: Partial<Pick<Member, 'display_name' | 'color' | 'figure_sex' | 'birth_year'>>) => {
       if (!userId) return 'Ikke logget ind'
       const { error } = await supabase.from('members').update(patch).eq('user_id', userId)
+      // 23505: the colour was taken on another phone a moment ago (unique per household, 0020).
+      if (error?.code === '23505') {
+        await refreshMembers()
+        return 'Den farve er lige blevet valgt af en anden. Vælg en anden.'
+      }
       if (error) return error.message
       await refreshMembers()
       return null

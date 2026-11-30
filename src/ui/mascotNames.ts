@@ -1,5 +1,7 @@
 // Figure names and types for the toast mascot (kept apart from Mascot.tsx for fast refresh).
-export type MascotKind = 'toast' | 'papa' | 'mama' | 'dreng' | 'pige' | 'teen-dreng' | 'teen-pige' | 'baby' | 'bedstefar' | 'bedstemor'
+import type { Figure } from '../core/figure'
+
+export type MascotKind = Figure
 export type MascotMood = 'glad' | 'jubel' | 'sover' | 'braendt'
 export type MascotHat = 'nissehue'
 
