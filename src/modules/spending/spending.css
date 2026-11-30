@@ -151,11 +151,26 @@
   overflow: hidden;
   background: var(--surface-2);
 }
+.spending-photo__open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
 .spending-photo img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top;
   display: block;
+}
+.spending-photo-full {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
 }
 .spending-photo figcaption {
   position: absolute;
@@ -176,6 +191,13 @@
   top: 0;
   right: 0;
   color: var(--on-color);
+}
+/* A dark disc behind the ×, so it shows on a white receipt. */
+.spending-photo__remove svg {
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--backdrop);
 }
 .spending-photo--add {
   border: 1.5px dashed var(--surface-3);

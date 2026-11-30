@@ -5,7 +5,7 @@ import { ArchiveSheet } from './ArchiveSheet'
 import { ALL_CARDS, NO_CARD, defaultCardId, filterByCard, validFilter, type CardFilter } from './cards'
 import { CardSheet } from './CardSheet'
 import { CaptureSheet, MAX_PHOTOS } from './CaptureSheet'
-import { shrinkImage } from '../../core/image'
+import { scanReceipt } from '../../core/image'
 import { periodRange, previousToDate, summarise, totalIn, type PeriodKind } from './periods'
 import { formatKr } from './receipt'
 import { ReceiptRow } from './ReceiptRow'
@@ -82,7 +82,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
     if (!files?.length) return
     const room = MAX_PHOTOS - (capture?.photos.length ?? 0)
     try {
-      const shrunk = await Promise.all([...files].slice(0, room).map((f) => shrinkImage(f)))
+      const shrunk = await Promise.all([...files].slice(0, room).map((f) => scanReceipt(f)))
       setCapture((c) => ({
         photos: [...(c?.photos ?? []), ...shrunk],
         reading: false,
