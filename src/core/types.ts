@@ -1,3 +1,4 @@
+import type { FigureSex } from './figure'
 export interface Household {
   id: string
   name: string
@@ -10,6 +11,9 @@ export interface Member {
   color: string
   /** "admin" can manage the family's accounts (Settings → Administrér familien). Missing in old caches. */
   role?: 'admin' | 'member'
+  /** Toast figure (migration 0020); missing in old caches and until chosen. */
+  figure_sex?: FigureSex | null
+  birth_year?: number | null
 }
 
 export interface Category {

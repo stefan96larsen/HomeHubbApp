@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { useHome } from '../core/home'
 import type { ModuleProps } from '../core/module'
 import { getBlack, getTheme, setBlack, setTheme, type Theme } from '../core/theme'
-import { Avatar, Button, Card, Field, Icon, MEMBER_COLORS, NavRow, Segmented, Sheet, Toggle } from '../ui'
+import { figureFor } from '../core/figure'
+import { Avatar, Button, Card, Field, Icon, MASCOT_NAMES, MEMBER_COLORS, NavRow, Segmented, Sheet, Toggle } from '../ui'
 import { AdminSheet } from './AdminSheet'
+import { FigureSheet } from './FigureSheet'
 import { MODULES } from './modules'
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -20,6 +22,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
   const { me, members, updateMe, signOut, session, refreshMembers } = useHome()
   const [adminOpen, setAdminOpen] = useState(false)
   const [installOpen, setInstallOpen] = useState(false)
+  const [figureOpen, setFigureOpen] = useState(false)
   const [signOutError, setSignOutError] = useState<string | null>(null)
   const isAdmin = me?.role === 'admin'
   // Only while typing; otherwise the field shows the saved name (it may change from the admin sheet).
@@ -46,11 +49,16 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
         </Button>
 
         <Card title="Dig">
+          <NavRow
+            label="Din figur"
+            value={me?.figure_sex && me.birth_year ? MASCOT_NAMES[figureFor(me.figure_sex, me.birth_year, new Date())] : 'Vælg'}
+            onClick={() => setFigureOpen(true)}
+          />
           <Field label="Dit navn" value={name} onChange={(e) => setDraft(e.target.value)} maxLength={40} onBlur={() => void saveName()} />
           <div className="app-swatches" role="radiogroup" aria-label="Din farve">
             {MEMBER_COLORS.map((c) => {
               // Everyone is a toast now, so the colour is what tells family members apart: one colour per person.
-              const takenBy = members.find((m) => m.user_id !== me?.user_id && m.color === c)
+              const takenBy = members.find((m) => m.user_id !== me?.user_id && m.color.toLowerCase() === c)
               return (
                 <button
                   key={c}
@@ -62,7 +70,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
                   className={`app-swatch${me?.color === c ? ' is-active' : ''}${takenBy ? ' is-taken' : ''}`}
                   onClick={() => void updateMe({ color: c }).then((err) => setStatus(err ?? 'Gemt'))}
                 >
-                  <Avatar member={{ display_name: '', color: c }} size="lg" decorative />
+                  <Avatar member={{ ...me, display_name: '', color: c }} size="lg" decorative />
                 </button>
               )
             })}
@@ -128,6 +136,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
           </p>
         )}
       </main>
+      {figureOpen && <FigureSheet onClose={() => setFigureOpen(false)} />}
       {installOpen && (
         <Sheet title="Installér på iPhone" onClose={() => setInstallOpen(false)}>
           <ol className="app-install">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useHome } from '../core/home'
 import { Avatar, Button, Field, Icon, Sheet, Toggle } from '../ui'
 import { generatePassword, lastSeen } from './admin'
 import { useAdmin, type Person } from './useAdmin'
@@ -8,6 +9,8 @@ type View = { kind: 'list' } | { kind: 'person'; id: string } | { kind: 'add' }
 /** Settings → Administrér familien (admins only): names, e-mail, passwords, roles, add/remove. */
 export function AdminSheet({ meId, onChanged, onClose }: { meId: string; onChanged: () => void; onClose: () => void }) {
   const admin = useAdmin()
+  // The admin function's list has no figure fields: take each person's figure from the family list.
+  const { members } = useHome()
   const [view, setView] = useState<View>({ kind: 'list' })
   const [error, setError] = useState<string | null>(null)
   const { load } = admin
@@ -63,7 +66,7 @@ export function AdminSheet({ meId, onChanged, onClose }: { meId: string; onChang
         {admin.people?.map((p) => (
           <li key={p.user_id}>
             <button type="button" className="app-admin-row" onClick={() => setView({ kind: 'person', id: p.user_id })}>
-              <Avatar member={p} size="lg" decorative />
+              <Avatar member={{ ...members.find((m) => m.user_id === p.user_id), ...p }} size="lg" decorative />
               <span className="spacer">
                 <b>
                   {p.display_name}

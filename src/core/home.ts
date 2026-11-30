@@ -11,7 +11,7 @@ export interface HomeState {
   /** Set when the logged-in user has no household membership row. */
   setupError: string | null
   refreshMembers: () => Promise<void>
-  updateMe: (patch: Partial<Pick<Member, 'display_name' | 'color'>>) => Promise<string | null>
+  updateMe: (patch: Partial<Pick<Member, 'display_name' | 'color' | 'figure_sex' | 'birth_year'>>) => Promise<string | null>
   /** Returns an error message, or null on success. */
   signIn: (email: string, password: string) => Promise<string | null>
   /** Resolves with a reason when logging out isn't possible right now; null = logged out. */

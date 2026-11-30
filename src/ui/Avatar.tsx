@@ -1,22 +1,25 @@
+import { figureFor } from '../core/figure'
 import type { Member } from '../core/types'
 import { Mascot } from './Mascot'
 import type { MascotKind } from './mascotNames'
 
+const SIZES = { sm: 22, lg: 36, xl: 128 } as const
+
 /**
- * A family member: their toast figure on their own colour (colours are unique per person, Settings
- * enforces it). Until figures can be chosen (docs/HOMIE-PLAN.md phase 3) everyone is the plain toast.
+ * A family member: their toast figure (from gender + birth year, see core/figure.ts) on their own
+ * colour (unique per person in the household, migration 0020). Not chosen yet → the plain toast.
  * `decorative` when the name is shown as text right next to it, so screen readers don't say it twice.
  */
 export function Avatar({
   member,
-  kind = 'toast',
+  kind,
   size = 'sm',
   faded = false,
   decorative = false,
 }: {
-  member: Pick<Member, 'display_name' | 'color'>
+  member: Pick<Member, 'display_name' | 'color' | 'figure_sex' | 'birth_year'>
   kind?: MascotKind
-  size?: 'sm' | 'lg'
+  size?: 'sm' | 'lg' | 'xl'
   faded?: boolean
   decorative?: boolean
 }) {
@@ -28,7 +31,7 @@ export function Avatar({
       style={{ background: member.color }}
       {...(labelled ? { role: 'img', 'aria-label': name, title: name } : { 'aria-hidden': true })}
     >
-      <Mascot kind={kind} size={size === 'lg' ? 36 : 22} />
+      <Mascot kind={kind ?? figureFor(member.figure_sex, member.birth_year, new Date())} size={SIZES[size]} />
     </span>
   )
 }
