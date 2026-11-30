@@ -1,7 +1,7 @@
 name: CI
 
 # Quality gate for every pull request and every push to main.
-# Merge a PR only when all checks are green (see README → Quality gates).
+# Merge a PR only when all checks are green (see CLAUDE.md → Operations).
 
 on:
   pull_request:
