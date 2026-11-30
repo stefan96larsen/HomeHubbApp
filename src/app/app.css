@@ -168,3 +168,11 @@
   gap: 0.5rem;
   justify-content: flex-end;
 }
+
+.app-install {
+  margin: 0;
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.5rem;
+  line-height: 1.45;
+}

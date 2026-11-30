@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 interface Props {
   title: string
@@ -52,7 +53,8 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
 
   const transform = closing ? 'translate3d(0, 100%, 0)' : dy ? `translate3d(0, ${dy}px, 0)` : undefined
 
-  return (
+  // Rendered on <body>: a page's slide-in transform would otherwise offset this fixed layer.
+  return createPortal(
     <div className={`ui-sheet-backdrop${closing ? ' is-closing' : ''}`} onClick={close}>
       <div
         className={['ui-sheet', tall && 'ui-sheet--tall', !dragging && 'is-settling'].filter(Boolean).join(' ')}
@@ -112,6 +114,7 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
         <div className="ui-sheet__body">{children}</div>
         {footer && <div className="ui-sheet__foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
