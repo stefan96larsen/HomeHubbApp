@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 interface Props {
   title: string
@@ -37,9 +38,13 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
   }, [onClose])
 
   const closingRef = useRef(false)
+  const sheetRef = useRef<HTMLDivElement>(null)
   const close = useCallback(() => {
     if (closingRef.current) return
     closingRef.current = true
+    // Fields that save on blur must save now: iOS fires no blur when a focused field is removed.
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && sheetRef.current?.contains(focused)) focused.blur()
     setClosing(true)
     window.setTimeout(() => onCloseRef.current(), OUT_MS)
   }, [])
@@ -52,9 +57,11 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
 
   const transform = closing ? 'translate3d(0, 100%, 0)' : dy ? `translate3d(0, ${dy}px, 0)` : undefined
 
-  return (
+  // Rendered on <body>: a page's slide-in transform would otherwise offset this fixed layer.
+  return createPortal(
     <div className={`ui-sheet-backdrop${closing ? ' is-closing' : ''}`} onClick={close}>
       <div
+        ref={sheetRef}
         className={['ui-sheet', tall && 'ui-sheet--tall', !dragging && 'is-settling'].filter(Boolean).join(' ')}
         style={transform ? { transform } : undefined}
         role="dialog"
@@ -112,6 +119,7 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
         <div className="ui-sheet__body">{children}</div>
         {footer && <div className="ui-sheet__foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

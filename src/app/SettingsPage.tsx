@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useHome } from '../core/home'
 import type { ModuleProps } from '../core/module'
 import { getTheme, setTheme, type Theme } from '../core/theme'
-import { Avatar, Button, Card, Field, Icon, MEMBER_COLORS, Segmented } from '../ui'
+import { Avatar, Button, Card, Field, Icon, MEMBER_COLORS, NavRow, Segmented, Sheet } from '../ui'
 import { AdminSheet } from './AdminSheet'
 import { MODULES } from './modules'
 
@@ -12,10 +12,14 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: 'auto', label: 'Automatisk' },
 ]
 
-/** General settings, followed by each module's own settings cards. */
+/**
+ * Settings, grouped like iOS: you, appearance, the family, then each module's compact card
+ * (long lists open in sheets), then the app itself. Log out last.
+ */
 export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: () => void }) {
   const { me, members, updateMe, signOut, session, refreshMembers } = useHome()
   const [adminOpen, setAdminOpen] = useState(false)
+  const [installOpen, setInstallOpen] = useState(false)
   const isAdmin = me?.role === 'admin'
   // Only while typing; otherwise the field shows the saved name (it may change from the admin sheet).
   const [draft, setDraft] = useState<string | null>(null)
@@ -93,17 +97,29 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
 
         {MODULES.map((m) => m.Settings && <m.Settings key={m.id} householdId={householdId} />)}
 
-        <Card title="Installér på iPhone">
-          <p className="small">
-            Åbn siden i <b>Safari</b>, tryk på <b>Del</b> og vælg <b>Føj til hjemmeskærm</b>. Åbn derefter HomeHubb fra det nye ikon.
-          </p>
+        <Card title="App" flush>
+          <NavRow icon="external" label="Installér på iPhone" onClick={() => setInstallOpen(true)} />
         </Card>
 
         <Button variant="danger" wide onClick={() => void signOut()}>
           Log ud
         </Button>
       </main>
-      {/* Outside <main>: the page's slide-in transform would offset a fixed sheet. */}
+      {installOpen && (
+        <Sheet title="Installér på iPhone" onClose={() => setInstallOpen(false)}>
+          <ol className="app-install">
+            <li>
+              Åbn siden i <b>Safari</b>.
+            </li>
+            <li>
+              Tryk på <b>Del</b> nederst på skærmen.
+            </li>
+            <li>
+              Vælg <b>Føj til hjemmeskærm</b>, og åbn HomeHubb fra det nye ikon.
+            </li>
+          </ol>
+        </Sheet>
+      )}
       {adminOpen && isAdmin && me && (
         <AdminSheet meId={me.user_id} onChanged={() => void refreshMembers()} onClose={() => setAdminOpen(false)} />
       )}
