@@ -140,5 +140,6 @@ export const MAX_RECEIPT_AGE_DAYS = 60
 export function plausibleDate(read: string | null, today: Date): string {
   const now = isoDay(today)
   if (!read || !/^\d{4}-\d{2}-\d{2}$/.test(read)) return now
-  return read <= isoDay(addDays(today, 1)) && read >= isoDay(addDays(today, -MAX_RECEIPT_AGE_DAYS)) ? read : now
+  // Never after the scan day: a misread "tomorrow" would move the receipt into the next period.
+  return read <= now && read >= isoDay(addDays(today, -MAX_RECEIPT_AGE_DAYS)) ? read : now
 }

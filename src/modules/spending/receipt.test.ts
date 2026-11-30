@@ -150,6 +150,7 @@ describe('plausibleDate', () => {
   it('uses the scan date for a misread year, a future date or no date', () => {
     expect(plausibleDate('2023-11-30', today)).toBe('2026-11-30')
     expect(plausibleDate('2027-01-03', today)).toBe('2026-11-30')
+    expect(plausibleDate('2026-12-01', today)).toBe('2026-11-30')
     expect(plausibleDate(null, today)).toBe('2026-11-30')
     expect(plausibleDate('30.11.26', today)).toBe('2026-11-30')
   })
