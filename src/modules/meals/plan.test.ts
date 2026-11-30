@@ -48,6 +48,11 @@ describe('combineQuantity / subtractQuantity', () => {
     expect(subtractQuantity('500 g + 1 pakke', '1 pakke')).toBe('500 g')
     expect(subtractQuantity('750 g + 1 pakke', '250 g')).toBe('500 g + 1 pakke')
   })
+  it('adds and takes back compound amounts part by part', () => {
+    expect(combineQuantity('1 dl', '2 dl + 1 dåse')).toBe('3 dl + 1 dåse')
+    expect(subtractQuantity('3 dl + 1 dåse', '2 dl + 1 dåse')).toBe('1 dl')
+    expect(subtractQuantity('2 dl + 1 dåse', '2 dl + 1 dåse')).toBeNull()
+  })
   it('leaves an amount changed by hand alone', () => {
     expect(subtractQuantity('1 bakke', '500 g')).toBe('1 bakke')
   })

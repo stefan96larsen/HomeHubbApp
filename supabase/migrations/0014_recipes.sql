@@ -63,12 +63,19 @@ begin
   insert into public.meals_ingredients (household_id, dish_id, position, name, quantity, note)
   select p_household, p_id, (e.ord - 1)::integer, e.item ->> 'name', e.item ->> 'quantity', e.item ->> 'note'
     from jsonb_array_elements(coalesce(p_ingredients, '[]'::jsonb)) with ordinality as e(item, ord);
-  -- "Har vi" choices made in the editor: [{"name_key": "salt", "at_home": true}, …]
+  -- "Har vi" from the editor: [{"name_key": "salt", "at_home": true, "suggested": false}, …]
+  -- Taps in the editor replace the household's decision; the recipe reader's suggestions
+  -- only fill in ingredients nobody has decided about yet (checked here, at save time).
   insert into public.meals_staples (household_id, name_key, at_home)
   select p_household, x.name_key, x.at_home
-    from jsonb_to_recordset(coalesce(p_staples, '[]'::jsonb)) as x(name_key text, at_home boolean)
-   where x.name_key is not null and x.at_home is not null
+    from jsonb_to_recordset(coalesce(p_staples, '[]'::jsonb)) as x(name_key text, at_home boolean, suggested boolean)
+   where x.name_key is not null and x.at_home is not null and not coalesce(x.suggested, false)
   on conflict (household_id, name_key) do update set at_home = excluded.at_home, updated_at = now();
+  insert into public.meals_staples (household_id, name_key, at_home)
+  select p_household, x.name_key, true
+    from jsonb_to_recordset(coalesce(p_staples, '[]'::jsonb)) as x(name_key text, at_home boolean, suggested boolean)
+   where x.name_key is not null and coalesce(x.suggested, false)
+  on conflict (household_id, name_key) do nothing;
 end;
 $$;
 

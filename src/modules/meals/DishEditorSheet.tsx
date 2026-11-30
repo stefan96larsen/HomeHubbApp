@@ -7,8 +7,10 @@ import type { Dish, DishInput } from './types'
 import { MAX_RECIPE_PHOTOS, useRecipeImport } from './useRecipeImport'
 
 export interface EditorSave extends DishInput {
-  /** "Har vi" choices made in this editor (toggled, or suggested by the recipe reader): name key -> at home. */
+  /** "Har vi" taps made in this editor: name key -> at home. These win over the household's decision. */
   homeChoices: Record<string, boolean>
+  /** Basics the recipe reader suggested; saved as "Har vi" only where the household hasn't decided yet. */
+  homeSuggested: string[]
 }
 
 interface Props {
@@ -42,9 +44,14 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
   const [servings, setServings] = useState(dish?.servings ? String(dish.servings) : '')
   const [steps, setSteps] = useState((dish?.steps ?? []).join('\n'))
   const [sourceUrl, setSourceUrl] = useState<string | null>(dish?.source_url ?? null)
-  /** Only what was changed here; everything else follows the household's (live) decisions. */
+  /** Only what was tapped here; everything else follows the household's (live) decisions. */
   const [choices, setChoices] = useState<Record<string, boolean>>({})
-  const atHome = (n: string) => choices[nameKey(n)] ?? staples[nameKey(n)] === true
+  /** The recipe reader's guesses; they never override a decision. */
+  const [suggested, setSuggested] = useState<Set<string>>(new Set())
+  const atHome = (n: string) => {
+    const k = nameKey(n)
+    return choices[k] ?? staples[k] ?? suggested.has(k)
+  }
   const [text, setText] = useState('')
   const [link, setLink] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
@@ -80,8 +87,7 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
     setSteps(res.steps.join('\n'))
     setSourceUrl(res.source_url)
     // Basics the reader spotted start as "Har vi", unless the family already decided about them.
-    const suggested = res.ingredients.filter((i) => i.staple && staples[nameKey(i.name)] === undefined).map((i) => nameKey(i.name))
-    setChoices((c) => ({ ...Object.fromEntries(suggested.map((k) => [k, true])), ...c }))
+    setSuggested(new Set(res.ingredients.filter((i) => i.staple).map((i) => nameKey(i.name))))
   }
 
   const openLink = async () => {
@@ -105,6 +111,7 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
       steps: steps.split('\n'),
       ingredients: list,
       homeChoices: Object.fromEntries(Object.entries(choices).filter(([k]) => keys.has(k))),
+      homeSuggested: [...suggested].filter((k) => keys.has(k) && !(k in choices)),
     })
   }
 

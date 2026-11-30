@@ -326,20 +326,25 @@ export function sanitizeRecipe(raw: unknown, sourceUrl: string | null, allowNoIn
 export function mergeRecipes(parts: ImportedRecipe[]): ImportedRecipe | null {
   if (!parts.some((p) => p.ingredients.length > 0)) return null
   const byName = new Map<string, RecipeIngredient>()
+  // Amounts as read from the photos (not the running sum), so a repeated line is still recognised later.
+  const read = new Map<string, Set<string | null>>()
   const ingredients: RecipeIngredient[] = []
   for (const part of parts)
     for (const ing of part.ingredients) {
       const key = ing.name.toLocaleLowerCase('da')
       const prev = byName.get(key)
+      const seen = read.get(key) ?? new Set<string | null>()
+      read.set(key, seen)
       if (!prev) {
         if (ingredients.length >= MAX_INGREDIENTS) continue
         const copy = { ...ing }
         byName.set(key, copy)
         ingredients.push(copy)
-      } else if (prev.quantity !== ing.quantity) {
+      } else if (!seen.has(ing.quantity)) {
         prev.quantity = addQuantity(prev.quantity, ing.quantity)
         prev.note = joinNotes(prev.note, ing.note)
       }
+      seen.add(ing.quantity)
     }
   return {
     name: parts.find((p) => p.name !== 'Ny ret')?.name ?? 'Ny ret',

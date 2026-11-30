@@ -194,6 +194,15 @@ describe('mergeRecipes', () => {
       '200 g',
     )
   })
+  it('recognises a repeated line on a third page after amounts were added', () => {
+    const champ = (q: string) => ({ name: 'Champignon', quantity: q, note: null, staple: false })
+    const out = mergeRecipes([
+      r({ ingredients: [champ('200 g')] }),
+      r({ ingredients: [champ('100 g')] }),
+      r({ ingredients: [champ('100 g')] }),
+    ])
+    expect(out?.ingredients[0].quantity).toBe('300 g')
+  })
   it('keeps the steps of two method pages (up to 15)', () => {
     const five = (p: string) => Array.from({ length: 5 }, (_, i) => `${p}${i}`)
     const out = mergeRecipes([

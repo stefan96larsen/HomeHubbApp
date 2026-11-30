@@ -57,8 +57,8 @@ export function MealsPage({ householdId }: ModuleProps) {
   const saveFromEditor = async (state: Extract<SheetState, { kind: 'edit' }>, input: EditorSave) => {
     setBusy(true)
     setEditError(null)
-    const { homeChoices, ...dishInput } = input
-    const res = await m.saveDish({ ...dishInput, id: state.dishId ?? undefined }, homeChoices)
+    const { homeChoices, homeSuggested, ...dishInput } = input
+    const res = await m.saveDish({ ...dishInput, id: state.dishId ?? undefined }, homeChoices, homeSuggested)
     setBusy(false)
     if ('error' in res) {
       setEditError(res.error)

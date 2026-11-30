@@ -192,7 +192,11 @@ export function useMeals(householdId: string, userId: string | null) {
    * in the editor, in one transaction. Returns the dish id, or an error message.
    */
   const saveDish = useCallback(
-    async (input: DishInput, homeChoices: Record<string, boolean> = {}): Promise<{ id: string } | { error: string }> => {
+    async (
+      input: DishInput,
+      homeChoices: Record<string, boolean> = {},
+      homeSuggested: string[] = [],
+    ): Promise<{ id: string } | { error: string }> => {
       const name = capitalise(input.name).slice(0, 80)
       if (!name) return { error: 'Giv retten et navn.' }
       const id = input.id ?? crypto.randomUUID()
@@ -201,8 +205,10 @@ export function useMeals(householdId: string, userId: string | null) {
         .filter(Boolean)
         .slice(0, 15)
       const choices = Object.entries(homeChoices)
-        .map(([k, at_home]) => ({ name_key: nameKey(k), at_home }))
+        .map(([k, at_home]) => ({ name_key: nameKey(k), at_home, suggested: false }))
         .filter((c) => c.name_key)
+      // Suggestions only fill gaps; the database keeps any decision that exists by then.
+      const suggestions = homeSuggested.map((k) => ({ name_key: nameKey(k), at_home: true, suggested: true })).filter((c) => c.name_key)
       const { error } = await supabase.rpc('meals_save_dish', {
         p_household: householdId,
         p_id: id,
@@ -215,10 +221,14 @@ export function useMeals(householdId: string, userId: string | null) {
         p_servings: input.servings !== null && input.servings >= 1 && input.servings <= 50 ? Math.round(input.servings) : null,
         p_source_url: input.source_url && /^https?:\/\//.test(input.source_url) ? input.source_url.slice(0, 500) : null,
         p_steps: steps,
-        p_staples: choices,
+        p_staples: [...choices, ...suggestions],
       })
       if (error) return { error: await fail(error.code === '23505' ? `Der findes allerede en ret, der hedder ${name}.` : error.message) }
-      setStaples((cur) => ({ ...cur, ...Object.fromEntries(choices.map((c) => [c.name_key, c.at_home])) }))
+      setStaples((cur) => ({
+        ...Object.fromEntries(suggestions.map((c) => [c.name_key, true])),
+        ...cur,
+        ...Object.fromEntries(choices.map((c) => [c.name_key, c.at_home])),
+      }))
       await fetchAll()
       return { id }
     },

@@ -67,6 +67,8 @@ const lower = (s: string) => s.toLocaleLowerCase('da')
  * adds nothing ("we need some" is covered by the other amount).
  */
 export function combineQuantity(a: string | null, b: string | null): string | null {
+  // A compound amount ("2 dl + 1 dåse") is added one part at a time.
+  if (b?.includes(' + ')) return b.split(' + ').reduce<string | null>((acc, part) => combineQuantity(acc, part), a)
   const x = normaliseAmount(a)
   const y = normaliseAmount(b)
   if (!x) return y
@@ -110,6 +112,8 @@ export function countAware(a: string | null, b: string | null): [string | null, 
  * be found (someone changed it by hand) is left as it is.
  */
 export function subtractQuantity(total: string | null, part: string | null): string | null {
+  // A compound contribution ("2 dl + 1 dåse") is taken off one part at a time.
+  if (part?.includes(' + ')) return part.split(' + ').reduce<string | null>((acc, p) => subtractQuantity(acc, p), total)
   const x = normaliseAmount(total)
   const y = normaliseAmount(part)
   if (!x || !y) return x
