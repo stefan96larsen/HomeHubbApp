@@ -13,7 +13,9 @@ const RECEIPT_COLUMNS =
   'id, household_id, store_id, store_name, bought_on, total_ore, created_at, photo_paths, card_id, lines:spending_lines(id, receipt_id, position, name, raw_text, quantity, unit, amount_ore, category_id)'
 
 /** Result of reading photos: the saved receipt, or a message for the user. */
-export type ReadResult = { receipt: SpendingReceipt; photoSaved: boolean } | { error: string; existingId?: string }
+export type ReadResult = { receipt: SpendingReceipt; photoSaved: boolean; cardGone: boolean } | { error: string; existingId?: string }
+
+const CARD_GONE = 'Kortet er slettet på en anden telefon.'
 
 /**
  * Receipts and spending. Reading needs internet (the photo goes to the receipt
@@ -238,7 +240,14 @@ export function useSpending(householdId: string) {
       const dup = receipts.find((r) => isDuplicateReceipt([r], receipt))
       if (dup) return { error: 'Kvitteringen findes allerede.', existingId: dup.id }
 
-      const { error: rErr } = await supabase.from('spending_receipts').insert(receipt)
+      let { error: rErr } = await supabase.from('spending_receipts').insert(receipt)
+      // The card was deleted on another phone meanwhile: keep the receipt, just without the card.
+      const cardGone = rErr?.code === '23503' && receipt.card_id !== null
+      if (cardGone) {
+        receipt.card_id = null
+        ;({ error: rErr } = await supabase.from('spending_receipts').insert(receipt))
+        void fetchAll()
+      }
       if (rErr) return { error: (await settle(rErr)) ?? 'Kunne ikke gemme kvitteringen.' }
       const lines = clean.lines.map((l, position) => ({ ...l, household_id: householdId, receipt_id: receipt.id, position }))
       const { data: saved, error: lErr } = await supabase
@@ -264,16 +273,17 @@ export function useSpending(householdId: string) {
         full.photo_paths = photo_paths
         setReceipts((list) => list.map((x) => (x.id === receipt.id ? { ...x, photo_paths } : x)))
       }
-      return { receipt: full, photoSaved: photo_paths.length > 0 }
+      return { receipt: full, photoSaved: photo_paths.length > 0, cardGone }
     },
-    [householdId, categories, stores, cards, receipts, settle, keepPhotos],
+    [householdId, categories, stores, cards, receipts, settle, keepPhotos, fetchAll],
   )
 
   const updateReceipt = useCallback(
     async (id: string, patch: Partial<Pick<SpendingReceipt, 'store_id' | 'store_name' | 'bought_on' | 'total_ore' | 'card_id'>>) => {
       setReceipts((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r)))
       const { error } = await supabase.from('spending_receipts').update(patch).eq('id', id)
-      return settle(error)
+      const settled = await settle(error)
+      return error?.code === '23503' && navigator.onLine ? CARD_GONE : settled
     },
     [settle],
   )
@@ -318,14 +328,15 @@ export function useSpending(householdId: string) {
     async (id: string | null): Promise<string | null> => {
       setCards((list) => list.map((c) => ({ ...c, is_default: c.id === id })))
       const { error } = await supabase.rpc('spending_set_default_card', { p_household: householdId, p_card: id })
-      return settle(error)
+      const settled = await settle(error)
+      return error?.code === 'P0002' && navigator.onLine ? CARD_GONE : settled
     },
     [householdId, settle],
   )
 
-  /** A new card; the first one becomes the default by itself. */
+  /** A new card. `saved` tells whether the card itself was stored, even if making it the default failed. */
   const addCard = useCallback(
-    async (name: string, makeDefault: boolean): Promise<string | null> => {
+    async (name: string, makeDefault: boolean): Promise<{ saved: boolean; error: string | null }> => {
       const card: PaymentCard = {
         id: crypto.randomUUID(),
         household_id: householdId,
@@ -335,8 +346,8 @@ export function useSpending(householdId: string) {
       }
       setCards((list) => [...list, card])
       const { error } = await supabase.from('payment_cards').insert(card)
-      if (error) return cardError(await settle(error), error)
-      return makeDefault || cards.length === 0 ? setDefaultCard(card.id) : null
+      if (error) return { saved: false, error: cardError(await settle(error), error) }
+      return { saved: true, error: makeDefault ? await setDefaultCard(card.id) : null }
     },
     [householdId, cards, settle, setDefaultCard],
   )
@@ -344,10 +355,15 @@ export function useSpending(householdId: string) {
   const renameCard = useCallback(
     async (id: string, name: string): Promise<string | null> => {
       setCards((list) => list.map((c) => (c.id === id ? { ...c, name } : c)))
-      const { error } = await supabase.from('payment_cards').update({ name }).eq('id', id)
-      return error ? cardError(await settle(error), error) : null
+      const { data, error } = await supabase.from('payment_cards').update({ name }).eq('id', id).select('id')
+      if (error) return cardError(await settle(error), error)
+      if (data.length === 0) {
+        await fetchAll()
+        return CARD_GONE
+      }
+      return null
     },
-    [settle],
+    [settle, fetchAll],
   )
 
   /** Deletes a card; its receipts stay and simply lose the card (the database clears card_id). */

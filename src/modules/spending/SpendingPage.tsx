@@ -91,7 +91,14 @@ export function SpendingPage({ householdId }: ModuleProps) {
     if ('receipt' in result) {
       setCapture(null)
       setOpenId(result.receipt.id)
-      setPhotoWarning(result.photoSaved ? null : 'Kvitteringen er gemt, men billedet kunne ikke gemmes.')
+      setPhotoWarning(
+        [
+          result.cardGone && 'Kortet var slettet på en anden telefon, så kvitteringen er gemt uden kort.',
+          !result.photoSaved && 'Kvitteringen er gemt, men billedet kunne ikke gemmes.',
+        ]
+          .filter(Boolean)
+          .join(' ') || null,
+      )
     } else if (result.existingId) {
       setCapture(null)
       setOpenId(result.existingId)
@@ -285,7 +292,13 @@ export function SpendingPage({ householdId }: ModuleProps) {
           card={cardSheet === 'new' ? null : cardSheet}
           cards={s.cards}
           onSave={async (name, makeDefault) => {
-            if (cardSheet === 'new') return s.addCard(name, makeDefault)
+            if (cardSheet === 'new') {
+              const r = await s.addCard(name, makeDefault)
+              if (!r.saved) return r.error
+              // The card is stored; only "standard" failed: close and say so instead of keeping a sheet that can't save twice.
+              if (r.error) setNotice(`Kortet er gemt, men blev ikke standard: ${r.error}`)
+              return null
+            }
             if (name !== cardSheet.name) {
               const err = await s.renameCard(cardSheet.id, name)
               if (err) return err
