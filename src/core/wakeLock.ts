@@ -18,9 +18,14 @@ export function useWakeLock(enabled: boolean): WakeLockStatus {
     let lock: WakeLockSentinel | null = null
     let cancelled = false
     let asking = false
+    let again = false // shown again while a request was in flight: ask once more when it settles
 
     const request = async () => {
-      if (cancelled || asking || document.visibilityState !== 'visible' || (lock && !lock.released)) return
+      if (asking) {
+        again = true
+        return
+      }
+      if (cancelled || document.visibilityState !== 'visible' || (lock && !lock.released)) return
       asking = true
       setStatus('pending')
       try {
@@ -40,6 +45,10 @@ export function useWakeLock(enabled: boolean): WakeLockStatus {
         if (!cancelled) setStatus('failed')
       } finally {
         asking = false
+        if (again) {
+          again = false
+          void request()
+        }
       }
     }
 

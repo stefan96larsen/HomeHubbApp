@@ -369,13 +369,17 @@ span.meals-home {
   cursor: pointer;
   transition:
     border-color 0.2s var(--ease),
-    opacity 0.2s var(--ease);
+    background-color 0.2s var(--ease);
 }
 .meals-cook__step.is-current button {
   border-color: var(--accent);
 }
 .meals-cook__step.is-done button {
-  opacity: 0.55;
+  background: none; /* done: quieter, text keeps full contrast */
+  color: var(--muted);
+}
+.meals-cook__step.is-done .meals-cook__text strong {
+  color: inherit;
 }
 .meals-cook__num {
   flex: none;
