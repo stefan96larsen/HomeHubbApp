@@ -1,6 +1,6 @@
-# HomeHubb UI guide
+# Homie UI guide
 
-HomeHubb is used **with one hand, in a shop, often in a hurry**. It should feel like a calm, native iPhone app
+Homie is used **with one hand, in a shop, often in a hurry**. It should feel like a calm, native iPhone app
 you paid for, not a web page. Every screen should feel like the shopping list.
 Rules marked **[CI]** are enforced automatically; the rest are checked in review.
 
@@ -13,7 +13,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
    with short ease-out transitions; sheets can be dragged down to close; nothing jumps or flickers.
 5. **Tap the thing itself.** Tapping a row does the obvious action (tick off); the amount on the right opens the amount picker;
    swiping a row to the left deletes it (with "Fortryd"); `⋯` opens the details sheet.
-6. **Dark first.** Design in dark mode (the default, pure black), then check light. Never hard-code a colour.
+6. **Dark first.** Design in dark mode (the default: warm near-black; "Helt sort" gives pure OLED black per phone), then check light (cream). Never hard-code a colour.
 7. **One accent, used for actions.** The amber `--accent` marks what you act on (check marks, the add button, the chosen amount).
    Everything else is greys. Secondary info in `muted` text.
 8. **Icons, not emoji.** Use `<Icon name>` from the kit (thin line icons, `currentColor`). No emoji in the interface.
@@ -67,6 +67,7 @@ Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles
 - **Colours only from tokens** (`var(--bg)`, `--surface`, `--surface-2`, `--surface-3`, `--text`, `--muted`, `--line`, `--accent`,
   `--warn`, `--danger`, …) defined in `src/ui/tokens.css`. No hex/rgb/named colours anywhere else.
 - **Type sizes from tokens:** `--text-body` (17px), `--text-sub` (15px), `--text-label` (13px); the large title is 34px.
+- **Fonts:** body text in `--font` (SF Pro); titles and big numbers in `--font-display` (SF Pro Rounded, built into iOS, so nothing is downloaded).
 - **Module classes are prefixed** with the module id: `.shopping-item`, `.meals-day`. State classes use `is-*` (`is-checked`, `is-active`).
   Don't style kit classes (`.ui-*`) from a module; wrap the element in a module class instead.
 - **No bare element selectors** in module/app CSS (`button {}` would restyle every module).

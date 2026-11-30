@@ -12,8 +12,8 @@ export function LoginPage() {
   return (
     <main className="app-login">
       <img src="/icons/icon-192.png" alt="" width={96} height={96} className="app-login__logo" />
-      <h1>HomeHubb</h1>
-      <p className="muted">Familiens indkøbsliste</p>
+      <h1>Velkommen hjem</h1>
+      <p className="muted">Homie holder styr på familiens indkøb</p>
       <form
         className="app-login__form"
         onSubmit={(e) => {
@@ -48,7 +48,7 @@ export function LoginPage() {
           {busy ? 'Logger ind…' : 'Log ind'}
         </Button>
       </form>
-      <p className="muted small">Bed den, der har sat HomeHubb op, om at oprette en konto til dig.</p>
+      <p className="muted small">Bed den, der har sat Homie op, om at oprette en konto til dig.</p>
     </main>
   )
 }
