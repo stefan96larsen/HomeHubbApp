@@ -3,6 +3,7 @@ import { addDays, isoDay, isoWeek, mondayOf, parseDay } from '../../core/dates'
 import { useHome } from '../../core/home'
 import type { ModuleProps } from '../../core/module'
 import { Button, EmptyState, Icon, IconButton, Toast } from '../../ui'
+import { CookingView } from './CookingView'
 import { DaySheet } from './DaySheet'
 import { DishEditorSheet, type EditorSave } from './DishEditorSheet'
 import { DishPickerSheet } from './DishPickerSheet'
@@ -28,6 +29,8 @@ export function MealsPage({ householdId }: ModuleProps) {
   const today = isoDay(new Date())
   const [monday, setMonday] = useState(() => isoDay(mondayOf(new Date())))
   const [sheet, setSheet] = useState<SheetState>(null)
+  /** Dish shown in cooking mode (over the day sheet, which is still there when you close it). */
+  const [cookingId, setCookingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -75,6 +78,7 @@ export function MealsPage({ householdId }: ModuleProps) {
   const editingDish = editing?.dishId ? (dishById.get(editing.dishId) ?? null) : null
   const dayPlan = sheet && sheet.kind !== 'edit' ? planByDay.get(sheet.day) : undefined
   const dayDish = dayPlan ? (dishById.get(dayPlan.dish_id) ?? null) : null
+  const cookingDish = cookingId ? (dishById.get(cookingId) ?? null) : null
 
   return (
     <>
@@ -202,9 +206,12 @@ export function MealsPage({ householdId }: ModuleProps) {
             setSheet(null)
             void m.unplan(day).then((err) => setNotice(err ?? `${dish.name} er fjernet`))
           }}
+          onCook={() => setCookingId(dayDish.id)}
           onClose={() => setSheet(null)}
         />
       )}
+
+      {cookingDish && <CookingView dish={cookingDish} onClose={() => setCookingId(null)} />}
 
       {editing && (
         <DishEditorSheet
