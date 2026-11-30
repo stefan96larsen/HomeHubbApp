@@ -23,6 +23,8 @@ export function isRetryable(error: { code?: string; message?: string } | null | 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
   if (error.code && AUTH_CODES.has(error.code)) return true
   if (/jwt|token/i.test(error.message ?? '')) return true
+  // Lost a race with another transaction (serialization failure / deadlock): nothing wrong with the change.
+  if (error.code === '40001' || error.code === '40P01') return true
   if (error.code && /^[0-9A-Z]{5}$|^PGRST/.test(error.code)) return false
   const msg = (error.message ?? '').toLowerCase()
   return msg.includes('fetch') || msg.includes('load failed') || msg.includes('network') || msg.includes('timeout') || !error.code

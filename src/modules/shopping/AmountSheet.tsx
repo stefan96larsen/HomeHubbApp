@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Sheet, TextInput, Toggle } from '../../ui'
-import { QUICK_AMOUNTS, normaliseAmount } from './amount'
+import { QUICK_AMOUNTS, normaliseAmount } from '../../core/amount'
 
 interface Props {
   name: string

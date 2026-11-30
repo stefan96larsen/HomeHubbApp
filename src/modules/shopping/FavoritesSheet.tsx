@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Favorite, HistoryEntry, ShoppingItem } from '../../core/types'
 import { Button, EmptyState, Icon, IconButton, Sheet, SortableList, TextInput } from '../../ui'
-import { amountLabel, nameKey } from './amount'
+import { amountLabel, nameKey } from '../../core/amount'
 import { favoriteSuggestions } from './favorites'
 
 interface Props {

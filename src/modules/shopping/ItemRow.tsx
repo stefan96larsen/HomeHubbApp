@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import type { Member, ShoppingItem } from '../../core/types'
 import { Avatar, Icon, IconButton, SwipeRow } from '../../ui'
-import { amountLabel } from './amount'
+import { amountLabel } from '../../core/amount'
 
 interface Props {
   item: ShoppingItem

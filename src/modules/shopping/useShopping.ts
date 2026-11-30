@@ -3,7 +3,8 @@ import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { isRetryable, supabase } from '../../core/supabase'
 import { load, save } from '../../core/storage'
 import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
-import { nameKey, normaliseAmount } from './amount'
+import { nameKey, normaliseAmount } from '../../core/amount'
+import { ITEM_COLUMNS, itemsCacheKey, queueCacheKey } from '../../core/listCache'
 import { nextSortOrder, renumber, sortFavorites } from './favorites'
 import { applyOps, upsertById, type Op } from './queue'
 
@@ -21,13 +22,10 @@ import { applyOps, upsertById, type Op } from './queue'
 
 export type SyncState = 'synced' | 'syncing' | 'offline'
 
-const ITEM_COLUMNS =
-  'id, household_id, name, quantity, note, category_id, added_by, checked, checked_by, checked_at, created_at, updated_at'
-
 export function useShopping(householdId: string | null, userId: string | null) {
   const key = householdId ?? 'none'
-  const [serverItems, setServerItems] = useState<ShoppingItem[]>(() => load(`items:${key}`, []))
-  const [queue, setQueue] = useState<Op[]>(() => load(`queue:${key}`, []))
+  const [serverItems, setServerItems] = useState<ShoppingItem[]>(() => load(itemsCacheKey(key), []))
+  const [queue, setQueue] = useState<Op[]>(() => load(queueCacheKey(key), []))
   const [categories, setCategories] = useState<Category[]>(() => load(`categories:${key}`, []))
   const [history, setHistory] = useState<HistoryEntry[]>(() => load(`history:${key}`, []))
   const [stores, setStores] = useState<Store[]>(() => load(`stores:${key}`, []))
@@ -35,7 +33,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
   const [defaults, setDefaults] = useState<ItemDefault[]>(() => load(`defaults:${key}`, []))
   const [online, setOnline] = useState(() => navigator.onLine)
   const [flushing, setFlushing] = useState(false)
-  const [loaded, setLoaded] = useState(() => load<ShoppingItem[] | null>(`items:${key}`, null) !== null)
+  const [loaded, setLoaded] = useState(() => load<ShoppingItem[] | null>(itemsCacheKey(key), null) !== null)
 
   // Source of truth for the flush loop; kept in sync by enqueue() and flush().
   const queueRef = useRef(queue)
@@ -48,8 +46,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
   const flushingRef = useRef(false)
 
   // Persist the offline copy.
-  useEffect(() => save(`items:${key}`, serverItems), [key, serverItems])
-  useEffect(() => save(`queue:${key}`, queue), [key, queue])
+  useEffect(() => save(itemsCacheKey(key), serverItems), [key, serverItems])
+  useEffect(() => save(queueCacheKey(key), queue), [key, queue])
   useEffect(() => save(`categories:${key}`, categories), [key, categories])
   useEffect(() => save(`history:${key}`, history), [key, history])
   useEffect(() => save(`stores:${key}`, stores), [key, stores])

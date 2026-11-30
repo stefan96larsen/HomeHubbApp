@@ -1,4 +1,4 @@
-import type { Category, HistoryEntry } from '../../core/types'
+import type { Category, HistoryEntry } from './types'
 
 /**
  * Guesses a category for a new item.

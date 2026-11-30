@@ -1,0 +1,202 @@
+/* Madplan (meals) module. Every class starts with `.meals-`; colours only via tokens. */
+
+.meals-page {
+  padding: 0 var(--page-x) calc(2rem + var(--safe-bottom));
+  display: grid;
+  gap: 1.1rem;
+}
+
+/* ---------- week switcher ---------- */
+.meals-week {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.meals-week__label {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  min-height: var(--tap);
+}
+.meals-week__label:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.meals-week__range {
+  font-size: var(--text-label);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* ---------- the week ---------- */
+.meals-days,
+.meals-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.meals-days > li + li,
+.meals-list > li + li {
+  border-top: 0.5px solid var(--line);
+}
+.meals-day {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  padding: 0.45rem 0.75rem 0.45rem 0.9rem;
+  min-height: 56px;
+}
+.meals-day:active {
+  background: var(--surface-2);
+}
+.meals-day__date {
+  width: 2.4rem;
+  display: grid;
+  justify-items: center;
+  font-size: var(--text-label);
+  color: var(--muted);
+  line-height: 1.15;
+}
+.meals-day__date b {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.meals-day.is-today .meals-day__date,
+.meals-day.is-today .meals-day__date b {
+  color: var(--accent);
+}
+.meals-day.is-past .meals-day__date,
+.meals-day.is-past .meals-day__dish {
+  color: var(--muted);
+}
+.meals-day__dish {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meals-day__empty {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--accent);
+  font-size: var(--text-sub);
+}
+.meals-chevron,
+.meals-plus {
+  display: grid;
+  color: var(--muted);
+}
+.meals-plus {
+  color: var(--accent);
+}
+
+/* ---------- dishes ---------- */
+.meals-section {
+  display: grid;
+  gap: 0.35rem;
+}
+.meals-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 1rem;
+}
+.meals-section__head h3 {
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--muted);
+}
+.meals-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  padding: 0.45rem 0.75rem 0.45rem 1rem;
+  min-height: 52px;
+}
+.meals-row:active {
+  background: var(--surface-2);
+}
+.meals-row--new {
+  color: var(--accent);
+}
+.meals-row.is-current {
+  font-weight: 600;
+}
+.meals-row__text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.meals-row__meta {
+  font-size: var(--text-label);
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* ---------- dish editor / day sheet ---------- */
+.meals-dish-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.meals-ingredients {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 0.5px solid var(--line);
+  border-bottom: 0.5px solid var(--line);
+}
+.meals-ingredient + .meals-ingredient {
+  border-top: 0.5px solid var(--line);
+}
+.meals-ingredient__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.1rem;
+  min-height: 44px;
+}
+.meals-ingredient__row b {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.meals-ingredient__remove {
+  margin: -0.6rem -0.6rem -0.6rem 0;
+}
+.meals-delete {
+  color: var(--danger);
+  justify-self: center;
+}
+
+.meals-confirm {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  font-size: 0.95rem;
+}

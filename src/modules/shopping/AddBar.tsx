@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Category, Favorite, HistoryEntry, ShoppingItem } from '../../core/types'
 import { Icon, IconButton } from '../../ui'
-import { nameKey } from './amount'
-import { guessCategory } from './categorize'
-import { parseUtterance, type ParsedItem } from './utterance'
+import { nameKey } from '../../core/amount'
+import { guessCategory } from '../../core/categorize'
+import { parseUtterance, type ParsedItem } from '../../core/utterance'
 
 interface Props {
   categories: Category[]

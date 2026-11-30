@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Category, HistoryEntry } from '../../core/types'
+import type { Category, HistoryEntry } from './types'
 import { guessCategory, parseQuantity } from './categorize'
 
 const names = [
