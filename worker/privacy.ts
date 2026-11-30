@@ -76,7 +76,6 @@ const TERMINAL_CODE = /\b(?:aid|atc|tvr|tsi|psn|arc|stan)\s*[:#]/i
 // Order matters: whole card numbers first, so a shorter pattern can't leave card digits behind.
 // No nested repetition (a long run of X must not make the regex engine backtrack).
 const IDENTIFIERS: RegExp[] = [
-  /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, // e-mail (also æøå: anna@føtex.dk)
   /\b\d{4}(?:[\s-]\d{4}){2,4}\b/g, // card number in groups of four
   /\b\d{4}[\s-]\d{6}[\s-]\d{5}\b/g, // American Express: 3782 822463 10005
   /\b\d{6}-\d{4}\b/g, // CPR number
@@ -91,9 +90,10 @@ const IDENTIFIERS: RegExp[] = [
  * allowed between them) with at least two mask characters. The whole run goes.
  * Each step consumes one character, so this stays linear on long inputs.
  */
-const MASKED_RUN = /[\dx*•#](?:[\dx*•#]|[\s-](?=[\dx*•#])){5,}/gi
-const MASK_CHARS = /[x*•#]/gi
-const maskedCard = (run: string) => (run.match(MASK_CHARS)?.length ?? 0) >= 2 && /\d/.test(run)
+const MASKED_RUN = /(?<!\p{L})[\dx*•#](?:[\dx*•#]|[\s-](?=[\dx*•#])){5,}/giu
+// Two mask characters side by side ("XX", "**"): a lone "x" is a multiplication sign ("2 x 50 g").
+const maskedCard = (run: string) => /[x*•#]{2}/i.test(run) && /\d/.test(run)
+const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu
 
 /** True when a printed line is about payment or a person, not about a product. */
 export function isPrivateLine(text: string): boolean {
@@ -102,7 +102,12 @@ export function isPrivateLine(text: string): boolean {
 
 /** Cut personal identifiers out of a piece of text (and tidy the spaces left behind). */
 export function redact(text: string): string {
-  let out = text.replace(MASKED_RUN, (run) => (maskedCard(run) ? ' ' : run))
+  // One space between words first, so "4571  1234" can't slip past the patterns;
+  // whole e-mail addresses before card masks, so no fragment of an address is left.
+  let out = text
+    .replace(/\s+/g, ' ')
+    .replace(EMAIL, ' ') // e-mail (also æøå: anna@føtex.dk)
+    .replace(MASKED_RUN, (run) => (maskedCard(run) ? ' ' : run))
   for (const re of IDENTIFIERS) out = out.replace(re, ' ')
   return out.replace(/\s{2,}/g, ' ').trim()
 }
