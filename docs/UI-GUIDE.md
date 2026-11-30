@@ -38,27 +38,29 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 
 ## The UI kit (`src/ui`) [CI: use it, don't copy it]
 
-| Need                               | Use                                                                     |
-| ---------------------------------- | ----------------------------------------------------------------------- |
-| Any button with text               | `<Button variant="primary/secondary/ghost/danger" size wide>`           |
-| Icon-only button                   | `<IconButton label="…"><Icon name="…" /></IconButton>`                  |
-| An icon                            | `<Icon name size filled>` (add new shapes to `Icon.tsx`)                |
-| Details / secondary task           | `<Sheet title onClose toolbar footer tall>`                             |
-| Something to look at for a while   | `<FullScreen title onClose footer>` (covers the app, e.g. cooking mode) |
-| A group of settings or content     | `<Card title hint>`                                                     |
-| Switch context at the top (store…) | `<Dropdown label options value onChange>` (native picker)               |
-| Pick one of several in a card      | `<Chips>` / `<Segmented>` (2–3 equal options)                           |
-| On/off setting                     | `<Toggle label hint checked onChange>`                                  |
-| Form input with label              | `<Field>` / `<SelectField>`; inline input: `<TextInput>`                |
-| Swipe-to-delete list row           | `<SwipeRow onSwipe actionLabel="Slet">`                                 |
-| User-defined order (drag ≡)        | `<SortableList items getKey getLabel renderItem onReorder>`             |
-| A share of a total (bar)           | `<Meter value label>`                                                   |
-| Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`                        |
-| A family member                    | `<Avatar member>`                                                       |
-| The toast mascot                   | `<Mascot kind mood hat size label>` (rules in docs/HOMIE-PLAN.md)       |
-| Nothing to show / loading          | `<EmptyState icon title>`                                               |
-| Work that takes several seconds    | `<ProgressSteps label steps>` (ticked / current / next steps)           |
-| Member colour choices              | `MEMBER_COLORS`                                                         |
+| Need                               | Use                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------- |
+| Any button with text               | `<Button variant="primary/secondary/ghost/danger" size wide>`                       |
+| Icon-only button                   | `<IconButton label="…"><Icon name="…" /></IconButton>`                              |
+| An icon                            | `<Icon name size filled>` (add new shapes to `Icon.tsx`)                            |
+| Details / secondary task           | `<Sheet title onClose toolbar footer tall>`                                         |
+| Something to look at for a while   | `<FullScreen title onClose footer>` (covers the app, e.g. cooking mode)             |
+| A group of settings or content     | `<Card title hint>`                                                                 |
+| Switch context at the top (store…) | `<Dropdown label options value onChange>` (native picker)                           |
+| Pick one of several in a card      | `<Chips>` / `<Segmented>` (2–3 equal options)                                       |
+| On/off setting                     | `<Toggle label hint checked onChange>`                                              |
+| Form input with label              | `<Field>` / `<SelectField>`; inline input: `<TextInput>`                            |
+| Swipe-to-delete list row           | `<SwipeRow onSwipe actionLabel="Slet">`                                             |
+| User-defined order (drag ≡)        | `<SortableList items getKey getLabel renderItem onReorder>`                         |
+| A share of a total (bar)           | `<Meter value label>`                                                               |
+| Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`                                    |
+| A family member                    | `<Avatar member>`                                                                   |
+| The toast mascot                   | `<Mascot kind mood hat size label>` (rules in docs/HOMIE-PLAN.md)                   |
+| Toaster (finished / loading)       | `<Toaster mode="pop" \| "loading">`; confetti: `celebrate()` (skips reduced motion) |
+| Crumbs from a ticked check         | `<Burst />` inside a `position: relative` check                                     |
+| Nothing to show / loading          | `<EmptyState icon title>`                                                           |
+| Work that takes several seconds    | `<ProgressSteps label steps>` (ticked / current / next steps)                       |
+| Member colour choices              | `MEMBER_COLORS`                                                                     |
 
 Utility classes available everywhere: `muted`, `small`, `tiny`, `error`, `spacer`, `row`, `stack`.
 Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles) so every module gets it, rather than building a one-off.

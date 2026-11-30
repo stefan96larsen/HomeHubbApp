@@ -1,6 +1,7 @@
 // The Homie UI kit. Pages and modules build their screens from these
 // components (see docs/UI-GUIDE.md); CI rejects one-off copies of them.
 export { Avatar } from './Avatar'
+export { Burst } from './Burst'
 export { Button, IconButton } from './Button'
 export { Card } from './Card'
 export { Chips, Segmented } from './Chips'
@@ -19,5 +20,7 @@ export { Sheet } from './Sheet'
 export { SortableList } from './SortableList'
 export { SwipeRow } from './SwipeRow'
 export { Toast } from './Toast'
+export { Toaster } from './Toaster'
 export { Toggle } from './Toggle'
+export { celebrate } from './confetti'
 export { PullToRefresh } from './PullToRefresh'

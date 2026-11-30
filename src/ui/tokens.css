@@ -57,6 +57,8 @@
   --toast-hat: #d9343f;
   --toast-trim: #faf5ec;
   --toast-smoke: #8f877c;
+  --toaster-shell: #faf0de;
+  --toaster-lever: #c99a5b; /* not amber: amber only means "tap here" */
 
   /* Shape, type & spacing (same in every theme) */
   --radius: 12px;
