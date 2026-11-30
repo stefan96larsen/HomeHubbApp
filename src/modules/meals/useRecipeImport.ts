@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { SUPABASE_PUBLISHABLE_KEY } from '../../core/config'
 import { shrinkImage } from '../../core/image'
 import { supabase } from '../../core/supabase'
@@ -14,43 +14,54 @@ export const MAX_RECIPE_PHOTOS = 3
  */
 export function useRecipeImport() {
   const [reading, setReading] = useState(false)
+  // One import at a time: busy from the first tap (photo resizing, login check) until the reply.
+  const busy = useRef(false)
 
-  const read = useCallback(async (body: { url: string } | { images: string[] }): Promise<ImportedRecipe | { error: string }> => {
-    if (!navigator.onLine) return { error: 'Det kræver internet at hente en opskrift.' }
-    const { data } = await supabase.auth.getSession()
-    const token = data.session?.access_token
-    if (!token) return { error: 'Log ind igen.' }
-    setReading(true)
-    try {
-      const res = await fetch('/api/recipe', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, apikey: SUPABASE_PUBLISHABLE_KEY },
-        body: JSON.stringify(body),
-      })
-      const out = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) return { error: out.error ?? 'Kunne ikke hente opskriften. Prøv igen.' }
-      return out as ImportedRecipe
-    } catch {
-      return { error: 'Ingen forbindelse til opskriftslæseren. Prøv igen.' }
-    } finally {
-      setReading(false)
-    }
-  }, [])
+  const run = useCallback(
+    async (
+      prepare: () => Promise<{ url: string } | { images: string[] } | { error: string }>,
+    ): Promise<ImportedRecipe | { error: string }> => {
+      if (busy.current) return { error: 'Læser allerede en opskrift.' }
+      if (!navigator.onLine) return { error: 'Det kræver internet at hente en opskrift.' }
+      busy.current = true
+      setReading(true)
+      try {
+        const body = await prepare()
+        if ('error' in body) return body
+        const { data } = await supabase.auth.getSession()
+        const token = data.session?.access_token
+        if (!token) return { error: 'Log ind igen.' }
+        const res = await fetch('/api/recipe', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, apikey: SUPABASE_PUBLISHABLE_KEY },
+          body: JSON.stringify(body),
+        })
+        const out = (await res.json().catch(() => ({}))) as { error?: string }
+        if (!res.ok) return { error: out.error ?? 'Kunne ikke hente opskriften. Prøv igen.' }
+        return out as ImportedRecipe
+      } catch {
+        return { error: 'Ingen forbindelse til opskriftslæseren. Prøv igen.' }
+      } finally {
+        busy.current = false
+        setReading(false)
+      }
+    },
+    [],
+  )
 
-  const fromLink = useCallback((url: string) => read({ url: url.trim() }), [read])
+  const fromLink = useCallback((url: string) => run(() => Promise.resolve({ url: url.trim() })), [run])
 
   const fromPhotos = useCallback(
-    async (files: File[]) => {
-      if (files.length === 0) return { error: 'Vælg et billede.' }
-      let images: string[]
-      try {
-        images = await Promise.all(files.slice(0, MAX_RECIPE_PHOTOS).map((f) => shrinkImage(f)))
-      } catch {
-        return { error: 'Kunne ikke åbne billedet.' }
-      }
-      return read({ images })
-    },
-    [read],
+    (files: File[]) =>
+      run(async () => {
+        if (files.length === 0) return { error: 'Vælg et billede.' }
+        try {
+          return { images: await Promise.all(files.slice(0, MAX_RECIPE_PHOTOS).map((f) => shrinkImage(f))) }
+        } catch {
+          return { error: 'Kunne ikke åbne billedet.' }
+        }
+      }),
+    [run],
   )
 
   return { reading, fromLink, fromPhotos }

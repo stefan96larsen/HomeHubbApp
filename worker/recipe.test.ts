@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addQuantity,
   buildRecipePrompt,
   decodeEntities,
   describeRaw,
@@ -130,7 +131,7 @@ describe('sanitizeRecipe', () => {
         servings: '4',
         ingredients: [
           { name: 'hakket oksekød', quantity: '500 g', note: '8-12 %', staple: false },
-          { name: 'Hakket oksekød', quantity: '1 kg' },
+          { name: 'Hakket oksekød', quantity: '250 g' },
           { name: 'Salt', quantity: null, staple: true },
           { name: '', quantity: '1' },
           'junk',
@@ -143,7 +144,7 @@ describe('sanitizeRecipe', () => {
       name: 'Lasagne',
       servings: 4,
       ingredients: [
-        { name: 'Hakket oksekød', quantity: '500 g', note: '8-12 %', staple: false },
+        { name: 'Hakket oksekød', quantity: '750 g', note: '8-12 %', staple: false },
         { name: 'Salt', quantity: null, note: null, staple: true },
       ],
       steps: ['Brun kødet, 5 min.', 'Trin 0', 'Trin 1', 'Trin 2', 'Trin 3', 'Trin 4', 'Trin 5', 'Trin 6'],
@@ -154,6 +155,16 @@ describe('sanitizeRecipe', () => {
     expect(sanitizeRecipe({ name: 'X', ingredients: [], steps: ['Bag.'] }, null)).toBeNull()
     expect(sanitizeRecipe({ name: 'X', ingredients: [], steps: ['Bag.'] }, null, true)?.steps).toEqual(['Bag.'])
     expect(sanitizeRecipe(null, null)).toBeNull()
+  })
+})
+
+describe('addQuantity', () => {
+  it('adds the same unit and keeps different units side by side', () => {
+    expect(addQuantity('200 g', '100 g')).toBe('300 g')
+    expect(addQuantity('1,5 dl', '1 dl')).toBe('2,5 dl')
+    expect(addQuantity('2 dl', '1 dåse')).toBe('2 dl + 1 dåse')
+    expect(addQuantity(null, '2')).toBe('2')
+    expect(addQuantity('2', null)).toBe('2')
   })
 })
 
@@ -173,6 +184,23 @@ describe('mergeRecipes', () => {
     ])
     expect(out).toMatchObject({ name: 'Boller', servings: 12, steps: ['Ælt dejen.', 'Bag 12 min ved 200°.'] })
     expect(out?.ingredients).toHaveLength(1)
+  })
+  it('adds up an ingredient used on two pages, but not a line photographed twice', () => {
+    const champ = (q: string) => ({ name: 'Champignon', quantity: q, note: null, staple: false })
+    expect(mergeRecipes([r({ ingredients: [champ('200 g')] }), r({ ingredients: [champ('100 g')] })])?.ingredients[0].quantity).toBe(
+      '300 g',
+    )
+    expect(mergeRecipes([r({ ingredients: [champ('200 g')] }), r({ ingredients: [champ('200 g')] })])?.ingredients[0].quantity).toBe(
+      '200 g',
+    )
+  })
+  it('keeps the steps of two method pages (up to 15)', () => {
+    const five = (p: string) => Array.from({ length: 5 }, (_, i) => `${p}${i}`)
+    const out = mergeRecipes([
+      r({ ingredients: [{ name: 'Mel', quantity: null, note: null, staple: true }], steps: five('a') }),
+      r({ steps: five('b') }),
+    ])
+    expect(out?.steps).toHaveLength(10)
   })
   it('needs at least one ingredient', () => {
     expect(mergeRecipes([r({ steps: ['Bag.'] })])).toBeNull()

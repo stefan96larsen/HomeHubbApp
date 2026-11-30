@@ -6,8 +6,8 @@ import type { Dish } from './types'
 interface Props {
   title: string
   dish: Dish
-  /** The household's "har vi" list (name keys). */
-  staples: string[]
+  /** The household's "Har vi" decisions (name key -> at home). */
+  staples: Record<string, boolean>
   onChange: () => void
   onEdit: () => void
   onRemove: () => void
@@ -16,7 +16,6 @@ interface Props {
 
 /** A planned day: what's for dinner and what it needs. */
 export function DaySheet({ title, dish, staples, onChange, onEdit, onRemove, onClose }: Props) {
-  const home = new Set(staples)
   // Removing changes the shared shopping list, so it asks once more (no undo: things may be bought meanwhile).
   const [confirming, setConfirming] = useState(false)
   return (
@@ -59,7 +58,7 @@ export function DaySheet({ title, dish, staples, onChange, onEdit, onRemove, onC
       {dish.ingredients.length > 0 ? (
         <ul className="meals-ingredients">
           {dish.ingredients.map((ing) => {
-            const atHome = home.has(nameKey(ing.name))
+            const atHome = staples[nameKey(ing.name)] === true
             return (
               <li key={ing.id} className="meals-ingredient">
                 <div className={`meals-ingredient__row${atHome ? ' is-home' : ''}`}>

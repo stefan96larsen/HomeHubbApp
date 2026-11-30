@@ -7,17 +7,16 @@ import type { Dish, DishInput } from './types'
 import { MAX_RECIPE_PHOTOS, useRecipeImport } from './useRecipeImport'
 
 export interface EditorSave extends DishInput {
-  /** Ingredients newly marked / unmarked as "har vi" (household-wide). */
-  staplesOn: string[]
-  staplesOff: string[]
+  /** "Har vi" choices made in this editor (toggled, or suggested by the recipe reader): name key -> at home. */
+  homeChoices: Record<string, boolean>
 }
 
 interface Props {
   /** Existing dish to edit, or null for a new one. */
   dish: Dish | null
   initialName: string
-  /** The household's "har vi" list (name keys). */
-  staples: string[]
+  /** The household's "Har vi" decisions (name key -> at home). */
+  staples: Record<string, boolean>
   /** Set when the dish is being planned for a day ("Gem og planlæg"). */
   planFor: string | null
   busy: boolean
@@ -43,7 +42,9 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
   const [servings, setServings] = useState(dish?.servings ? String(dish.servings) : '')
   const [steps, setSteps] = useState((dish?.steps ?? []).join('\n'))
   const [sourceUrl, setSourceUrl] = useState<string | null>(dish?.source_url ?? null)
-  const [home, setHome] = useState(() => new Set(staples))
+  /** Only what was changed here; everything else follows the household's (live) decisions. */
+  const [choices, setChoices] = useState<Record<string, boolean>>({})
+  const atHome = (n: string) => choices[nameKey(n)] ?? staples[nameKey(n)] === true
   const [text, setText] = useState('')
   const [link, setLink] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
@@ -64,14 +65,7 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
     inputRef.current?.focus()
   }
   const remove = (ing: Ingredient) => setIngredients((list) => list.filter((i) => nameKey(i.name) !== nameKey(ing.name)))
-  const toggleHome = (ing: Ingredient) =>
-    setHome((set) => {
-      const next = new Set(set)
-      const k = nameKey(ing.name)
-      if (next.has(k)) next.delete(k)
-      else next.add(k)
-      return next
-    })
+  const toggleHome = (ing: Ingredient) => setChoices((c) => ({ ...c, [nameKey(ing.name)]: !atHome(ing.name) }))
 
   const apply = (res: Awaited<ReturnType<typeof recipe.fromLink>>) => {
     if ('error' in res) {
@@ -85,8 +79,9 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
     setIngredients(res.ingredients.map(({ name: n, quantity, note }) => ({ name: n, quantity, note })))
     setSteps(res.steps.join('\n'))
     setSourceUrl(res.source_url)
-    // Basics the reader spotted start as "har vi"; the family's own choices stay as they are.
-    setHome((set) => new Set([...set, ...res.ingredients.filter((i) => i.staple).map((i) => nameKey(i.name))]))
+    // Basics the reader spotted start as "Har vi", unless the family already decided about them.
+    const suggested = res.ingredients.filter((i) => i.staple && staples[nameKey(i.name)] === undefined).map((i) => nameKey(i.name))
+    setChoices((c) => ({ ...Object.fromEntries(suggested.map((k) => [k, true])), ...c }))
   }
 
   const openLink = async () => {
@@ -102,16 +97,14 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
 
   const save = () => {
     const list = withPending(ingredients)
-    const keys = list.map((i) => nameKey(i.name))
-    const before = new Set(staples)
+    const keys = new Set(list.map((i) => nameKey(i.name)))
     onSave({
       name,
       servings: toServings(servings),
       source_url: sourceUrl,
       steps: steps.split('\n'),
       ingredients: list,
-      staplesOn: keys.filter((k) => home.has(k) && !before.has(k)),
-      staplesOff: keys.filter((k) => !home.has(k) && before.has(k)),
+      homeChoices: Object.fromEntries(Object.entries(choices).filter(([k]) => keys.has(k))),
     })
   }
 
@@ -232,17 +225,17 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
         <>
           <ul className="meals-ingredients" aria-label="Ingredienser">
             {ingredients.map((ing) => {
-              const atHome = home.has(nameKey(ing.name))
+              const home = atHome(ing.name)
               return (
                 <SwipeRow key={nameKey(ing.name)} className="meals-ingredient" actionLabel="Fjern" onSwipe={() => remove(ing)}>
-                  <div className={`meals-ingredient__row${atHome ? ' is-home' : ''}`}>
+                  <div className={`meals-ingredient__row${home ? ' is-home' : ''}`}>
                     {ing.quantity && <b>{ing.quantity}</b>}
                     <span className="spacer">{ing.name}</span>
                     {ing.note && <span className="muted small">{ing.note}</span>}
                     <button
                       type="button"
-                      className={`meals-home${atHome ? ' is-on' : ''}`}
-                      aria-pressed={atHome}
+                      className={`meals-home${home ? ' is-on' : ''}`}
+                      aria-pressed={home}
                       aria-label={`${ing.name}: har vi altid`}
                       onClick={() => toggleHome(ing)}
                     >

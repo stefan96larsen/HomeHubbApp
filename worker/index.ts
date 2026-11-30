@@ -232,7 +232,8 @@ async function importRecipe(request: Request, env: Env): Promise<Response> {
       if ('error' in page) return json({ error: page.error }, page.status)
       const raw = findJsonLdRecipe(page.html)
       const source = raw ? describeRaw(raw) : htmlToText(page.html)
-      if (source.length < 80) return json({ error: 'Kunne ikke finde en opskrift på siden.' }, 422)
+      // A recipe block is real by definition; only loose page text needs a minimum before we spend AI on it.
+      if (!raw && source.length < 80) return json({ error: 'Kunne ikke finde en opskrift på siden.' }, 422)
       const recipe = sanitizeRecipe(await askModel(env, source), url.toString())
       if (!recipe) return json({ error: 'Kunne ikke finde en opskrift på siden.' }, 422)
       return json({ ...recipe, servings: recipe.servings ?? raw?.servings ?? null } satisfies ImportedRecipe)
@@ -254,8 +255,20 @@ async function importRecipe(request: Request, env: Env): Promise<Response> {
         ),
       ),
     )
+    // Every photo must be readable: a lost method page would quietly give a recipe without its end.
+    const failed = parts.findIndex((p) => p === null)
+    if (failed !== -1)
+      return json(
+        {
+          error:
+            images.length > 1
+              ? `Kunne ikke læse billede ${failed + 1}. Tag det igen i bedre lys.`
+              : 'Kunne ikke læse en opskrift på billedet. Prøv i bedre lys.',
+        },
+        422,
+      )
     const recipe = mergeRecipes(parts.filter((p): p is ImportedRecipe => p !== null))
-    if (!recipe) return json({ error: 'Kunne ikke læse en opskrift på billedet. Prøv i bedre lys.' }, 422)
+    if (!recipe) return json({ error: 'Kunne ikke finde ingredienser på billederne.' }, 422)
     return json(recipe)
   } catch (e) {
     console.error('AI error', e)

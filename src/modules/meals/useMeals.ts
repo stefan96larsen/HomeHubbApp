@@ -23,6 +23,13 @@ const capitalise = (s: string) => {
   return t.charAt(0).toLocaleUpperCase('da') + t.slice(1)
 }
 const sortIngredients = (d: Dish): Dish => ({ ...d, ingredients: [...d.ingredients].sort((a, b) => a.position - b.position) })
+const withRecipeDefaults = (d: Dish): Dish => ({
+  ...d,
+  servings: d.servings ?? null,
+  source_url: d.source_url ?? null,
+  steps: d.steps ?? [],
+})
+const decisionsOf = (rows: { name_key: string; at_home: boolean }[]) => Object.fromEntries(rows.map((r) => [r.name_key, r.at_home]))
 const othersThan = (plans: PlanRow[], skip: Set<string>): Contribution[] =>
   plans.filter((p) => !skip.has(p.id)).flatMap((p) => p.contributions)
 
@@ -51,11 +58,15 @@ interface Built {
  * against what was read; if another phone got there first it reads again.
  */
 export function useMeals(householdId: string, userId: string | null) {
-  const [dishes, setDishes] = useState<Dish[]>(() => load(`dishes:${householdId}`, []))
+  // Dishes cached by an older app version have no servings/steps/link yet.
+  const [dishes, setDishes] = useState<Dish[]>(() => load<Dish[]>(`dishes:${householdId}`, []).map(withRecipeDefaults))
   const [plan, setPlan] = useState<PlanRow[]>(() => load(`plan:${householdId}`, []))
   const [loaded, setLoaded] = useState(() => load<Dish[] | null>(`dishes:${householdId}`, null) !== null)
-  /** "Har vi": basics the household always has; skipped when a dish is planned. */
-  const [staples, setStaples] = useState<string[]>(() => load(`staples:${householdId}`, []))
+  /**
+   * "Har vi" decisions per ingredient (name key -> at home?). true = always at home, skipped when a
+   * dish is planned; false = the family said no, so the recipe reader's suggestion doesn't apply.
+   */
+  const [staples, setStaples] = useState<Record<string, boolean>>(() => load(`staples:${householdId}`, {}))
 
   useEffect(() => save(`dishes:${householdId}`, dishes), [householdId, dishes])
   useEffect(() => save(`plan:${householdId}`, plan), [householdId, plan])
@@ -66,13 +77,13 @@ export function useMeals(householdId: string, userId: string | null) {
     const [d, p, st] = await Promise.all([
       supabase.from('meals_dishes').select(DISH_COLUMNS).eq('household_id', householdId).order('name'),
       supabase.from('meals_plan').select(PLAN_COLUMNS).eq('household_id', householdId),
-      supabase.from('meals_staples').select('name_key').eq('household_id', householdId),
+      supabase.from('meals_staples').select('name_key, at_home').eq('household_id', householdId),
     ])
     if (st.error) console.warn('Could not load "har vi"', st.error)
-    else setStaples(st.data.map((r: { name_key: string }) => r.name_key))
+    else setStaples(decisionsOf(st.data))
     if (d.error) console.warn('Could not load dishes', d.error)
     else {
-      setDishes((d.data as unknown as Dish[]).map(sortIngredients))
+      setDishes((d.data as unknown as Dish[]).map((x) => sortIngredients(withRecipeDefaults(x))))
       setLoaded(true)
     }
     if (p.error) console.warn('Could not load the meal plan', p.error)
@@ -176,9 +187,12 @@ export function useMeals(householdId: string, userId: string | null) {
     [householdId, snapshot, fail, fetchAll],
   )
 
-  /** Create or update a dish with its ingredients, servings, steps and link (one transaction). Returns the dish id, or an error message. */
+  /**
+   * Create or update a dish with its ingredients, servings, steps, link and the "Har vi" choices made
+   * in the editor, in one transaction. Returns the dish id, or an error message.
+   */
   const saveDish = useCallback(
-    async (input: DishInput): Promise<{ id: string } | { error: string }> => {
+    async (input: DishInput, homeChoices: Record<string, boolean> = {}): Promise<{ id: string } | { error: string }> => {
       const name = capitalise(input.name).slice(0, 80)
       if (!name) return { error: 'Giv retten et navn.' }
       const id = input.id ?? crypto.randomUUID()
@@ -186,6 +200,9 @@ export function useMeals(householdId: string, userId: string | null) {
         .map((t) => t.trim().slice(0, 200))
         .filter(Boolean)
         .slice(0, 15)
+      const choices = Object.entries(homeChoices)
+        .map(([k, at_home]) => ({ name_key: nameKey(k), at_home }))
+        .filter((c) => c.name_key)
       const { error } = await supabase.rpc('meals_save_dish', {
         p_household: householdId,
         p_id: id,
@@ -198,34 +215,14 @@ export function useMeals(householdId: string, userId: string | null) {
         p_servings: input.servings !== null && input.servings >= 1 && input.servings <= 50 ? Math.round(input.servings) : null,
         p_source_url: input.source_url && /^https?:\/\//.test(input.source_url) ? input.source_url.slice(0, 500) : null,
         p_steps: steps,
+        p_staples: choices,
       })
       if (error) return { error: await fail(error.code === '23505' ? `Der findes allerede en ret, der hedder ${name}.` : error.message) }
+      setStaples((cur) => ({ ...cur, ...Object.fromEntries(choices.map((c) => [c.name_key, c.at_home])) }))
       await fetchAll()
       return { id }
     },
     [householdId, fail, fetchAll],
-  )
-
-  /** Mark ingredients as "har vi" (always at home) or not, for the whole household. */
-  const updateStaples = useCallback(
-    async (on: string[], off: string[]): Promise<string | null> => {
-      const add = [...new Set(on.map(nameKey).filter(Boolean))]
-      const remove = [...new Set(off.map(nameKey).filter(Boolean))]
-      if (add.length) {
-        const { error } = await supabase.from('meals_staples').upsert(
-          add.map((name_key) => ({ household_id: householdId, name_key })),
-          { onConflict: 'household_id,name_key', ignoreDuplicates: true },
-        )
-        if (error) return fail(error.message)
-      }
-      if (remove.length) {
-        const { error } = await supabase.from('meals_staples').delete().eq('household_id', householdId).in('name_key', remove)
-        if (error) return fail(error.message)
-      }
-      setStaples((list) => [...new Set([...list.filter((k) => !remove.includes(k)), ...add])])
-      return null
-    },
-    [householdId, fail],
   )
 
   /** Take a day's dish off the plan, and its share of the unbought list with it. */
@@ -274,7 +271,7 @@ export function useMeals(householdId: string, userId: string | null) {
             .select('household_id, name_key, name, category_id, use_count, last_used_at')
             .eq('household_id', householdId)
             .limit(500),
-          supabase.from('meals_staples').select('name_key').eq('household_id', householdId),
+          supabase.from('meals_staples').select('name_key, at_home').eq('household_id', householdId),
         ])
         if (fresh.error) return { error: fresh.error.code === 'PGRST116' ? 'Retten findes ikke længere.' : fresh.error.message }
         const current = sortIngredients(fresh.data)
@@ -286,8 +283,8 @@ export function useMeals(householdId: string, userId: string | null) {
         const others = othersThan(plans, skip)
         const cleared = existing ? removeDish(list, existing.contributions, others) : list
         // "Har vi" basics stay off the list (read fresh: another phone may have changed them).
-        const home = new Set(st.error ? staples : st.data.map((r: { name_key: string }) => r.name_key))
-        const recipe = current.ingredients.filter((i) => !home.has(nameKey(i.name))).map((i) => ({ ...i, name: capitalise(i.name) }))
+        const home = st.error ? staples : decisionsOf(st.data)
+        const recipe = current.ingredients.filter((i) => home[nameKey(i.name)] !== true).map((i) => ({ ...i, name: capitalise(i.name) }))
         const added = addDish(cleared, recipe, current.name, others, () => crypto.randomUUID())
         const known = new Set(list.map((r) => r.id))
         const guessed = new Map(added.list.filter((r) => !known.has(r.id)).map((r) => [r.id, guessCategory(r.name, categories, history)]))
@@ -302,5 +299,5 @@ export function useMeals(householdId: string, userId: string | null) {
     [householdId, userId, apply, staples],
   )
 
-  return { loaded, dishes, plan, staples, saveDish, updateStaples, deleteDish, planDish, unplan, refresh: fetchAll }
+  return { loaded, dishes, plan, staples, saveDish, deleteDish, planDish, unplan, refresh: fetchAll }
 }

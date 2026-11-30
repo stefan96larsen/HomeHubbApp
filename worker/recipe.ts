@@ -34,6 +34,8 @@ export interface RawRecipe {
 }
 
 export const MAX_STEPS = 8
+/** Steps kept when several photographed pages are joined (the database allows 15). */
+export const MAX_MERGED_STEPS = 15
 const MAX_INGREDIENTS = 40
 const MAX_PAGE_TEXT = 12_000
 
@@ -244,6 +246,28 @@ export function extractJson(text: string): unknown {
   }
 }
 
+const AMOUNT = /^(\d+(?:[.,]\d+)?)(?:\s+(.+))?$/
+
+/**
+ * Two amounts of the same ingredient (filling + sauce): "200 g" + "100 g" -> "300 g";
+ * different units side by side ("2 dl + 1 dåse"); a missing amount adds nothing.
+ */
+export function addQuantity(a: string | null, b: string | null): string | null {
+  if (!a) return b
+  if (!b) return a
+  const x = a.match(AMOUNT)
+  const y = b.match(AMOUNT)
+  if (x && y && (x[2] ?? '') === (y[2] ?? '')) {
+    const sum = Math.round((Number(x[1].replace(',', '.')) + Number(y[1].replace(',', '.'))) * 1000) / 1000
+    const n = String(sum).replace('.', ',')
+    return (y[2] ? `${n} ${y[2]}` : n).slice(0, 40)
+  }
+  return `${a} + ${b}`.slice(0, 40)
+}
+
+const joinNotes = (a: string | null, b: string | null) =>
+  !a ? b : !b || a.toLowerCase() === b.toLowerCase() ? a : `${a}, ${b}`.slice(0, 200)
+
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 
 /**
@@ -253,22 +277,31 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+
 export function sanitizeRecipe(raw: unknown, sourceUrl: string | null, allowNoIngredients = false): ImportedRecipe | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
-  const seen = new Set<string>()
+  const seen = new Map<string, RecipeIngredient>()
   const ingredients: RecipeIngredient[] = []
   for (const item of Array.isArray(r.ingredients) ? r.ingredients : []) {
     if (!item || typeof item !== 'object') continue
     const i = item as Record<string, unknown>
     const name = str(i.name, 120)
-    const key = name.toLocaleLowerCase('da')
-    if (!name || seen.has(key)) continue
-    seen.add(key)
-    ingredients.push({
+    if (!name) continue
+    const next: RecipeIngredient = {
       name: name.charAt(0).toLocaleUpperCase('da') + name.slice(1),
       quantity: str(i.quantity, 40) || null,
       note: str(i.note, 200) || null,
       staple: i.staple === true,
-    })
-    if (ingredients.length >= MAX_INGREDIENTS) break
+    }
+    // The same ingredient twice in one recipe (filling and sauce) is needed twice: add the amounts up.
+    const key = name.toLocaleLowerCase('da')
+    const prev = seen.get(key)
+    if (prev) {
+      prev.quantity = addQuantity(prev.quantity, next.quantity)
+      prev.note = joinNotes(prev.note, next.note)
+      prev.staple = prev.staple && next.staple
+      continue
+    }
+    if (ingredients.length >= MAX_INGREDIENTS) continue
+    seen.set(key, next)
+    ingredients.push(next)
   }
   const steps = (Array.isArray(r.steps) ? r.steps : [])
     .map((s) => str(s, 200))
@@ -285,24 +318,34 @@ export function sanitizeRecipe(raw: unknown, sourceUrl: string | null, allowNoIn
   }
 }
 
-/** A recipe photographed over several pages: name/servings from the first that has them, the rest joined. */
+/**
+ * A recipe photographed over several pages: name/servings from the first that has them, the rest joined.
+ * An ingredient seen on two pages with the same amount is the same line photographed twice (overlap);
+ * with a different amount it is needed twice, so the amounts are added up.
+ */
 export function mergeRecipes(parts: ImportedRecipe[]): ImportedRecipe | null {
   if (!parts.some((p) => p.ingredients.length > 0)) return null
-  const seen = new Set<string>()
-  const ingredients = parts
-    .flatMap((p) => p.ingredients)
-    .filter((i) => {
-      const k = i.name.toLocaleLowerCase('da')
-      if (seen.has(k)) return false
-      seen.add(k)
-      return true
-    })
-    .slice(0, MAX_INGREDIENTS)
+  const byName = new Map<string, RecipeIngredient>()
+  const ingredients: RecipeIngredient[] = []
+  for (const part of parts)
+    for (const ing of part.ingredients) {
+      const key = ing.name.toLocaleLowerCase('da')
+      const prev = byName.get(key)
+      if (!prev) {
+        if (ingredients.length >= MAX_INGREDIENTS) continue
+        const copy = { ...ing }
+        byName.set(key, copy)
+        ingredients.push(copy)
+      } else if (prev.quantity !== ing.quantity) {
+        prev.quantity = addQuantity(prev.quantity, ing.quantity)
+        prev.note = joinNotes(prev.note, ing.note)
+      }
+    }
   return {
     name: parts.find((p) => p.name !== 'Ny ret')?.name ?? 'Ny ret',
     servings: parts.find((p) => p.servings !== null)?.servings ?? null,
     ingredients,
-    steps: parts.flatMap((p) => p.steps).slice(0, MAX_STEPS),
+    steps: parts.flatMap((p) => p.steps).slice(0, MAX_MERGED_STEPS),
     source_url: null,
   }
 }
