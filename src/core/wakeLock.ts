@@ -32,7 +32,9 @@ export function useWakeLock(enabled: boolean): WakeLockStatus {
         lock = next
         setStatus('on')
         next.addEventListener('release', () => {
-          if (!cancelled && lock === next) setStatus('pending') // asked for again when visible
+          if (cancelled || lock !== next) return
+          // Hidden: asked for again when the app is shown. Visible: the system took it back (e.g. low power).
+          setStatus(document.visibilityState === 'visible' ? 'failed' : 'pending')
         })
       } catch {
         if (!cancelled) setStatus('failed')

@@ -80,7 +80,7 @@ export function FullScreen({ title, onClose, children, headerExtra, footer, clos
       <header className="ui-full__head">
         <h2>{title}</h2>
         {headerExtra}
-        <Button variant="ghost" size="sm" onClick={onClose}>
+        <Button variant="ghost" onClick={onClose}>
           {closeLabel}
         </Button>
       </header>
