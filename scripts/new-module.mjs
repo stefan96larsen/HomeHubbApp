@@ -74,21 +74,10 @@ export function use${Name}(householdId: string) {
   return { loaded, error, reload: load }
 }
 `,
-  [`${dir}/${id}.ts`]: `/** Pure logic for the ${id} module goes here (no React, no Supabase) so it is easy to unit-test. */
+  [`${dir}/${id}.ts`]: `/** Pure logic for the ${id} module goes here (no React, no Supabase); add a ${id}.test.ts once it has rules worth guarding. */
 export function describe${Name}(count: number): string {
   return count === 0 ? 'Intet endnu' : \`\${count} \${count === 1 ? 'element' : 'elementer'}\`
 }
-`,
-  [`${dir}/${id}.test.ts`]: `import { describe, expect, it } from 'vitest'
-import { describe${Name} } from './${id}'
-
-describe('describe${Name}', () => {
-  it('handles zero, one and many', () => {
-    expect(describe${Name}(0)).toBe('Intet endnu')
-    expect(describe${Name}(1)).toBe('1 element')
-    expect(describe${Name}(3)).toBe('3 elementer')
-  })
-})
 `,
   [`${dir}/${id}.css`]: `/* ${title} module. Every class starts with \`.${id}-\`; colours only via tokens (var(--…)). */
 .${id}-page {

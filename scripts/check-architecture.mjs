@@ -143,8 +143,7 @@ for (const id of readdirSync('src/modules').filter((d) => statSync(join('src/mod
   if (!new RegExp(`id:\\s*['"]${id}['"]`).test(idx)) fail(index, 'module-contract', `the HubModule id must be "${id}" (the folder name).`)
   if (!/:\s*HubModule\b/.test(idx)) fail(index, 'module-contract', 'export a value typed as HubModule.')
   if (!registry.includes(`'../modules/${id}'`)) fail(index, 'module-contract', `module "${id}" is not registered in src/app/modules.ts.`)
-  if (!files.some((f) => f.startsWith(`${dir}/`) && isTest(f)))
-    fail(dir, 'module-contract', 'every module needs at least one *.test.ts for its logic.')
+  // Tests are required where they earn their keep (CLAUDE.md → test policy), not per module.
 }
 
 // ---------------------------------------------------------------- report

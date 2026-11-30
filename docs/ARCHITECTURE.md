@@ -40,8 +40,7 @@ A module is a folder `src/modules/<id>/` with:
 | `<Name>Page.tsx`           | The main screen, receives `{ householdId }`.                                             |
 | `<Name>Settings.tsx` (opt) | Cards shown on the Settings screen (`HubModule.Settings`).                               |
 | `use<Thing>.ts`            | **All data access** (Supabase, realtime, offline cache). Components never call Supabase. |
-| `<logic>.ts`               | Pure functions (no React/Supabase), unit-tested.                                         |
-| `<logic>.test.ts`          | At least one test file per module.                                                       |
+| `<logic>.ts`               | Pure functions (no React/Supabase); tested where a bug would be silent or costly.        |
 | `<id>.css`                 | Styles; **every class starts with `.<id>-`**, colours only via tokens.                   |
 
 Register it in `src/app/modules.ts`. Easiest: `npm run new:module -- <id> "<Title>"` generates all of the above, already passing every check.

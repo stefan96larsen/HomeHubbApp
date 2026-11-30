@@ -1,5 +1,10 @@
 # HomeHubb — project brief (family hub PWA)
 
+**Audience: agents only (owner's decision 30 Nov 2026).** No human reads the code, tests or docs. There is no README.
+Document only what an agent needs to work safely here: this file, `docs/ARCHITECTURE.md` (code and DB rules) and
+`docs/UI-GUIDE.md` (screen rules), which the review agents also read. Structure the code as you see fit; quality still
+matters (correct, safe, fast), human readability for its own sake does not.
+
 ## Goal
 
 A private app for our family (all iPhones, Denmark) to coordinate a **shared grocery shopping list** first,
@@ -62,7 +67,11 @@ Flag, in this order of importance:
 6. **Consistency with the UI guide** (`docs/UI-GUIDE.md`) — screens built from the `src/ui` kit (Button, Sheet, Card, Chips, Field…), one-handed layout with the main action at the bottom, tap targets ≥ 44px, works in dark and light, kit `<Icon>`s (no emoji), short verb-first Danish labels in sentence case. A one-off component that duplicates a kit component is a finding: suggest adding it to the kit instead.
 7. Everything else (naming, small refactors) is a nit — mention briefly or skip.
 
-Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, architecture/UI guardrails, build). New pure logic gets a `*.test.ts` next to it. New modules: `npm run new:module -- <id> "<Title>"`.
+Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, architecture/UI guardrails, build).
+**Tests: only where they earn their keep** (owner, 30 Nov 2026): logic where a bug would be silent or costly — parsing
+(utterances, amounts, receipts, recipes), money and period math, list/plan merging, the offline queue, privacy and URL
+filters, permission rules. Add a regression test when fixing a bug in such code. No tests for trivial code or placeholders.
+New modules: `npm run new:module -- <id> "<Title>"`.
 
 ## Stack (v1 built 29 Nov 2026)
 
@@ -115,6 +124,30 @@ Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, a
 - Web Push notifications (VAPID keys + Supabase Edge Function / DB webhook) — e.g. "someone is shopping now"
 - Chores, shared expenses, pantry
 
+## Operations (facts an agent needs; there is no README)
+
+- **Deploy:** Cloudflare Workers Builds on the repo, Worker `homehubb` (name must match `wrangler.jsonc`). Build command
+  `npm run check`; deploy `npx wrangler deploy` (main), `npx wrangler preview` (branches; preview URLs on). Failing
+  checks = nothing deployed. Rollback: Worker → Deployments → earlier version, or revert on `main`. Phones update
+  themselves (service worker checks on open). No env vars or secrets in Cloudflare.
+- **CI** (`.github/workflows/ci.yml`): Prettier, ESLint `--max-warnings 0`, tsc, Vitest, `scripts/check-migrations.mjs`
+  (RLS, grants, definer search_path, secret keys), `scripts/check-architecture.mjs` (module boundaries, no DB calls in
+  components, colours only via tokens, no inline styles, kit copies, scoped CSS), build, `npm audit`, gitleaks.
+  Copilot reviews each PR automatically. `claude-code-review.yml` needs secret `CLAUDE_CODE_OAUTH_TOKEN` (missing → skipped).
+  Dependabot weekly. GitHub free plan can't enforce branch rules: always branch → PR → green → merge.
+- **Supabase dashboard (done):** public sign-ups off, "Confirm email" off. New family members: in-app Settings →
+  Administrér familien → Tilføj person (or Auth → Users → Add user, auto-confirm). No e-mails are ever sent.
+- **Migrations:** new file in `supabase/migrations/NNNN_name.sql`, applied with the Supabase MCP `apply_migration`
+  (needs the owner's approval in chat). Every table: RLS, `private.is_member(household_id)` policies, explicit grants;
+  the service role also needs explicit grants for anything an Edge Function touches (0019 lesson).
+- **Keep-alive:** `.github/workflows/keep-alive.yml` calls `public.ping()` every 2nd day; if the project paused anyway:
+  dashboard → Restore project (data kept).
+- **Offers (paused):** re-enable with `select cron.schedule('fetch-offers', '*/5 5 * * 1,4', 'select private.offers_tick()');`
+  and restore the UI from git history (before 0005). Debug: `select * from offer_runs order by id desc limit 5;`.
+  Uses eTilbudsavis' public endpoint without a key (~12 requests twice a week).
+- **Local:** `npm run dev` (5173), `npm run check`. Playwright screenshot harness with mocked Supabase/Worker:
+  `/home/claude/scripts/shots.py <outdir>` against `npx vite preview --port 4173` (outside the repo; may not exist in a new session).
+
 ## Status / open items
 
 - [x] Supabase project created, migrations 0001 + 0002 applied, RLS verified with simulated users
@@ -131,6 +164,8 @@ Every PR must pass `npm run check` (format, lint, types, tests, DB guardrails, a
 
 - [x] Quality gates: CI (Prettier, ESLint, tsc, Vitest, DB guardrail script, build, npm audit, gitleaks), Claude PR review workflow, Dependabot
 - [ ] Add `CLAUDE_CODE_OAUTH_TOKEN` repo secret (from `claude setup-token`) to turn on AI review
+- Follow-ups from the 30 Nov UX sweep: "Mest købt" counts receipt lines, not units; self-service password change for
+  members; `meals_save_dish` could take an update-only flag so a dish deleted elsewhere can never be recreated by a stale editor.
 
 ## Ideas for next versions
 
