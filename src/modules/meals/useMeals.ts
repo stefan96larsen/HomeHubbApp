@@ -176,7 +176,7 @@ export function useMeals(householdId: string, userId: string | null) {
         if (error) {
           const message =
             error.code === '23505'
-              ? 'Dagen har lige fået en ret på en anden telefon.'
+              ? 'Dagen har allerede en ret. Træk ned for at hente den nyeste plan.'
               : error.code === CONFLICT
                 ? 'Listen blev ændret imens. Prøv igen.'
                 : error.message

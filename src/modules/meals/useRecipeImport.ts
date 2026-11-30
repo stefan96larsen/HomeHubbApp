@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { SUPABASE_PUBLISHABLE_KEY } from '../../core/config'
 import { shrinkImage } from '../../core/image'
 import { supabase } from '../../core/supabase'
@@ -27,6 +27,9 @@ export function useRecipeImport() {
   const [progress, setProgress] = useState<ImportProgress | null>(null)
   // One import at a time: busy from the first tap (photo resizing, login check) until the reply.
   const busy = useRef(false)
+  // Closing the editor stops the read: no point paying for an AI answer nobody will see.
+  const abortRef = useRef<AbortController | null>(null)
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   const run = useCallback(
     async (
@@ -36,6 +39,8 @@ export function useRecipeImport() {
       if (busy.current) return { error: 'Læser allerede en opskrift.' }
       if (!navigator.onLine) return { error: 'Det kræver internet at hente en opskrift.' }
       busy.current = true
+      const ctrl = new AbortController()
+      abortRef.current = ctrl
       setProgress(start)
       try {
         const body = await prepare()
@@ -54,6 +59,7 @@ export function useRecipeImport() {
             apikey: SUPABASE_PUBLISHABLE_KEY,
           },
           body: JSON.stringify(body),
+          signal: ctrl.signal,
         })
         if (res.ok && res.body && (res.headers.get('content-type') ?? '').includes(PROGRESS_TYPE)) {
           return await readProgress(res.body, (e) => setProgress((p) => p && nextProgress(p, e)))

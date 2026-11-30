@@ -82,7 +82,7 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
     }
     setImportError(null)
     setLink(null)
-    setName(res.name)
+    setName((typed) => (typed.trim() ? typed : res.name)) // a name the user already typed wins
     setServings(res.servings ? String(res.servings) : '')
     setIngredients(res.ingredients.map(({ name: n, quantity, note }) => ({ name: n, quantity, note })))
     setSteps(res.steps.join('\n'))
@@ -116,7 +116,8 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
     })
   }
 
-  const showImport = !dish && ingredients.length === 0
+  // Stays visible while reading, so progress and errors never disappear mid-import.
+  const showImport = !dish && (ingredients.length === 0 || recipe.reading)
 
   return (
     <Sheet
@@ -140,8 +141,10 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
             aria-label="Tilføj ingredienser"
             enterKeyHint="done"
             autoFocus={!dish && !!initialName}
+            // While a recipe is being read its ingredients replace the list: no typing meanwhile.
+            disabled={recipe.reading}
           />
-          <Button type="submit" disabled={!text.trim()}>
+          <Button type="submit" disabled={!text.trim() || recipe.reading}>
             Tilføj
           </Button>
         </form>

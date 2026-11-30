@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, isoDay, isoWeek, mondayOf, parseDay } from '../../core/dates'
 import { useHome } from '../../core/home'
 import type { ModuleProps } from '../../core/module'
@@ -13,7 +13,18 @@ import { useMeals } from './useMeals'
 type SheetState =
   | { kind: 'pick'; day: string }
   | { kind: 'day'; day: string }
-  | { kind: 'edit'; day: string | null; dishId: string | null; name: string }
+  | {
+      kind: 'edit'
+      day: string | null
+      dishId: string | null
+      name: string
+      /** The dish as it was when the editor opened: keeps the editor intact if another phone deletes it. */
+      snapshot: Dish | null
+      /** Id for a new dish, fixed for this editor: a retry after a lost reply updates instead of failing as a duplicate. */
+      newId: string
+      /** The dish was deleted elsewhere and the user has been told; the next Gem saves it as new. */
+      goneConfirmed?: boolean
+    }
   | null
 
 const dayTitle = (day: string) => {
@@ -21,13 +32,45 @@ const dayTitle = (day: string) => {
   return t.charAt(0).toLocaleUpperCase('da') + t.slice(1)
 }
 const shortDay = (day: string) => parseDay(day).toLocaleDateString('da-DK', { weekday: 'short' }).replace('.', '')
+const weekday = (day: string) => parseDay(day).toLocaleDateString('da-DK', { weekday: 'long' })
+const editSheet = (day: string | null, dish: Dish | null, name = dish?.name ?? ''): SheetState => ({
+  kind: 'edit',
+  day,
+  dishId: dish?.id ?? null,
+  name,
+  snapshot: dish,
+  newId: crypto.randomUUID(),
+})
 const dateNum = (day: string) => parseDay(day).getDate()
 
 export function MealsPage({ householdId }: ModuleProps) {
   const { session } = useHome()
   const m = useMeals(householdId, session?.user.id ?? null)
-  const today = isoDay(new Date())
+  const [today, setToday] = useState(() => isoDay(new Date()))
   const [monday, setMonday] = useState(() => isoDay(mondayOf(new Date())))
+  // Left open over midnight (or Sunday into Monday): move "today", and the week if it was the current one.
+  const todayRef = useRef(today)
+  useEffect(() => {
+    const onVisible = () => {
+      const now = isoDay(new Date())
+      if (document.visibilityState !== 'visible' || now === todayRef.current) return
+      const oldMonday = isoDay(mondayOf(parseDay(todayRef.current)))
+      todayRef.current = now
+      setToday(now)
+      setMonday((m) => (m === oldMonday ? isoDay(mondayOf(new Date())) : m))
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+  /** Days being planned or cleared right now: shown as busy and not tappable, so nothing is sent twice. */
+  const [pending, setPending] = useState<ReadonlyMap<string, string | null>>(() => new Map())
+  const mark = (day: string, label: string | null | undefined) =>
+    setPending((p) => {
+      const next = new Map(p)
+      if (label === undefined) next.delete(day)
+      else next.set(day, label)
+      return next
+    })
   const [sheet, setSheet] = useState<SheetState>(null)
   /** Dish shown in cooking mode (over the day sheet, which is still there when you close it). */
   const [cookingId, setCookingId] = useState<string | null>(null)
@@ -44,13 +87,15 @@ export function MealsPage({ householdId }: ModuleProps) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => isoDay(addDays(parseDay(monday), i))), [monday])
   const dishById = useMemo(() => new Map(m.dishes.map((d) => [d.id, d])), [m.dishes])
   const planByDay = useMemo(() => new Map(m.plan.map((p) => [p.day, p])), [m.plan])
-  const thisWeek = monday === isoDay(mondayOf(new Date()))
+  const thisWeek = monday === isoDay(mondayOf(parseDay(today)))
   const weekLabel = `Uge ${isoWeek(parseDay(monday))}`
   const range = `${dateNum(days[0])}. ${parseDay(days[0]).toLocaleDateString('da-DK', { month: 'short' })} – ${dateNum(days[6])}. ${parseDay(days[6]).toLocaleDateString('da-DK', { month: 'short' })}`
 
   const plan = async (day: string, dish: Pick<Dish, 'id' | 'name'>) => {
     setSheet(null)
-    const res = await m.planDish(day, dish)
+    if (pending.has(day)) return
+    mark(day, dish.name)
+    const res = await m.planDish(day, dish).finally(() => mark(day, undefined))
     if ('error' in res) setNotice(res.error)
     else if (res.added || res.updated)
       setNotice(`${dish.name}: ${res.added + res.updated} ${res.added + res.updated === 1 ? 'vare' : 'varer'} på indkøbslisten`)
@@ -60,8 +105,17 @@ export function MealsPage({ householdId }: ModuleProps) {
   const saveFromEditor = async (state: Extract<SheetState, { kind: 'edit' }>, input: EditorSave) => {
     setBusy(true)
     setEditError(null)
+    // Deleted on another phone while open: say so once; the next Gem saves it as a new dish.
+    const gone = state.dishId !== null && !dishById.has(state.dishId)
+    if (gone && !state.goneConfirmed) {
+      setBusy(false)
+      setEditError('Retten er slettet på en anden telefon. Tryk Gem igen for at gemme den som en ny ret.')
+      setSheet({ ...state, goneConfirmed: true })
+      return
+    }
     const { homeChoices, homeSuggested, ...dishInput } = input
-    const res = await m.saveDish({ ...dishInput, id: state.dishId ?? undefined }, homeChoices, homeSuggested)
+    const id = state.dishId && !gone ? state.dishId : state.newId
+    const res = await m.saveDish({ ...dishInput, id }, homeChoices, homeSuggested)
     setBusy(false)
     if ('error' in res) {
       setEditError(res.error)
@@ -75,10 +129,16 @@ export function MealsPage({ householdId }: ModuleProps) {
   }
 
   const editing = sheet?.kind === 'edit' ? sheet : null
-  const editingDish = editing?.dishId ? (dishById.get(editing.dishId) ?? null) : null
+  const editingDish = editing?.dishId ? (dishById.get(editing.dishId) ?? editing.snapshot) : null
   const dayPlan = sheet && sheet.kind !== 'edit' ? planByDay.get(sheet.day) : undefined
   const dayDish = dayPlan ? (dishById.get(dayPlan.dish_id) ?? null) : null
   const cookingDish = cookingId ? (dishById.get(cookingId) ?? null) : null
+  // The day's plan was removed on another phone while its sheet was open: close it.
+  const dayGone = sheet?.kind === 'day' && !dayDish && m.loaded
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (dayGone) setSheet(null)
+  }, [dayGone])
 
   return (
     <>
@@ -103,18 +163,23 @@ export function MealsPage({ householdId }: ModuleProps) {
           {days.map((day) => {
             const p = planByDay.get(day)
             const dish = p ? dishById.get(p.dish_id) : undefined
+            const busyDay = pending.has(day)
             return (
               <li key={day}>
                 <button
                   type="button"
-                  className={`meals-day${day === today ? ' is-today' : ''}${day < today ? ' is-past' : ''}`}
+                  className={`meals-day${day === today ? ' is-today' : ''}${day < today ? ' is-past' : ''}${busyDay ? ' is-busy' : ''}`}
+                  disabled={busyDay}
+                  aria-busy={busyDay}
                   onClick={() => setSheet(dish ? { kind: 'day', day } : { kind: 'pick', day })}
                 >
                   <span className="meals-day__date">
                     <span>{shortDay(day)}</span>
                     <b>{dateNum(day)}</b>
                   </span>
-                  {dish ? (
+                  {busyDay ? (
+                    <span className="meals-day__dish">{pending.get(day) ?? 'Fjerner…'}</span>
+                  ) : dish ? (
                     <span className="meals-day__dish">{dish.name}</span>
                   ) : (
                     <span className="meals-day__empty">
@@ -122,7 +187,7 @@ export function MealsPage({ householdId }: ModuleProps) {
                       Tilføj ret
                     </span>
                   )}
-                  {dish && (
+                  {dish && !busyDay && (
                     <span className="meals-chevron">
                       <Icon name="chevron-right" size={16} strokeWidth={2} />
                     </span>
@@ -136,7 +201,7 @@ export function MealsPage({ householdId }: ModuleProps) {
         <section className="meals-section">
           <div className="meals-section__head">
             <h3>Jeres retter</h3>
-            <Button variant="ghost" onClick={() => setSheet({ kind: 'edit', day: null, dishId: null, name: '' })}>
+            <Button variant="ghost" onClick={() => setSheet(editSheet(null, null))}>
               <Icon name="plus" size={16} strokeWidth={2.2} />
               Ny ret
             </Button>
@@ -151,11 +216,7 @@ export function MealsPage({ householdId }: ModuleProps) {
                 .sort((a, b) => a.name.localeCompare(b.name, 'da'))
                 .map((d) => (
                   <li key={d.id}>
-                    <button
-                      type="button"
-                      className="meals-row"
-                      onClick={() => setSheet({ kind: 'edit', day: null, dishId: d.id, name: d.name })}
-                    >
+                    <button type="button" className="meals-row" onClick={() => setSheet(editSheet(null, d))}>
                       <span className="meals-row__text">
                         <span>{d.name}</span>
                         <span className="meals-row__meta">
@@ -184,7 +245,7 @@ export function MealsPage({ householdId }: ModuleProps) {
           onPick={(dish) => void plan(sheet.day, dish)}
           onNew={(name) => {
             setEditError(null)
-            setSheet({ kind: 'edit', day: sheet.day, dishId: null, name })
+            setSheet(editSheet(sheet.day, null, name))
           }}
           onClose={() => setSheet(null)}
         />
@@ -198,13 +259,18 @@ export function MealsPage({ householdId }: ModuleProps) {
           onChange={() => setSheet({ kind: 'pick', day: sheet.day })}
           onEdit={() => {
             setEditError(null)
-            setSheet({ kind: 'edit', day: null, dishId: dayDish.id, name: dayDish.name })
+            setSheet(editSheet(null, dayDish))
           }}
           onRemove={() => {
             const day = sheet.day
             const dish = dayDish
             setSheet(null)
-            void m.unplan(day).then((err) => setNotice(err ?? `${dish.name} er fjernet`))
+            if (pending.has(day)) return
+            mark(day, null)
+            void m
+              .unplan(day)
+              .then((err) => setNotice(err ?? `${dish.name} er fjernet`))
+              .finally(() => mark(day, undefined))
           }}
           onCook={() => setCookingId(dayDish.id)}
           onClose={() => setSheet(null)}
@@ -215,16 +281,16 @@ export function MealsPage({ householdId }: ModuleProps) {
 
       {editing && (
         <DishEditorSheet
-          key={editing.dishId ?? `new-${editing.name}`}
+          key={editing.dishId ?? editing.newId}
           dish={editingDish}
           staples={m.staples}
           initialName={editing.name}
-          planFor={editing.day ? shortDay(editing.day) : null}
+          planFor={editing.day ? weekday(editing.day) : null}
           busy={busy}
           error={editError}
           onSave={(input) => void saveFromEditor(editing, input)}
           onDelete={
-            editingDish
+            editingDish && editing.dishId && dishById.has(editing.dishId)
               ? () => {
                   setSheet(null)
                   void m.deleteDish(editingDish.id).then((err) => err && setNotice(err))
