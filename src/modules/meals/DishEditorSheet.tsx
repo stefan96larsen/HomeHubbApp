@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { nameKey } from '../../core/amount'
 import { parseUtterance } from '../../core/utterance'
-import { Button, Field, Icon, IconButton, Sheet, SwipeRow, TextAreaField, TextInput } from '../../ui'
+import { Button, Field, Icon, IconButton, ProgressSteps, Sheet, SwipeRow, TextAreaField, TextInput } from '../../ui'
 import type { Ingredient } from './plan'
+import { progressSteps } from './recipeProgress'
 import type { Dish, DishInput } from './types'
 import { MAX_RECIPE_PHOTOS, useRecipeImport } from './useRecipeImport'
 
@@ -198,10 +199,11 @@ export function DishEditorSheet({ dish, initialName, staples, planFor, busy, err
               </Button>
             </form>
           )}
-          {recipe.reading && (
-            <p className="muted small" role="status">
-              Læser opskriften…
-            </p>
+          {recipe.progress && (
+            <ProgressSteps
+              label={recipe.progress.source === 'link' ? 'Henter opskriften' : 'Læser billederne'}
+              steps={progressSteps(recipe.progress)}
+            />
           )}
           {!recipe.reading && !importError && link === null && (
             <p className="muted tiny">Op til {MAX_RECIPE_PHOTOS} billeder, fx ingredienser og fremgangsmåde. Billederne gemmes ikke.</p>

@@ -56,6 +56,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`                        |
 | A family member                    | `<Avatar member>`                                                       |
 | Nothing to show / loading          | `<EmptyState icon title>`                                               |
+| Work that takes several seconds    | `<ProgressSteps label steps>` (ticked / current / next steps)           |
 | Member colour choices              | `MEMBER_COLORS`                                                         |
 
 Utility classes available everywhere: `muted`, `small`, `tiny`, `error`, `spacer`, `row`, `stack`.

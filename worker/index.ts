@@ -9,6 +9,8 @@
  *   -> 200 ImportedRecipe | 400 bad input | 401 | 413 | 422 no recipe found / page unreachable | 502 AI error
  *   Links: we fetch the page ourselves (public http(s) only, no cookies, 8 s, 3 MB, ≤ 3 redirects, each checked),
  *   read the schema.org Recipe block if there is one (else the page text) and let the model write a short card.
+ *   With `accept: application/x-ndjson` the reply is a progress stream instead (one JSON object per line:
+ *   fetch → found → ai, or photos → photo…, then done {recipe} or error {error}); bad input still gets a plain 4xx.
  *
  * Security: the caller must send their Supabase session (Authorization: Bearer
  * <access token> + apikey: <publishable key>), checked against our own Supabase
@@ -23,9 +25,13 @@ import {
   findJsonLdRecipe,
   htmlToText,
   mergeRecipes,
+  PROGRESS_TYPE,
+  progressLine,
   safeUrl,
   sanitizeRecipe,
+  wantsProgress,
   type ImportedRecipe,
+  type RecipeProgress,
 } from './recipe'
 
 interface Env {
@@ -195,7 +201,65 @@ async function askModel(env: Env, content: unknown): Promise<unknown> {
   return typeof out.response === 'string' ? extractJson(out.response) : out.response
 }
 
-async function importRecipe(request: Request, env: Env): Promise<Response> {
+/** The end of a recipe import: the recipe, or a message for the user with its HTTP status. */
+type Outcome = { recipe: ImportedRecipe } | { error: string; status: number }
+type Emit = (event: RecipeProgress) => void
+
+async function readLink(env: Env, url: URL, emit: Emit): Promise<Outcome> {
+  emit({ stage: 'fetch', host: url.hostname.replace(/^www\./, '') })
+  let page: Awaited<ReturnType<typeof fetchPage>>
+  try {
+    page = await fetchPage(url)
+  } catch (e) {
+    console.error('page fetch failed', e)
+    return { error: 'Siden svarer ikke. Prøv igen, eller tag et billede.', status: 422 }
+  }
+  if ('error' in page) return page
+  const raw = findJsonLdRecipe(page.html)
+  const source = raw ? describeRaw(raw) : htmlToText(page.html)
+  // A recipe block is real by definition; only loose page text needs a minimum before we spend AI on it.
+  if (!raw && source.length < 80) return { error: 'Kunne ikke finde en opskrift på siden.', status: 422 }
+  emit(raw ? { stage: 'found', kind: 'recipe', ingredients: raw.ingredients.length } : { stage: 'found', kind: 'text' })
+  emit({ stage: 'ai' })
+  const recipe = sanitizeRecipe(await askModel(env, source), url.toString())
+  if (!recipe) return { error: 'Kunne ikke finde en opskrift på siden.', status: 422 }
+  return { recipe: { ...recipe, servings: recipe.servings ?? raw?.servings ?? null } }
+}
+
+async function readPhotos(env: Env, images: string[], emit: Emit): Promise<Outcome> {
+  emit({ stage: 'photos', total: images.length })
+  let read = 0
+  // One call per photo (an ingredients page and a method page), joined in code. Photos are never stored.
+  const parts = await Promise.all(
+    images.map(async (image) => {
+      const part = sanitizeRecipe(
+        await askModel(env, [
+          { type: 'text', text: 'Read the recipe in this photo. It may be one page of several.' },
+          { type: 'image_url', image_url: { url: image } },
+        ]),
+        null,
+        true,
+      )
+      emit({ stage: 'photo', done: ++read, total: images.length })
+      return part
+    }),
+  )
+  // Every photo must be readable: a lost method page would quietly give a recipe without its end.
+  const failed = parts.findIndex((p) => p === null)
+  if (failed !== -1)
+    return {
+      error:
+        images.length > 1
+          ? `Kunne ikke læse billede ${failed + 1}. Tag det igen i bedre lys.`
+          : 'Kunne ikke læse en opskrift på billedet. Prøv i bedre lys.',
+      status: 422,
+    }
+  const recipe = mergeRecipes(parts.filter((p): p is ImportedRecipe => p !== null))
+  if (!recipe) return { error: 'Kunne ikke finde ingredienser på billederne.', status: 422 }
+  return { recipe }
+}
+
+async function importRecipe(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (request.method !== 'POST') return json({ error: 'Brug POST.' }, 405)
   let signedIn: boolean
   try {
@@ -218,69 +282,64 @@ async function importRecipe(request: Request, env: Env): Promise<Response> {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return json({ error: 'Ugyldig forespørgsel.' }, 400)
   const body = parsed as { url?: unknown; images?: unknown }
 
-  try {
-    if (body.url !== undefined) {
-      const url = safeUrl(body.url)
-      if (!url) return json({ error: 'Det ligner ikke et link til en opskrift.' }, 400)
-      let page: Awaited<ReturnType<typeof fetchPage>>
-      try {
-        page = await fetchPage(url)
-      } catch (e) {
-        console.error('page fetch failed', e)
-        return json({ error: 'Siden svarer ikke. Prøv igen, eller tag et billede.' }, 422)
-      }
-      if ('error' in page) return json({ error: page.error }, page.status)
-      const raw = findJsonLdRecipe(page.html)
-      const source = raw ? describeRaw(raw) : htmlToText(page.html)
-      // A recipe block is real by definition; only loose page text needs a minimum before we spend AI on it.
-      if (!raw && source.length < 80) return json({ error: 'Kunne ikke finde en opskrift på siden.' }, 422)
-      const recipe = sanitizeRecipe(await askModel(env, source), url.toString())
-      if (!recipe) return json({ error: 'Kunne ikke finde en opskrift på siden.' }, 422)
-      return json({ ...recipe, servings: recipe.servings ?? raw?.servings ?? null } satisfies ImportedRecipe)
-    }
-
+  // Bad input is answered with a plain status before any progress is sent.
+  let work: (emit: Emit) => Promise<Outcome>
+  if (body.url !== undefined) {
+    const url = safeUrl(body.url)
+    if (!url) return json({ error: 'Det ligner ikke et link til en opskrift.' }, 400)
+    work = (emit) => readLink(env, url, emit)
+  } else {
     const images = (Array.isArray(body.images) ? body.images : []).filter((i): i is string => typeof i === 'string')
     if (images.length === 0 || images.length > MAX_RECIPE_IMAGES || !images.every((i) => IMAGE_PREFIX.test(i)))
       return json({ error: `Send et link eller 1–${MAX_RECIPE_IMAGES} billeder.` }, 400)
-    // One call per photo (an ingredients page and a method page), joined in code. Photos are never stored.
-    const parts = await Promise.all(
-      images.map(async (image) =>
-        sanitizeRecipe(
-          await askModel(env, [
-            { type: 'text', text: 'Read the recipe in this photo. It may be one page of several.' },
-            { type: 'image_url', image_url: { url: image } },
-          ]),
-          null,
-          true,
-        ),
-      ),
-    )
-    // Every photo must be readable: a lost method page would quietly give a recipe without its end.
-    const failed = parts.findIndex((p) => p === null)
-    if (failed !== -1)
-      return json(
-        {
-          error:
-            images.length > 1
-              ? `Kunne ikke læse billede ${failed + 1}. Tag det igen i bedre lys.`
-              : 'Kunne ikke læse en opskrift på billedet. Prøv i bedre lys.',
-        },
-        422,
-      )
-    const recipe = mergeRecipes(parts.filter((p): p is ImportedRecipe => p !== null))
-    if (!recipe) return json({ error: 'Kunne ikke finde ingredienser på billederne.' }, 422)
-    return json(recipe)
-  } catch (e) {
-    console.error('AI error', e)
-    return json({ error: 'Opskriftslæseren svarer ikke. Prøv igen om lidt.' }, 502)
+    work = (emit) => readPhotos(env, images, emit)
   }
+  const run = async (emit: Emit): Promise<Outcome> => {
+    try {
+      return await work(emit)
+    } catch (e) {
+      console.error('AI error', e)
+      return { error: 'Opskriftslæseren svarer ikke. Prøv igen om lidt.', status: 502 }
+    }
+  }
+
+  if (!wantsProgress(request.headers.get('accept'))) {
+    const out = await run(() => {})
+    return 'error' in out ? json({ error: out.error }, out.status) : json(out.recipe)
+  }
+
+  // Progress stream: the app shows how far the reading has come (page fetched, recipe found, AI writing…).
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
+  const writer = writable.getWriter()
+  const encoder = new TextEncoder()
+  let gone = false
+  let written: Promise<void> = Promise.resolve()
+  const emit: Emit = (event) => {
+    if (gone) return
+    written = written
+      .then(() => writer.write(encoder.encode(progressLine(event))))
+      .catch(() => {
+        gone = true // the phone went away; finish quietly
+      })
+  }
+  ctx.waitUntil(
+    (async () => {
+      const out = await run(emit)
+      emit('error' in out ? { stage: 'error', error: out.error } : { stage: 'done', recipe: out.recipe })
+      await written
+      await writer.close().catch(() => {})
+    })(),
+  )
+  return new Response(readable, {
+    headers: { 'content-type': `${PROGRESS_TYPE}; charset=utf-8`, 'cache-control': 'no-store, no-transform' },
+  })
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url)
     if (pathname === '/api/receipt') return readReceipt(request, env)
-    if (pathname === '/api/recipe') return importRecipe(request, env)
+    if (pathname === '/api/recipe') return importRecipe(request, env, ctx)
     if (pathname.startsWith('/api/')) return json({ error: 'Not found' }, 404)
     return env.ASSETS.fetch(request)
   },

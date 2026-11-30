@@ -354,3 +354,32 @@ export function mergeRecipes(parts: ImportedRecipe[]): ImportedRecipe | null {
     source_url: null,
   }
 }
+
+/**
+ * Progress while a recipe is read, for apps that ask for it (`accept: application/x-ndjson`):
+ * one JSON object per line, ending with `done` or `error`. Older apps get the plain JSON reply.
+ */
+export type RecipeProgress =
+  | { stage: 'fetch'; host: string }
+  | { stage: 'found'; kind: 'recipe'; ingredients: number }
+  | { stage: 'found'; kind: 'text' }
+  | { stage: 'ai' }
+  | { stage: 'photos'; total: number }
+  | { stage: 'photo'; done: number; total: number }
+  | { stage: 'done'; recipe: ImportedRecipe }
+  | { stage: 'error'; error: string }
+
+export const PROGRESS_TYPE = 'application/x-ndjson'
+
+/** True when the caller's Accept header asks for the progress stream. */
+export function wantsProgress(accept: string | null): boolean {
+  return (accept ?? '')
+    .toLowerCase()
+    .split(',')
+    .some((part) => part.split(';')[0].trim() === PROGRESS_TYPE)
+}
+
+/** One line of the progress stream. */
+export function progressLine(event: RecipeProgress): string {
+  return `${JSON.stringify(event)}\n`
+}
