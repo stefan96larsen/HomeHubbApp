@@ -4,7 +4,14 @@ import type { SpendingReceipt } from './types'
 
 /** One receipt in a list: shop, date, total. Tap to open it. */
 export function ReceiptRow({ receipt, onOpen }: { receipt: SpendingReceipt; onOpen: (r: SpendingReceipt) => void }) {
-  const date = new Date(`${receipt.bought_on}T12:00:00`).toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' })
+  const when = new Date(`${receipt.bought_on}T12:00:00`)
+  // Show the year when it isn't this year, so a misread date is easy to spot.
+  const date = when.toLocaleDateString('da-DK', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(when.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+  })
   return (
     <li>
       <button type="button" className="spending-row" onClick={() => onOpen(receipt)}>
