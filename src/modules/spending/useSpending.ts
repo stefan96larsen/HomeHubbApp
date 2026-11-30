@@ -40,46 +40,61 @@ export function useSpending(householdId: string) {
    * earlier is simply retried. No background job and no server key involved.
    */
   const swept = useRef(false)
-  const sweepPhotos = useCallback(
-    async (rows: Pick<SpendingReceipt, 'id' | 'created_at' | 'photo_paths'>[]) => {
-      if (swept.current) return
-      swept.current = true
-      const bucket = supabase.storage.from(PHOTO_BUCKET)
-      const { data: folders, error } = await bucket.list(householdId, { limit: 1000 })
-      if (error) {
+  const sweepPhotos = useCallback(async () => {
+    if (swept.current) return
+    swept.current = true
+    const bucket = supabase.storage.from(PHOTO_BUCKET)
+    const { data: folders, error } = await bucket.list(householdId, { limit: 1000 })
+    if (error) {
+      swept.current = false
+      console.warn('Could not list receipt photos', error)
+      return
+    }
+    const files: StoredPhoto[] = []
+    for (const folder of folders) {
+      const { data, error: fErr } = await bucket.list(`${householdId}/${folder.name}`, { limit: 10 })
+      if (fErr) continue
+      for (const f of data)
+        files.push({ path: `${householdId}/${folder.name}/${f.name}`, receiptId: folder.name, createdAt: f.created_at ?? '' })
+    }
+    // Look up exactly the receipts that have photo folders (the loaded list may be cut off by the
+    // 2,000-row limit): a receipt missing here really is deleted. If the lookup fails, delete nothing.
+    const ids = [...new Set(files.map((f) => f.receiptId))].filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+    const known = new Map<string, { created_at: string; photo_paths: string[] }>()
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error: qErr } = await supabase
+        .from('spending_receipts')
+        .select('id, created_at, photo_paths')
+        .in('id', ids.slice(i, i + 200))
+      if (qErr) {
         swept.current = false
-        console.warn('Could not list receipt photos', error)
+        console.warn('Could not check receipts for photo cleanup', qErr)
         return
       }
-      const files: StoredPhoto[] = []
-      for (const folder of folders) {
-        const { data, error: fErr } = await bucket.list(`${householdId}/${folder.name}`, { limit: 10 })
-        if (fErr) continue
-        for (const f of data)
-          files.push({ path: `${householdId}/${folder.name}/${f.name}`, receiptId: folder.name, createdAt: f.created_at ?? '' })
+      for (const r of data as { id: string; created_at: string; photo_paths: string[] | null }[])
+        known.set(r.id, { created_at: r.created_at, photo_paths: r.photo_paths ?? [] })
+    }
+    const now = new Date()
+    const remove = photosToDelete(
+      files.filter((f) => ids.includes(f.receiptId)),
+      known,
+      now,
+    )
+    if (remove.length) {
+      const { error: rmErr } = await bucket.remove(remove)
+      if (rmErr) {
+        console.warn('Could not delete old receipt photos', rmErr)
+        return
       }
-      const now = new Date()
-      const remove = photosToDelete(
-        files,
-        new Map(rows.map((r) => [r.id, { created_at: r.created_at, photo_paths: r.photo_paths ?? [] }])),
-        now,
-      )
-      if (remove.length) {
-        const { error: rmErr } = await bucket.remove(remove)
-        if (rmErr) {
-          console.warn('Could not delete old receipt photos', rmErr)
-          return
-        }
-      }
-      // Expired receipts no longer point at photos.
-      for (const r of rows.filter((x) => x.photo_paths?.length && photosExpired(x.created_at, now))) {
-        const { error: uErr } = await supabase.from('spending_receipts').update({ photo_paths: [] }).eq('id', r.id)
-        if (uErr) console.warn('Could not clear photo paths', uErr)
-        else setReceipts((list) => list.map((x) => (x.id === r.id ? { ...x, photo_paths: [] } : x)))
-      }
-    },
-    [householdId],
-  )
+    }
+    // Expired receipts no longer point at photos.
+    for (const [id, r] of known) {
+      if (!r.photo_paths.length || !photosExpired(r.created_at, now)) continue
+      const { error: uErr } = await supabase.from('spending_receipts').update({ photo_paths: [] }).eq('id', id)
+      if (uErr) console.warn('Could not clear photo paths', uErr)
+      else setReceipts((list) => list.map((x) => (x.id === id ? { ...x, photo_paths: [] } : x)))
+    }
+  }, [householdId])
 
   const fetchAll = useCallback(async () => {
     const [r, c, s] = await Promise.all([
@@ -103,7 +118,7 @@ export function useSpending(householdId: string) {
         rows.map((x) => ({ ...x, photo_paths: x.photo_paths ?? [], lines: [...x.lines].sort((a, b) => a.position - b.position) })),
       )
       setLoaded(true)
-      void sweepPhotos(rows)
+      void sweepPhotos()
     }
     if (!c.error) setCategories(c.data)
     if (!s.error) setStores(s.data)
@@ -248,12 +263,12 @@ export function useSpending(householdId: string) {
     async (id: string) => {
       const paths = receipts.find((r) => r.id === id)?.photo_paths ?? []
       setReceipts((list) => list.filter((r) => r.id !== id))
-      // Photos first; if that fails they are orphans the next sweep removes (it reads storage, not the row).
-      if (paths.length) {
+      const { error } = await supabase.from('spending_receipts').delete().eq('id', id)
+      // Photos only once the receipt is really gone; if this fails, the next sweep finds them as orphans.
+      if (!error && paths.length) {
         const { error: rmErr } = await supabase.storage.from(PHOTO_BUCKET).remove(paths)
         if (rmErr) console.warn('Could not delete receipt photos', rmErr)
       }
-      const { error } = await supabase.from('spending_receipts').delete().eq('id', id)
       return settle(error)
     },
     [settle, receipts],
