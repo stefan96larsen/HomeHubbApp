@@ -104,7 +104,9 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
         </Button>
       </main>
       {/* Outside <main>: the page's slide-in transform would offset a fixed sheet. */}
-      {adminOpen && me && <AdminSheet meId={me.user_id} onChanged={() => void refreshMembers()} onClose={() => setAdminOpen(false)} />}
+      {adminOpen && isAdmin && me && (
+        <AdminSheet meId={me.user_id} onChanged={() => void refreshMembers()} onClose={() => setAdminOpen(false)} />
+      )}
     </>
   )
 }

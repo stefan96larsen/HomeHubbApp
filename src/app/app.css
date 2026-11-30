@@ -137,6 +137,11 @@
 .app-admin-row .spacer {
   display: grid;
   gap: 0.1rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app-admin-row .spacer > * {
+  overflow-wrap: anywhere;
 }
 .app-admin-badge {
   flex: none;
