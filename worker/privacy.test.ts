@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+import { isPrivateLine, redact } from './privacy'
+
+describe('isPrivateLine', () => {
+  it('spots payment, terminal, member, cashier and contact lines', () => {
+    for (const line of [
+      'DANKORT',
+      'Visa Contactless',
+      'MobilePay',
+      'Kortnr: XXXX XXXX XXXX 1234',
+      'Terminal: 4021',
+      'AID: A0000001214010',
+      'Autorisation 123456',
+      'Medlemsnr. 1234567',
+      'Coop medlem',
+      'Ekspedient: Mette',
+      'Betjent af Jonas',
+      'Tlf. 70 12 34 56',
+      'www.netto.dk',
+      'Kontant',
+    ])
+      expect(isPrivateLine(line), line).toBe(true)
+  })
+  it('keeps product lines', () => {
+    for (const line of [
+      'OKO BANAN',
+      'Rugbrød Schulstad',
+      'Band-Aid plaster',
+      'Kortbrød',
+      'REMA 1000 Minimælk 1 l',
+      '2 X 12,95',
+      'PANT A',
+      'RABAT',
+    ])
+      expect(isPrivateLine(line), line).toBe(false)
+  })
+})
+
+describe('redact', () => {
+  it('cuts card, member, CPR, phone and e-mail out of the text', () => {
+    expect(redact('Kortnr **** **** **** 1234')).toBe('Kortnr')
+    expect(redact('XXXX1234 Visa')).toBe('Visa')
+    expect(redact('Medlem 12345678901')).toBe('Medlem')
+    expect(redact('CPR 010190-1234')).toBe('CPR')
+    expect(redact('Ring 12 34 56 78')).toBe('Ring')
+    expect(redact('+45 12 34 56 78')).toBe('')
+    expect(redact('kontakt anna@example.com')).toBe('kontakt')
+    expect(redact('Æg 5701234567890')).toBe('Æg')
+  })
+  it('leaves amounts, sizes and brands alone', () => {
+    for (const t of ['2 X 12,95', 'Minimælk 1 l 0,5%', 'REMA 1000', 'Kyllingebryst 1.234,50', '0,734 kg', 'Cola 1,5 l 6 stk'])
+      expect(redact(t), t).toBe(t)
+  })
+})

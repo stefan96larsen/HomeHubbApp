@@ -66,6 +66,7 @@ export function CaptureSheet({ photos, reading, error, onAddPhoto, onRemovePhoto
             )}
           </div>
           <p className="muted tiny">Lang kvittering? Tag op til {MAX_PHOTOS} billeder oppefra og ned, så de overlapper lidt.</p>
+          <p className="muted tiny">Billederne gemmes ikke. Kun varer og beløb gemmes, aldrig kortnumre, medlemsnumre eller navne.</p>
         </>
       )}
     </Sheet>

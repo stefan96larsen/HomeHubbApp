@@ -128,3 +128,28 @@ describe('mergeParts', () => {
     expect(mergeParts([])).toBeNull()
   })
 })
+
+describe('sanitizeReceipt privacy', () => {
+  it('drops payment, member and cashier lines and cuts identifiers out of the rest', () => {
+    const out = sanitizeReceipt(
+      {
+        store: 'Netto Aarhus tlf 12 34 56 78',
+        date: '2026-11-28',
+        total: 30,
+        lines: [
+          { text: 'OKO BANAN 5701234567890', name: 'Økologiske bananer', amount: 12, category: null },
+          { text: 'Medlemsnr 123456789', name: '', amount: 0.5, category: null },
+          { text: 'DANKORT XXXX1234', name: '', amount: 30, category: null },
+          { text: 'Ekspedient: Mette', name: 'Mette', amount: 1, category: null },
+          { text: 'MÆLK', name: 'Mælk', amount: 18, category: null },
+        ],
+      },
+      [],
+    )
+    expect(out?.store).toBe('Netto Aarhus tlf')
+    expect(out?.lines.map((l) => [l.text, l.name])).toEqual([
+      ['OKO BANAN', 'Økologiske bananer'],
+      ['MÆLK', 'Mælk'],
+    ])
+  })
+})

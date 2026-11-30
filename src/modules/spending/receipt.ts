@@ -28,8 +28,10 @@ export function krInput(ore: number): string {
   return (ore / 100).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })
 }
 
+// Not products. Payment, card, member and cashier lines are also removed by the
+// receipt Worker (worker/privacy.ts); repeated here so the app never saves them.
 const JUNK =
-  /\b(?:sub)?total\b|\bi alt\b|at betale|\bmoms\b|dankort|mobile ?pay|kontant|byttepenge|\bvisa\b|mastercard|kortnr|kort nr|\bpoint\b|bonus|afrunding/i
+  /\b(?:sub)?total\b|\bi alt\b|at betale|\bmoms\b|dankort|mobile ?pay|kontant|byttepenge|\bvisa\b|mastercard|kortnr|kort nr|\bpoint\b|bonus|afrunding|\bmedlem|kunde ?nr|kundenummer|ekspedient|betjent af|kasserer|\bterminal\b|transaktion|autorisation/i
 const DISCOUNT = /rabat|\bspar\b|tilbud|kampagne|mængde|discount/i
 const DEPOSIT = /\bpant\b/i
 const DEPOSIT_RETURN = /pant.*retur|retur.*pant|flaskeretur/i
