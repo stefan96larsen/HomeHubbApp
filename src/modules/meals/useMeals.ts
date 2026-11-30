@@ -5,10 +5,12 @@ import { hasUnsavedListChanges, refreshListCache } from '../../core/listCache'
 import { load, save } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import type { Category, HistoryEntry } from '../../core/types'
-import { addDish, diffList, removeDish, type Contribution, type Ingredient, type ListRow } from './plan'
-import type { Dish, PlanRow } from './types'
+import { nameKey } from '../../core/amount'
+import { addDish, diffList, removeDish, type Contribution, type ListRow } from './plan'
+import type { Dish, DishInput, PlanRow } from './types'
 
-const DISH_COLUMNS = 'id, household_id, name, use_count, ingredients:meals_ingredients(id, position, name, quantity, note)'
+const DISH_COLUMNS =
+  'id, household_id, name, use_count, servings, source_url, steps, ingredients:meals_ingredients(id, position, name, quantity, note)'
 const PLAN_COLUMNS = 'id, household_id, day, dish_id, contributions'
 /** Another phone changed the list or plan between our read and our write: read again and retry. */
 const CONFLICT = '40001'
@@ -21,6 +23,13 @@ const capitalise = (s: string) => {
   return t.charAt(0).toLocaleUpperCase('da') + t.slice(1)
 }
 const sortIngredients = (d: Dish): Dish => ({ ...d, ingredients: [...d.ingredients].sort((a, b) => a.position - b.position) })
+const withRecipeDefaults = (d: Dish): Dish => ({
+  ...d,
+  servings: d.servings ?? null,
+  source_url: d.source_url ?? null,
+  steps: d.steps ?? [],
+})
+const decisionsOf = (rows: { name_key: string; at_home: boolean }[]) => Object.fromEntries(rows.map((r) => [r.name_key, r.at_home]))
 const othersThan = (plans: PlanRow[], skip: Set<string>): Contribution[] =>
   plans.filter((p) => !skip.has(p.id)).flatMap((p) => p.contributions)
 
@@ -49,22 +58,32 @@ interface Built {
  * against what was read; if another phone got there first it reads again.
  */
 export function useMeals(householdId: string, userId: string | null) {
-  const [dishes, setDishes] = useState<Dish[]>(() => load(`dishes:${householdId}`, []))
+  // Dishes cached by an older app version have no servings/steps/link yet.
+  const [dishes, setDishes] = useState<Dish[]>(() => load<Dish[]>(`dishes:${householdId}`, []).map(withRecipeDefaults))
   const [plan, setPlan] = useState<PlanRow[]>(() => load(`plan:${householdId}`, []))
   const [loaded, setLoaded] = useState(() => load<Dish[] | null>(`dishes:${householdId}`, null) !== null)
+  /**
+   * "Har vi" decisions per ingredient (name key -> at home?). true = always at home, skipped when a
+   * dish is planned; false = the family said no, so the recipe reader's suggestion doesn't apply.
+   */
+  const [staples, setStaples] = useState<Record<string, boolean>>(() => load(`staples:${householdId}`, {}))
 
   useEffect(() => save(`dishes:${householdId}`, dishes), [householdId, dishes])
   useEffect(() => save(`plan:${householdId}`, plan), [householdId, plan])
+  useEffect(() => save(`staples:${householdId}`, staples), [householdId, staples])
 
   const fetchAll = useCallback(async () => {
     // All plans: one small row per day, so years of dinners are still a tiny fetch.
-    const [d, p] = await Promise.all([
+    const [d, p, st] = await Promise.all([
       supabase.from('meals_dishes').select(DISH_COLUMNS).eq('household_id', householdId).order('name'),
       supabase.from('meals_plan').select(PLAN_COLUMNS).eq('household_id', householdId),
+      supabase.from('meals_staples').select('name_key, at_home').eq('household_id', householdId),
     ])
+    if (st.error) console.warn('Could not load "har vi"', st.error)
+    else setStaples(decisionsOf(st.data))
     if (d.error) console.warn('Could not load dishes', d.error)
     else {
-      setDishes((d.data as unknown as Dish[]).map(sortIngredients))
+      setDishes((d.data as unknown as Dish[]).map((x) => sortIngredients(withRecipeDefaults(x))))
       setLoaded(true)
     }
     if (p.error) console.warn('Could not load the meal plan', p.error)
@@ -168,12 +187,28 @@ export function useMeals(householdId: string, userId: string | null) {
     [householdId, snapshot, fail, fetchAll],
   )
 
-  /** Create or update a dish with its ingredients (one transaction). Returns the dish id, or an error message. */
+  /**
+   * Create or update a dish with its ingredients, servings, steps, link and the "Har vi" choices made
+   * in the editor, in one transaction. Returns the dish id, or an error message.
+   */
   const saveDish = useCallback(
-    async (input: { id?: string; name: string; ingredients: Ingredient[] }): Promise<{ id: string } | { error: string }> => {
+    async (
+      input: DishInput,
+      homeChoices: Record<string, boolean> = {},
+      homeSuggested: string[] = [],
+    ): Promise<{ id: string } | { error: string }> => {
       const name = capitalise(input.name).slice(0, 80)
       if (!name) return { error: 'Giv retten et navn.' }
       const id = input.id ?? crypto.randomUUID()
+      const steps = input.steps
+        .map((t) => t.trim().slice(0, 200))
+        .filter(Boolean)
+        .slice(0, 15)
+      const choices = Object.entries(homeChoices)
+        .map(([k, at_home]) => ({ name_key: nameKey(k), at_home, suggested: false }))
+        .filter((c) => c.name_key)
+      // Suggestions only fill gaps; the database keeps any decision that exists by then.
+      const suggestions = homeSuggested.map((k) => ({ name_key: nameKey(k), at_home: true, suggested: true })).filter((c) => c.name_key)
       const { error } = await supabase.rpc('meals_save_dish', {
         p_household: householdId,
         p_id: id,
@@ -183,8 +218,17 @@ export function useMeals(householdId: string, userId: string | null) {
           quantity: ing.quantity,
           note: ing.note,
         })),
+        p_servings: input.servings !== null && input.servings >= 1 && input.servings <= 50 ? Math.round(input.servings) : null,
+        p_source_url: input.source_url && /^https?:\/\//.test(input.source_url) ? input.source_url.slice(0, 500) : null,
+        p_steps: steps,
+        p_staples: [...choices, ...suggestions],
       })
       if (error) return { error: await fail(error.code === '23505' ? `Der findes allerede en ret, der hedder ${name}.` : error.message) }
+      setStaples((cur) => ({
+        ...Object.fromEntries(suggestions.map((c) => [c.name_key, true])),
+        ...cur,
+        ...Object.fromEntries(choices.map((c) => [c.name_key, c.at_home])),
+      }))
       await fetchAll()
       return { id }
     },
@@ -229,7 +273,7 @@ export function useMeals(householdId: string, userId: string | null) {
       if (!userId) return { error: 'Log ind igen.' }
       return apply(async ({ list, plans }) => {
         // The recipe as it is now (someone may have edited it on another phone).
-        const [fresh, cats, hist] = await Promise.all([
+        const [fresh, cats, hist, st] = await Promise.all([
           supabase.from('meals_dishes').select(DISH_COLUMNS).eq('id', dish.id).single(),
           supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId),
           supabase
@@ -237,6 +281,7 @@ export function useMeals(householdId: string, userId: string | null) {
             .select('household_id, name_key, name, category_id, use_count, last_used_at')
             .eq('household_id', householdId)
             .limit(500),
+          supabase.from('meals_staples').select('name_key, at_home').eq('household_id', householdId),
         ])
         if (fresh.error) return { error: fresh.error.code === 'PGRST116' ? 'Retten findes ikke længere.' : fresh.error.message }
         const current = sortIngredients(fresh.data)
@@ -247,7 +292,9 @@ export function useMeals(householdId: string, userId: string | null) {
         const skip = new Set(existing ? [existing.id] : [])
         const others = othersThan(plans, skip)
         const cleared = existing ? removeDish(list, existing.contributions, others) : list
-        const recipe = current.ingredients.map((i) => ({ ...i, name: capitalise(i.name) }))
+        // "Har vi" basics stay off the list (read fresh: another phone may have changed them).
+        const home = st.error ? staples : decisionsOf(st.data)
+        const recipe = current.ingredients.filter((i) => home[nameKey(i.name)] !== true).map((i) => ({ ...i, name: capitalise(i.name) }))
         const added = addDish(cleared, recipe, current.name, others, () => crypto.randomUUID())
         const known = new Set(list.map((r) => r.id))
         const guessed = new Map(added.list.filter((r) => !known.has(r.id)).map((r) => [r.id, guessCategory(r.name, categories, history)]))
@@ -259,8 +306,8 @@ export function useMeals(householdId: string, userId: string | null) {
         }
       })
     },
-    [householdId, userId, apply],
+    [householdId, userId, apply, staples],
   )
 
-  return { loaded, dishes, plan, saveDish, deleteDish, planDish, unplan, refresh: fetchAll }
+  return { loaded, dishes, plan, staples, saveDish, deleteDish, planDish, unplan, refresh: fetchAll }
 }

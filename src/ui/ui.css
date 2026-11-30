@@ -302,6 +302,7 @@ p {
 }
 .ui-field input,
 .ui-field select,
+.ui-field textarea,
 .ui-input {
   width: 100%;
   font-size: var(--text-body); /* >= 16px stops iOS from zooming in */
@@ -657,4 +658,12 @@ p {
 }
 .ui-sortable.is-sorting .ui-sortable__handle {
   cursor: grabbing;
+}
+
+.ui-field textarea {
+  resize: vertical;
+  min-height: 7rem;
+  padding: 0.6rem 0.75rem;
+  line-height: 1.45;
+  font-family: inherit;
 }

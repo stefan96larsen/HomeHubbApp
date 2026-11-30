@@ -4,9 +4,8 @@ import { useHome } from '../../core/home'
 import type { ModuleProps } from '../../core/module'
 import { Button, EmptyState, Icon, IconButton, Toast } from '../../ui'
 import { DaySheet } from './DaySheet'
-import { DishEditorSheet } from './DishEditorSheet'
+import { DishEditorSheet, type EditorSave } from './DishEditorSheet'
 import { DishPickerSheet } from './DishPickerSheet'
-import type { Ingredient } from './plan'
 import type { Dish } from './types'
 import { useMeals } from './useMeals'
 
@@ -55,10 +54,11 @@ export function MealsPage({ householdId }: ModuleProps) {
     else setNotice(`${dish.name} er planlagt`)
   }
 
-  const saveFromEditor = async (state: Extract<SheetState, { kind: 'edit' }>, input: { name: string; ingredients: Ingredient[] }) => {
+  const saveFromEditor = async (state: Extract<SheetState, { kind: 'edit' }>, input: EditorSave) => {
     setBusy(true)
     setEditError(null)
-    const res = await m.saveDish({ id: state.dishId ?? undefined, ...input })
+    const { homeChoices, homeSuggested, ...dishInput } = input
+    const res = await m.saveDish({ ...dishInput, id: state.dishId ?? undefined }, homeChoices, homeSuggested)
     setBusy(false)
     if ('error' in res) {
       setEditError(res.error)
@@ -155,6 +155,7 @@ export function MealsPage({ householdId }: ModuleProps) {
                       <span className="meals-row__text">
                         <span>{d.name}</span>
                         <span className="meals-row__meta">
+                          {d.servings ? `Til ${d.servings} · ` : ''}
                           {d.ingredients.length} {d.ingredients.length === 1 ? 'ingrediens' : 'ingredienser'}
                         </span>
                       </span>
@@ -189,6 +190,7 @@ export function MealsPage({ householdId }: ModuleProps) {
         <DaySheet
           title={dayTitle(sheet.day)}
           dish={dayDish}
+          staples={m.staples}
           onChange={() => setSheet({ kind: 'pick', day: sheet.day })}
           onEdit={() => {
             setEditError(null)
@@ -208,6 +210,7 @@ export function MealsPage({ householdId }: ModuleProps) {
         <DishEditorSheet
           key={editing.dishId ?? `new-${editing.name}`}
           dish={editingDish}
+          staples={m.staples}
           initialName={editing.name}
           planFor={editing.day ? shortDay(editing.day) : null}
           busy={busy}
