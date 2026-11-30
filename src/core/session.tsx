@@ -64,7 +64,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!household) return
     const channel = supabase
-      .channel(`members:${household.id}`)
+      .channel(`members:${household.id}:${crypto.randomUUID()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members', filter: `household_id=eq.${household.id}` }, () => {
         void refreshMembers()
       })

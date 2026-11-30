@@ -93,7 +93,7 @@ export function useMeals(householdId: string, userId: string | null) {
 
   useEffect(() => {
     const channel = supabase
-      .channel(`meals:${householdId}`)
+      .channel(`meals:${householdId}:${crypto.randomUUID()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meals_plan', filter: `household_id=eq.${householdId}` }, () => {
         void fetchAll()
       })

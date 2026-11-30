@@ -17,7 +17,8 @@ const MAX_ITEMS = 20
 
 // Split between items: commas (but not decimal commas like "1,5"), semicolons,
 // new lines, sentence ends from dictation, and the words "og", "så", "plus".
-const SEPARATORS = /(?<!\d),|,(?!\d)|;|\n|(?<!\bstk)[.!?](?:\s+|$)|\s+(?:og|så|plus)\s+/i
+// A full stop after an abbreviation ("2 dl. fløde", "ca. 1 kg", "Dr. Oetker") does not end an item.
+const SEPARATORS = /(?<!\d),|,(?!\d)|;|\n|(?<!\b(?:stk|dl|cl|ml|l|kg|g|pk|ds|ca|dr|hr|fx))[.!?](?:\s+|$)|\s+(?:og|så|plus)\s+/i
 
 // Words people say before the item itself ("jeg skal bruge …", "husk …").
 const END = String.raw`(?:\s+|$)`
@@ -26,7 +27,7 @@ const FILLERS = [
   new RegExp(String.raw`^(?:jeg|vi)\s+(?:mangler|har\s+brug\s+for)` + END, 'i'),
   new RegExp(String.raw`^husk(?:\s+at)?(?:\s+købe)?` + END, 'i'),
   new RegExp(String.raw`^(?:køb|købe|tilføj|skriv)` + END, 'i'),
-  new RegExp(String.raw`^(?:også|lige|noget|nogle|lidt|så|og|plus)` + END, 'i'),
+  new RegExp(String.raw`^(?:også|lige|noget|nogle|lidt|så|og|plus|ca\.?|cirka|omkring)` + END, 'i'),
 ]
 
 const NUMBER_WORDS: Record<string, string> = {
@@ -78,6 +79,14 @@ const UNITS: Record<string, string> = {
   ds: 'dåse',
 }
 
+/** "2 poser", "en pakke", "500 g": an amount with nothing else. */
+function onlyAmount(text: string): boolean {
+  const words = text.trim().toLowerCase().split(/\s+/)
+  const first = words[0] ?? ''
+  if (!/^\d+(?:[.,]\d+)?$/.test(first) && !NUMBER_WORDS[first]) return false
+  return words.slice(1).every((w) => !!UNITS[w.replace(/\.$/, '')] || !!UNITS[w])
+}
+
 const capitalise = (s: string) => s.charAt(0).toLocaleUpperCase('da') + s.slice(1)
 
 function stripFillers(part: string): string {
@@ -105,7 +114,8 @@ function parsePart(raw: string): ParsedItem | null {
   // "af Schulstad" / "fra Lurpak" at the end becomes the note.
   let note: string | null = null
   const brand = text.match(/^(.+?)\s+(?:af|fra)\s+(.+)$/i)
-  if (brand) {
+  // "2 poser af chips": what's before "af" is only an amount, so the rest is the item, not a brand.
+  if (brand && !onlyAmount(brand[1])) {
     text = brand[1].trim()
     note = capitalise(brand[2].trim()).slice(0, 200)
   }
@@ -133,8 +143,10 @@ function parsePart(raw: string): ParsedItem | null {
   }
 
   let unit: string | null = null
-  if (num && UNITS[(words[i] ?? '').toLowerCase()]) {
-    unit = UNITS[words[i].toLowerCase()]
+  const unitWord = (words[i] ?? '').toLowerCase()
+  const unitKey = UNITS[unitWord] ? unitWord : unitWord.replace(/\.$/, '') // "2 dl. fløde"
+  if (num && UNITS[unitKey]) {
+    unit = UNITS[unitKey]
     i += 1
   }
 

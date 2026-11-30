@@ -161,6 +161,10 @@
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
+  /* A long custom amount ("1 pakke + 2 dl + …") must not squeeze the name away. */
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .shopping-item__amount::before {
   content: '';
@@ -177,7 +181,7 @@
   color: var(--muted);
 }
 .shopping-item__more {
-  width: 36px;
+  width: var(--tap);
 }
 
 /* ---------- add bar (thumb zone) ---------- */
@@ -225,8 +229,8 @@
   text-overflow: ellipsis;
 }
 .shopping-addbar__add {
-  width: 40px;
-  height: 40px;
+  width: var(--tap);
+  height: var(--tap);
 }
 
 .shopping-suggest {
@@ -256,7 +260,7 @@
   display: inline-flex;
   gap: 0.3rem;
   align-items: center;
-  min-height: 36px;
+  min-height: var(--tap);
   font-size: var(--text-sub);
 }
 .shopping-plus {
@@ -378,7 +382,7 @@
   background: var(--surface-2);
   border-radius: 999px;
   padding: 0 0.8rem 0 0.6rem;
-  min-height: 36px;
+  min-height: var(--tap);
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -415,7 +419,7 @@
   border: 0;
   font-size: var(--text-body);
   padding: 0.4rem 0;
-  min-height: 40px;
+  min-height: var(--tap);
 }
 
 /* ---------- store route ---------- */

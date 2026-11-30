@@ -447,7 +447,25 @@ const SUFFIX_WORDS = new Set([
   'pølser',
   'boller',
   'kiks',
+  // Heads of common compounds ("appelsinjuice", "rødvin", "laksefilet", "kartoffelmel"):
+  'juice',
+  'vin',
+  'fløde',
+  'filet',
+  'bouillon',
+  'syltetøj',
+  'mel',
+  'chokolade',
+  'ærter',
 ])
+
+/** The word is the keyword, or a compound ending in it: in Danish the last part says what it is. */
+function matchesHead(text: string, keyword: string): boolean {
+  if (keyword.includes(' ')) return text.includes(keyword)
+  return text
+    .split(/[\s-]+/)
+    .some((w) => w === keyword || (SUFFIX_WORDS.has(keyword) && w.length > keyword.length + 1 && w.endsWith(keyword)))
+}
 
 function normalise(s: string): string {
   return s
@@ -497,9 +515,12 @@ export function guessCategory(name: string, categories: Category[], history: His
   const text = normalise(name)
   const byName = new Map(categories.map((c) => [c.name.toLowerCase(), c.id]))
   const find = (danish: string) => byName.get(danish.toLowerCase()) ?? byName.get((ENGLISH_NAME[danish] ?? '').toLowerCase())
-  for (const [catName, words] of KEYWORDS) {
-    const id = find(catName)
-    if (id && words.some((w) => matches(text, w))) return id
+  // Whole words and compound heads first, so "kartoffelmel" is flour (mel), not potatoes.
+  for (const match of [matchesHead, matches]) {
+    for (const [catName, words] of KEYWORDS) {
+      const id = find(catName)
+      if (id && words.some((w) => match(text, w))) return id
+    }
   }
   return byName.get('andet') ?? byName.get('other') ?? null
 }
@@ -511,5 +532,9 @@ export function parseQuantity(input: string): { name: string; quantity: string |
   if (lead) return { name: lead[2].trim(), quantity: lead[1].replace(/\s+/g, ' ').trim() }
   const trail = text.match(/^(.+?)\s+(?:x\s?(\d+)|(\d+)\s?x)$/i)
   if (trail) return { name: trail[1].trim(), quantity: `${trail[2] ?? trail[3]}x` }
+  // Amount after the name: "hakket oksekød 500 g", "æg 10 stk", "mælk 2" (but not "Omega 3").
+  const after = text.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(stk\.?|kg|g|l|dl|cl|ml|pk|pakker?|bakker?|poser?|ds|dåser?)?$/i)
+  if (after && (after[3] || (after[2].length <= 2 && !/\b(?:omega|vitamin|b|d|nr|str)$/i.test(after[1]))))
+    return { name: after[1].trim(), quantity: `${after[2]}${after[3] ? ` ${after[3]}` : ''}` }
   return { name: text, quantity: null }
 }

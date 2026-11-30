@@ -20,7 +20,8 @@ export function normaliseAmount(input: string | null | undefined): string | null
   if (!text) return null
   const m = text.match(/^(?:x\s?)?(\d+(?:[.,]\d+)?)\s?([a-zæøå.]+)?$/i)
   if (!m) return text.slice(0, 40)
-  const [, num, unit] = m
+  const [, raw, unit] = m
+  const num = raw.replace('.', ',') // Danish decimal comma, so "1.5 l" and "1,5 l" add up
   if (!unit) return num
   if (!UNIT.test(unit)) return text.slice(0, 40)
   const u = unit.toLowerCase()

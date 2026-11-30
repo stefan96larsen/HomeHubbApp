@@ -88,3 +88,18 @@ describe('parseQuantity', () => {
     expect(parseQuantity(input)).toEqual({ name, quantity })
   })
 })
+
+describe('guessCategory: compounds go by their last part', () => {
+  it.each([
+    ['Kartoffelmel', 'Morgenmad & bagning'],
+    ['Appelsinjuice', 'Drikkevarer'],
+    ['Æblejuice', 'Drikkevarer'],
+    ['Rødvin', 'Drikkevarer'],
+    ['Laksefilet', 'Kød & fisk'],
+    ['Piskefløde', 'Mejeri & æg'],
+    ['Hindbærsyltetøj', 'Morgenmad & bagning'],
+    ['Mælkechokolade', 'Snacks & slik'],
+    ['Bananer', 'Frugt & grønt'],
+    ['Mælk', 'Mejeri & æg'],
+  ])('%s → %s', (item, cat) => expect(guess(item)).toBe(cat))
+})

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { normaliseAmount } from '../../core/amount'
 import type { Category, Member, ShoppingItem } from '../../core/types'
 import { Button, Field, SelectField, Sheet, Toggle } from '../../ui'
 
@@ -53,7 +54,7 @@ export function EditSheet({ item, categories, members, isFavorite, onToggleFavor
         onSubmit={(e) => {
           e.preventDefault()
           if (!name.trim()) return
-          onSave({ name: name.trim(), quantity: quantity.trim() || null, note: note.trim() || null, category_id: categoryId || null })
+          onSave({ name: name.trim(), quantity: normaliseAmount(quantity), note: note.trim() || null, category_id: categoryId || null })
         }}
       >
         <Field label="Vare" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
@@ -66,7 +67,7 @@ export function EditSheet({ item, categories, members, isFavorite, onToggleFavor
             maxLength={40}
           />
           <SelectField label="Kategori" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">Ingen kategori</option>
+            <option value="">Uden kategori</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
