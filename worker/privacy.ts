@@ -79,12 +79,21 @@ const IDENTIFIERS: RegExp[] = [
   /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, // e-mail (also æøå: anna@føtex.dk)
   /\b\d{4}(?:[\s-]\d{4}){2,4}\b/g, // card number in groups of four
   /\b\d{4}[\s-]\d{6}[\s-]\d{5}\b/g, // American Express: 3782 822463 10005
-  /(?:\b\d{4}[\s-]?)?[x*•#]{2}[x*•#\s-]*\d(?:[\s-]?\d){0,3}/gi, // masked card: 4571 XXXX XXXX 1234, **** 12 34
   /\b\d{6}-\d{4}\b/g, // CPR number
   /(?:\+45[\s.-]?)?\b\d{2}[\s.-]\d{2}[\s.-]\d{2}[\s.-]\d{2}\b/g, // phone: 12 34 56 78, 70.12.34.56
   /(?:\+45[\s.-]?)?\b\d{4}[\s.-]\d{4}\b/g, // phone: 7012 3456
   /\d{6,}/g, // 6+ digits in a row: card, member and transaction numbers, barcodes
 ]
+
+/**
+ * A masked card number in any layout ("4571 12XX XXXX 1234", "XXXX XXXXX X10005",
+ * "**** 12 34"): a run of digits and mask characters (single spaces/hyphens
+ * allowed between them) with at least two mask characters. The whole run goes.
+ * Each step consumes one character, so this stays linear on long inputs.
+ */
+const MASKED_RUN = /[\dx*•#](?:[\dx*•#]|[\s-](?=[\dx*•#])){5,}/gi
+const MASK_CHARS = /[x*•#]/gi
+const maskedCard = (run: string) => (run.match(MASK_CHARS)?.length ?? 0) >= 2 && /\d/.test(run)
 
 /** True when a printed line is about payment or a person, not about a product. */
 export function isPrivateLine(text: string): boolean {
@@ -93,7 +102,7 @@ export function isPrivateLine(text: string): boolean {
 
 /** Cut personal identifiers out of a piece of text (and tidy the spaces left behind). */
 export function redact(text: string): string {
-  let out = text
+  let out = text.replace(MASKED_RUN, (run) => (maskedCard(run) ? ' ' : run))
   for (const re of IDENTIFIERS) out = out.replace(re, ' ')
   return out.replace(/\s{2,}/g, ' ').trim()
 }
