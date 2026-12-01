@@ -1,9 +1,10 @@
 // Figure names and types for the toast mascot (kept apart from Mascot.tsx for fast refresh).
 import type { Figure } from '../core/figure'
+import type { Hat } from '../core/holiday'
 
 export type MascotKind = Figure
 export type MascotMood = 'glad' | 'jubel' | 'sover' | 'braendt'
-export type MascotHat = 'nissehue'
+export type MascotHat = Hat
 
 export const MASCOT_NAMES: Record<MascotKind, string> = {
   toast: 'Toast',

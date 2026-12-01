@@ -1,12 +1,13 @@
 /**
  * Homie's mascot: a kawaii toast. One drawing, many figures (who you are), moods (what is happening)
- * and an optional hat (holidays). Colours come from the --toast-* tokens via .ui-mascot classes, so
- * the drawing itself holds no colour literals. Decorative by default (aria-hidden); pass `label` when
+ * and a hat: the season's by default (Højtidspynt, core/holiday.ts), `hat={null}` for none. Colours
+ * come from the --toast-* tokens via .ui-mascot classes, so the drawing itself holds no colour literals. Decorative by default (aria-hidden); pass `label` when
  * the figure itself carries meaning.
  *
  * Where it may appear (docs/HOMIE-PLAN.md): empty, finished, loading, failed, or when tapped.
  * Never in the middle of the list while shopping, except as the small avatar.
  */
+import { useHolidayHat } from '../core/holiday'
 import type { MascotHat, MascotKind, MascotMood } from './mascotNames'
 
 const BREAD = 'M25 52C14 48 15 28 33 27C38 19 62 19 67 27C85 28 86 48 75 52V77Q75 84 68 84H32Q25 84 25 77Z'
@@ -14,18 +15,20 @@ const BREAD = 'M25 52C14 48 15 28 33 27C38 19 62 19 67 27C85 28 86 48 75 52V77Q7
 export function Mascot({
   kind = 'toast',
   mood = 'glad',
-  hat,
+  hat: hatProp,
   size = 96,
   label,
   className,
 }: {
   kind?: MascotKind
   mood?: MascotMood
-  hat?: MascotHat
+  hat?: MascotHat | null
   size?: number
   label?: string
   className?: string
 }) {
+  const season = useHolidayHat()
+  const hat = hatProp === undefined ? season : hatProp
   const rye = kind === 'bedstefar' || kind === 'bedstemor'
   const kid = kind === 'dreng' || kind === 'pige'
   const teen = kind === 'teen-dreng' || kind === 'teen-pige'
@@ -87,11 +90,12 @@ export function Mascot({
         )}
         {kind === 'dreng' && <path className="ui-mascot__cowlick" d="M48 23q-3-9 6-11q-5 5-1 9" strokeWidth="3" strokeLinecap="round" />}
         {kind === 'mama' && (
-          <>
+          // Under a hat the bow moves down to the side, so it stays visible.
+          <g transform={hat ? 'translate(-7 13)' : undefined}>
             <path className="ui-mascot__bow" d="M31 27L22 21V33Z" />
             <path className="ui-mascot__bow" d="M31 27L40 21V33Z" />
             <circle className="ui-mascot__knot" cx="31" cy="27" r="3" />
-          </>
+          </g>
         )}
 
         {/* Eyes */}
@@ -154,11 +158,12 @@ export function Mascot({
         <path className="ui-mascot__smoke" d="M74 20q-4-5 0-10t0-10M84 26q-4-5 0-10" strokeWidth="2.6" strokeLinecap="round" />
       )}
       {mood === 'sover' && (
+        // The Santa hat's bobble sits top right, so under a hat the z's float up on the left.
         <g className="ui-mascot__zzz">
-          <text x="76" y="24" fontSize="13">
+          <text x={hat ? 16 : 76} y="24" fontSize="13">
             z
           </text>
-          <text x="86" y="13" fontSize="9">
+          <text x={hat ? 8 : 86} y="13" fontSize="9">
             z
           </text>
         </g>

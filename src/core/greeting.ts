@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { holiday, useDecor } from './holiday'
 
-const BOUNDARIES = [5, 10, 12, 17, 23] as const
+// Midnight too: the date decides the seasonal greeting.
+const BOUNDARIES = [0, 5, 10, 12, 17, 23] as const
 
 /** "God morgen" … "God nat" for the header, by the phone's local hour. */
 export function greeting(now: Date): string {
@@ -21,20 +23,24 @@ function msUntilNext(now: Date): number {
   return next.getTime() - now.getTime()
 }
 
-/** The current greeting, kept right while the app stays open and when it comes back from the background. */
+/**
+ * The current greeting ("Glædelig december" etc. while Højtidspynt is on), kept right while the app
+ * stays open and when it comes back from the background.
+ */
 export function useGreeting(): string {
-  const [text, setText] = useState(() => greeting(new Date()))
+  const decor = useDecor()
+  const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     let timer = 0
     const schedule = () => {
       timer = window.setTimeout(() => {
-        setText(greeting(new Date()))
+        setNow(new Date())
         schedule()
       }, msUntilNext(new Date()))
     }
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
-      setText(greeting(new Date()))
+      setNow(new Date())
       window.clearTimeout(timer)
       schedule()
     }
@@ -45,5 +51,5 @@ export function useGreeting(): string {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
-  return text
+  return (decor && holiday(now).greeting) || greeting(now)
 }

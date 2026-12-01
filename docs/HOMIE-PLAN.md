@@ -75,8 +75,9 @@ review agent, Copilot once, merge when green). Tick a phase off here in the PR t
    friendlier copy ("Hvad mangler vi?"), Madplan "I aften" card with the pot.
 6. ✅ **Indlæsning og fejl** (M) — `Toaster` on start/loading/pull-to-refresh/receipt reading, offline
    banner ("Ingen forbindelse", pending rows "Venter"), burnt-toast error sheet, tap your own toast to wave. (Built: splash, list loading, receipt reading, offline banner + "Venter på signal" rows, burnt toast on a failed receipt read, wave in Din figur. Pull-to-refresh keeps its small spinner: a toaster there would push the list.)
-7. **Hvem handler nu + højtidspynt** (S) — "Mama-Toast handler" pill from recent ticks; `holiday()` hats,
-   per-phone toggle.
+7. ✅ **Hvem handler nu + højtidspynt** (S) — "Mama-Toast handler" pill from recent ticks; `holiday()` hats,
+   per-phone toggle. (Built: pill when someone else ticked ≥ 2 items in 10 min, hidden while you tick yourself,
+   offline or when nothing is left; Santa hat on every toast in December; "Glædelig december / jul", "Godt nytår".)
 8. **Forbrug v1** (L) — month total vs last month + pace forecast, weekly bars with average, categories vs
    a normal month, average basket per store, weekday pattern, "År" period, "Toasten lærer jer at kende"
    card (each insight appears only when there is enough data).

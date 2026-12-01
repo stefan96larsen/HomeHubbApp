@@ -3,6 +3,7 @@ import { useHome } from '../core/home'
 import type { ModuleProps } from '../core/module'
 import { getBlack, getTheme, setBlack, setTheme, type Theme } from '../core/theme'
 import { figureFor } from '../core/figure'
+import { setDecor, useDecor } from '../core/holiday'
 import { Avatar, Button, Card, Field, Icon, MASCOT_NAMES, MEMBER_COLORS, NavRow, Segmented, Sheet, Toggle } from '../ui'
 import { AdminSheet } from './AdminSheet'
 import { FamiliesSheet } from './FamiliesSheet'
@@ -35,6 +36,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
   const [status, setStatus] = useState<string | null>(null)
   const [theme, setThemeState] = useState<Theme>(getTheme)
   const [black, setBlackState] = useState(getBlack)
+  const decor = useDecor()
 
   const saveName = async () => {
     const trimmed = name.trim()
@@ -104,6 +106,12 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
               }}
             />
           )}
+          <Toggle
+            label="Højtidspynt"
+            hint="Nissehue på toasterne i december og en hilsen til jul og nytår. Kun på denne telefon."
+            checked={decor}
+            onChange={setDecor}
+          />
         </Card>
 
         <Card title="Familie" hint={isAdmin ? undefined : 'Spørg administratoren, hvis noget skal ændres.'}>

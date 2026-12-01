@@ -23,6 +23,7 @@
   --accent-soft: #3a2a10;
   --warn: #ffb340;
   --danger: #ff453a;
+  --live: #30d158; /* "happening now" dot (Hvem handler nu) */
   --on-color: #ffffff; /* text on coloured backgrounds (e.g. the delete swipe) */
   --backdrop: rgba(0, 0, 0, 0.6);
   --photo-badge: rgba(0, 0, 0, 0.62); /* discs/badges on top of a photo: same in every theme (the photo doesn't change) */
@@ -92,6 +93,7 @@
   --accent-soft: #fbefdc;
   --warn: #a35a00;
   --danger: #d70015;
+  --live: #248a3d;
   --backdrop: rgba(0, 0, 0, 0.3);
   --bar: rgba(250, 245, 236, 0.82);
   --shadow: none;
@@ -113,6 +115,7 @@
     --accent-soft: #fbefdc;
     --warn: #a35a00;
     --danger: #d70015;
+    --live: #248a3d;
     --backdrop: rgba(0, 0, 0, 0.3);
     --bar: rgba(250, 245, 236, 0.82);
     --shadow: none;
