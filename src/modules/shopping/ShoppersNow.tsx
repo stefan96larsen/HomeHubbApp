@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { figureFor } from '../../core/figure'
 import type { Member, ShoppingItem } from '../../core/types'
 import { Avatar, MASCOT_NAMES } from '../../ui'
@@ -28,12 +28,27 @@ export function ShoppersNow({
   items: ShoppingItem[]
   members: Member[]
   meId: string | null
-  /** Offline (the ticks may be stale) or nothing left to buy. */
+  /** No signal (the ticks may be stale), not loaded yet, or nothing left to buy. */
   hidden: boolean
 }) {
   const [now, setNow] = useState(() => Date.now())
-  const { shoppers, changesAt } = useMemo(() => whoIsShopping(items, meId, now), [items, meId, now])
-  // Re-check when a tick ages out (at once if `now` was already stale when new ticks arrived).
+  // Who is on the pill now: they stay while their last tick is recent (see whoIsShopping).
+  const [shown, setShown] = useState<string[]>([])
+  const { shoppers, changesAt } = whoIsShopping(items, meId, now, shown)
+  if (shoppers.join() !== shown.join()) setShown(shoppers)
+
+  // New ticks: judge them by the clock right now, before the screen is painted. Until then a stale
+  // `now` (the app slept) only hides ticks, it never shows an old one (whoIsShopping ignores the future).
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNow(Date.now())
+  }, [items])
+  // Back from the background, and when a tick ages out.
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && setNow(Date.now())
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
   useEffect(() => {
     if (changesAt === null) return
     const t = window.setTimeout(() => setNow(Date.now()), Math.max(0, changesAt - Date.now()) + 250)

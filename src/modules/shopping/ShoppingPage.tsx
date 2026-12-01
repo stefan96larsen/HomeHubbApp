@@ -312,7 +312,12 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       )}
 
       <main className="shopping-list">
-        <ShoppersNow items={shop.items} members={members} meId={session?.user.id ?? null} hidden={offline || !shop.loaded || !hasOpen} />
+        <ShoppersNow
+          items={shop.items}
+          members={members}
+          meId={session?.user.id ?? null}
+          hidden={showOffline || !shop.loaded || !hasOpen}
+        />
         {showOffline && (
           <div className="shopping-offline">
             <Notice
