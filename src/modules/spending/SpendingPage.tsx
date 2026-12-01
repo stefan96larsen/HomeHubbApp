@@ -77,7 +77,9 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const range = periodRange(kind, today)
   const shown = useMemo(() => filterByCard(s.receipts, cardFilter), [s.receipts, cardFilter])
   const summary = useMemo(() => summarise(shown, s.categories, range), [shown, s.categories, range.start, range.end]) // eslint-disable-line react-hooks/exhaustive-deps
-  const before = totalIn(shown, previousToDate(kind, today))
+  const previous = previousToDate(kind, today)
+  // Only when that stretch is fully loaded (offline, the phone keeps 400 days: last year may be cut).
+  const before = !s.historyFrom || previous.start >= s.historyFrom ? totalIn(shown, previous) : 0
   const diff = summary.total_ore - before
   const biggest = Math.max(1, ...summary.categories.map((c) => c.ore), summary.unassigned_ore)
   const todayKey = isoDay(today) // a new day recomputes the insights

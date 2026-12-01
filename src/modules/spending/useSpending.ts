@@ -35,6 +35,12 @@ export function useSpending(householdId: string) {
   const [categories, setCategories] = useState<Category[]>(() => load(`spending-categories:${householdId}`, []))
   const [stores, setStores] = useState<Store[]>(() => load(`spending-stores:${householdId}`, []))
   const [loaded, setLoaded] = useState(() => load<SpendingReceipt[] | null>(`receipts:${householdId}`, null) !== null)
+  /**
+   * Receipts before this day may be missing (null = none are): the offline copy keeps only the last
+   * CACHE_DAYS, and the database answer stops at 2,000 receipts. Comparisons that reach further back
+   * than this must not be shown.
+   */
+  const [historyFrom, setHistoryFrom] = useState<string | null>(() => cacheSince())
 
   // The offline copy keeps about 13 months without the raw printed text: years of receipts would
   // otherwise fill Safari's ~5 MB localStorage and stop the shopping list's own copy from saving.
@@ -121,7 +127,7 @@ export function useSpending(householdId: string) {
         .eq('household_id', householdId)
         .order('bought_on', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(2000),
+        .limit(RECEIPT_LIMIT),
       supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId).order('sort_order'),
       supabase
         .from('stores')
@@ -147,6 +153,7 @@ export function useSpending(householdId: string) {
         })),
       )
       setLoaded(true)
+      setHistoryFrom(rows.length >= RECEIPT_LIMIT ? (rows[rows.length - 1]?.bought_on ?? null) : null)
       void sweepPhotos()
     }
     if (!c.error) setCategories(c.data)
@@ -415,6 +422,7 @@ export function useSpending(householdId: string) {
     setDefaultCard,
     deleteCard,
     receipts,
+    historyFrom,
     categories,
     stores,
     readReceipt,
@@ -434,9 +442,12 @@ function cardError(settled: string | null, error: { code?: string; message: stri
 }
 
 const CACHE_DAYS = 400
+const RECEIPT_LIMIT = 2000
+
+const cacheSince = () => new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString().slice(0, 10)
 
 /** What the offline copy keeps: recent receipts, without the raw printed text. */
 function forCache(receipts: SpendingReceipt[]): SpendingReceipt[] {
-  const since = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const since = cacheSince()
   return receipts.filter((r) => r.bought_on >= since).map((r) => ({ ...r, lines: r.lines.map((l) => ({ ...l, raw_text: null })) }))
 }

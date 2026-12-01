@@ -38,30 +38,38 @@ export function Bars({
   const pct = (v: number) => `${Math.max(0, (v / max) * 100)}%`
   return (
     <div className="ui-bars">
-      <div className="ui-bars__plot" role="group" aria-label={label}>
-        {average !== null && <span className="ui-bars__avg" style={{ bottom: pct(average) }} aria-hidden="true" />}
-        {bars.map((b) => (
-          <button
-            key={b.key}
-            type="button"
-            className={`ui-bars__col${b.key === selected ? ' is-selected' : ''}${b.faded ? ' is-faded' : ''}`}
-            aria-pressed={b.key === selected}
-            aria-label={`${b.label}: ${format(b.value)}`}
-            onClick={() => onSelect(b.key)}
-          >
-            <span className={`ui-bars__bar${b.value <= 0 ? ' is-zero' : ''}`} style={{ height: b.value > 0 ? pct(b.value) : undefined }} />
-          </button>
-        ))}
-      </div>
-      <div className={`ui-bars__axis ui-bars__axis--${axis}`} aria-hidden="true">
-        {axis === 'all' ? (
-          bars.map((b) => <span key={b.key}>{b.short}</span>)
-        ) : (
-          <>
-            <span>{bars[0]?.short}</span>
-            {bars.length > 1 && <span>{bars[bars.length - 1].short}</span>}
-          </>
-        )}
+      {/* Every bar stays a full tap target: on a very narrow screen the chart scrolls sideways instead. */}
+      <div className="ui-bars__scroll">
+        <div className="ui-bars__inner" style={{ minWidth: `calc(${bars.length} * var(--tap))` }}>
+          <div className="ui-bars__plot" role="group" aria-label={label}>
+            {average !== null && <span className="ui-bars__avg" style={{ bottom: pct(average) }} aria-hidden="true" />}
+            {bars.map((b) => (
+              <button
+                key={b.key}
+                type="button"
+                className={`ui-bars__col${b.key === selected ? ' is-selected' : ''}${b.faded ? ' is-faded' : ''}`}
+                aria-pressed={b.key === selected}
+                aria-label={`${b.label}: ${format(b.value)}`}
+                onClick={() => onSelect(b.key)}
+              >
+                <span
+                  className={`ui-bars__bar${b.value <= 0 ? ' is-zero' : ''}`}
+                  style={{ height: b.value > 0 ? pct(b.value) : undefined }}
+                />
+              </button>
+            ))}
+          </div>
+          <div className={`ui-bars__axis ui-bars__axis--${axis}`} aria-hidden="true">
+            {axis === 'all' ? (
+              bars.map((b) => <span key={b.key}>{b.short}</span>)
+            ) : (
+              <>
+                <span>{bars[0]?.short}</span>
+                {bars.length > 1 && <span>{bars[bars.length - 1].short}</span>}
+              </>
+            )}
+          </div>
+        </div>
       </div>
       {average !== null && averageLabel && (
         <p className="ui-bars__legend">

@@ -308,7 +308,7 @@ export interface Step {
 
 /** "Toasten lærer jer at kende": which insights are ready, and when the rest come. */
 export function readiness(
-  receipts: readonly Pick<SpendingReceipt, 'bought_on' | 'total_ore' | 'store_id' | 'store_name'>[],
+  receipts: readonly Pick<SpendingReceipt, 'bought_on' | 'total_ore' | 'store_id' | 'store_name' | 'lines'>[],
   today: Date,
 ): {
   weeks: number
@@ -316,13 +316,20 @@ export function readiness(
 } {
   const first = firstDay(receipts)
   const weeks = first ? Math.floor(daysFrom(first, today) / 7) : 0
-  const months = fullMonths(receipts, today).length
+  const full = fullMonths(receipts, today)
+  const months = full.length
+  // Category comparison also needs the normal months read as lines (not just totals), like categoryDeltas.
+  const linesRead = months >= 2 && categoryShares(receipts, new Map(), isoDay(full[full.length - 1]), isoDay(monthStart(today))).covered
   return {
     weeks,
     steps: [
       { label: 'Uge for uge', ready: weekBars(receipts, today).length >= 2, when: 'Efter 2 uger' },
       { label: 'Jeres tempo i måneden', ready: months >= 1, when: 'Efter en hel måned' },
-      { label: 'Kategorier mod en normal måned', ready: months >= 2, when: 'Efter 2 hele måneder' },
+      {
+        label: 'Kategorier mod en normal måned',
+        ready: linesRead,
+        when: months >= 2 ? 'Når de fleste kvitteringer er læst med varer' : 'Efter 2 hele måneder',
+      },
       {
         label: 'Gennemsnitlig kurv pr. butik',
         ready: storeBaskets(receipts, storeWindow(today)).length > 0,

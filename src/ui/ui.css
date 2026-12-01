@@ -1093,6 +1093,14 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   display: grid;
   gap: 0.35rem;
 }
+.ui-bars__scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ui-bars__inner {
+  display: grid;
+  gap: 0.35rem;
+}
 .ui-bars__plot {
   position: relative;
   height: 140px;
@@ -1102,7 +1110,7 @@ body:has(.ui-sheet-backdrop) .ui-toast {
 }
 .ui-bars__col {
   flex: 1;
-  min-width: 0;
+  min-width: var(--tap);
   display: flex;
   align-items: flex-end;
   justify-content: center;

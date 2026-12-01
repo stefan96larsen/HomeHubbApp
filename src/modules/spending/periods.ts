@@ -52,7 +52,12 @@ export function previousToDate(kind: PeriodKind, today: Date): Range {
   // A year matches the date (1 March ↔ 1 March, also across 29 February); weeks and months count days.
   const prevEnd =
     kind === 'year'
-      ? new Date(today.getFullYear() - 1, today.getMonth(), today.getDate() + 1)
+      ? // 29 February → 28 February the year before (not 1 March).
+        new Date(
+          today.getFullYear() - 1,
+          today.getMonth(),
+          Math.min(today.getDate(), new Date(today.getFullYear() - 1, today.getMonth() + 1, 0).getDate()) + 1,
+        )
       : addDays(prevStart, daysBetween(start, today) + 1)
   return { start: isoDay(prevStart), end: isoDay(prevEnd < start ? prevEnd : start) }
 }

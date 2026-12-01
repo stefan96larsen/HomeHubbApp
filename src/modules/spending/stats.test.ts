@@ -230,4 +230,9 @@ describe('readiness', () => {
       ['Hvornår I handler', false],
     ])
   })
+  it('waits with categories until the normal months are read as lines', () => {
+    const totalsOnly = ['2026-10-01', '2026-10-15', '2026-11-01', '2026-11-15'].map((d) => receipt(d, 500))
+    const step = readiness(totalsOnly, day('2026-12-03')).steps[2]
+    expect(step).toEqual({ label: 'Kategorier mod en normal måned', ready: false, when: 'Når de fleste kvitteringer er læst med varer' })
+  })
 })
