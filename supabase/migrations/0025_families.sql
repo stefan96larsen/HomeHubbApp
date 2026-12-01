@@ -96,7 +96,6 @@ begin
     ('Andet',                     '🛒', 160)
   ) as c(name, emoji, sort_order);
 
-  -- The four shops with the walking orders tuned in the first family (1 Dec 2026).
   insert into public.stores (household_id, name, sort_order, tjek_dealer_id, category_order)
   select hid, l.name, l.sort_order, l.dealer,
          array(
@@ -116,6 +115,11 @@ end;
 $$;
 revoke all on function public.admin_create_household(text) from public, anon, authenticated;
 grant execute on function public.admin_create_household(text) to service_role;
+
+-- admin_create_household copies the four shops with the walking orders tuned in the first family (1 Dec 2026).
+-- handle_new_user: (1) created by an admin or the owner just now (admin-users logs in the target family before
+-- createUser); (2) the manual invite list, consumed on either path so a stale invitation can't be reused; a missing
+-- family is refused rather than guessed.
 
 -- Deletes a family and everything in it (members, lists, meals, receipts, cards, its admin_log). The caller
 -- (admin-users) blocks logins and removes receipt photos first, and deletes the accounts afterwards.
@@ -156,8 +160,6 @@ declare
   pick text;
   dname text;
 begin
-  -- 1) Created by an admin or the owner in the app just now (admin-users logs, in the target family, before
-  --    createUser).
   select true, l.household_id into allowed, hid
     from public.admin_log l
    where l.action = 'create' and l.target is null
@@ -166,7 +168,6 @@ begin
    order by l.at desc
    limit 1;
 
-  -- 2) The manual invite list (single-use). Consumed on either path, so a stale invitation can't be reused later.
   delete from private.allowed_emails a
    where a.email = em
   returning a.household_id into invited;
@@ -178,7 +179,6 @@ begin
   if not coalesce(allowed, false) then
     raise exception 'Signup is invite-only' using errcode = 'P0001', hint = 'not_invited';
   end if;
-  -- No family named: refuse rather than guess (guessing used to mean the first family).
   if hid is null or not exists (select 1 from public.households h where h.id = hid) then
     raise exception 'Signup needs a household' using errcode = 'P0001', hint = 'no_household';
   end if;
@@ -203,7 +203,6 @@ begin
     values (new.id, hid, dname, pick)
     on conflict (user_id) do nothing;
   exception when unique_violation then
-    -- Someone took that colour in Settings at the same instant: use the user's own derived colour.
     insert into public.members (user_id, household_id, display_name, color)
     values (new.id, hid, dname, '#' || substr(md5(new.id::text), 1, 6))
     on conflict (user_id) do nothing;
