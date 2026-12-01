@@ -38,6 +38,8 @@ interface Env {
   AI: { run(model: string, input: unknown): Promise<unknown> }
   ASSETS: { fetch(request: Request): Promise<Response> }
   SUPABASE_URL: string
+  /** Set in Cloudflare (not in wrangler.jsonc); only the keep-alive uses it. */
+  SUPABASE_PUBLISHABLE_KEY?: string
 }
 
 /** Mistral Small 3.1: reads images, Apache-2.0 licence (fine for EU users), zero data retention on Workers AI. */
@@ -335,7 +337,37 @@ async function importRecipe(request: Request, env: Env, ctx: ExecutionContext): 
   })
 }
 
+/**
+ * Keep-alive: Supabase pauses free projects after a week without activity. The Cron Trigger in wrangler.jsonc calls
+ * `public.ping()` (anon-callable on purpose) daily. It runs on Cloudflare, so unlike the GitHub workflow (disabled by
+ * GitHub after 60 days without repo activity) it keeps working while the repo is quiet. A failure throws so it shows
+ * as a failed invocation in the Worker's logs.
+ */
+async function keepAlive(env: Env): Promise<void> {
+  const apikey = env.SUPABASE_PUBLISHABLE_KEY
+  if (!apikey) throw new Error('Supabase keep-alive: add Secret SUPABASE_PUBLISHABLE_KEY to the Worker in Cloudflare.')
+  let last = ''
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/ping`, {
+        method: 'POST',
+        headers: { apikey, 'content-type': 'application/json' },
+        body: '{}',
+      })
+      if (res.ok) return
+      last = `HTTP ${res.status} ${(await res.text()).slice(0, 200)}`
+    } catch (e) {
+      last = e instanceof Error ? e.message : String(e)
+    }
+    if (attempt < 3) await new Promise((r) => setTimeout(r, 20_000))
+  }
+  throw new Error(`Supabase keep-alive failed (${last}). It may be paused: dashboard → Restore project.`)
+}
+
 export default {
+  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+    ctx.waitUntil(keepAlive(env))
+  },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url)
     if (pathname === '/api/receipt') return readReceipt(request, env)

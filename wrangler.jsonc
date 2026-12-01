@@ -28,5 +28,11 @@
   // Workers AI (free daily allowance) for reading receipt photos.
   "ai": { "binding": "AI" },
   // Public project URL (not a secret); the Worker checks logins against it.
+  // The keep-alive also needs SUPABASE_PUBLISHABLE_KEY, stored once as a Cloudflare *Secret* (Worker → Settings →
+  // Variables and Secrets → type Secret, or `npx wrangler secret put SUPABASE_PUBLISHABLE_KEY`) so no key sits in this
+  // file. Use Secret, not Text: `wrangler deploy` replaces Text variables with the ones in this file.
   "vars": { "SUPABASE_URL": "https://wxhxahlpatcsiteurcza.supabase.co" },
+  // Keep Supabase awake daily at 04:41 UTC (free projects pause after a week idle). Runs on Cloudflare, so it does
+  // not depend on repo activity; .github/workflows/keep-alive.yml stays as a backup. Free plan: 5 crons per account.
+  "triggers": { "crons": ["41 4 * * *"] },
 }
