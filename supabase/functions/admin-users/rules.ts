@@ -1,13 +1,23 @@
 /**
  * Input rules for the admin-users Edge Function (pure, no Deno APIs; tested in rules.test.ts).
  */
-export type AdminAction =
+/** Actions on the people of one family: the caller's own, or (app owners only) another one via `household_id`. */
+export type MemberAction = (
   | { action: 'list' }
   | { action: 'set_email'; user_id: string; email: string }
   | { action: 'set_password'; user_id: string; password: string }
   | { action: 'set_role'; user_id: string; role: 'admin' | 'member' }
   | { action: 'create'; email: string; password: string; display_name: string }
   | { action: 'remove'; user_id: string }
+) & { household_id?: string }
+
+/** Actions on whole families (app owners only). */
+export type FamilyAction =
+  | { action: 'families' }
+  | { action: 'create_family'; name: string; display_name: string; email: string; password: string }
+  | { action: 'delete_family'; household_id: string; confirm_name: string }
+
+export type AdminAction = MemberAction | FamilyAction
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/
@@ -16,6 +26,7 @@ export const validEmail = (v: unknown): v is string => typeof v === 'string' && 
 /** 8–72 characters (bcrypt's limit), not only spaces. */
 export const validPassword = (v: unknown): v is string => typeof v === 'string' && v.length >= 8 && v.length <= 72 && v.trim().length > 0
 export const validName = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= 40
+export const validFamilyName = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= 80
 
 /** The request body as one of the allowed actions, or a Danish error message. */
 export function parseAction(body: unknown): AdminAction | { error: string } {
@@ -23,6 +34,36 @@ export function parseAction(body: unknown): AdminAction | { error: string } {
   const b = body as Record<string, unknown>
   const id = typeof b.user_id === 'string' && UUID.test(b.user_id) ? b.user_id : null
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : b.email
+  // Optional on member actions: which family (default: the caller's own).
+  if (b.household_id !== undefined && !(typeof b.household_id === 'string' && UUID.test(b.household_id)))
+    return { error: 'Ukendt familie.' }
+  const member = parseMemberAction(b, id, email)
+  if (member === null) return parseFamilyAction(b, email)
+  if ('error' in member) return member
+  return typeof b.household_id === 'string' ? { ...member, household_id: b.household_id } : member
+}
+
+function parseFamilyAction(b: Record<string, unknown>, email: unknown): FamilyAction | { error: string } {
+  switch (b.action) {
+    case 'families':
+      return { action: 'families' }
+    case 'create_family':
+      if (!validFamilyName(b.name)) return { error: 'Skriv et navn til familien (højst 80 tegn).' }
+      if (!validName(b.display_name)) return { error: 'Skriv et navn (højst 40 tegn).' }
+      if (!validEmail(email)) return { error: 'Skriv en gyldig e-mail.' }
+      if (!validPassword(b.password)) return { error: 'Adgangskoden skal være 8–72 tegn.' }
+      return { action: 'create_family', name: b.name.trim(), display_name: b.display_name.trim(), email, password: b.password }
+    case 'delete_family':
+      if (typeof b.household_id !== 'string') return { error: 'Ukendt familie.' }
+      if (typeof b.confirm_name !== 'string' || !b.confirm_name.trim()) return { error: 'Skriv familiens navn for at bekræfte.' }
+      return { action: 'delete_family', household_id: b.household_id, confirm_name: b.confirm_name }
+    default:
+      return { error: 'Ukendt handling.' }
+  }
+}
+
+/** A member action, an error, or null when the action is not a member action. */
+function parseMemberAction(b: Record<string, unknown>, id: string | null, email: unknown): MemberAction | { error: string } | null {
   switch (b.action) {
     case 'list':
       return { action: 'list' }
@@ -45,12 +86,45 @@ export function parseAction(body: unknown): AdminAction | { error: string } {
     case 'remove':
       return id ? { action: 'remove', user_id: id } : { error: 'Ukendt person.' }
     default:
-      return { error: 'Ukendt handling.' }
+      return null
   }
 }
 
-/** Why an admin may not do this to this person (null = allowed). The household must keep an admin. */
-export function blocked(a: AdminAction, actorId: string, admins: string[]): string | null {
+export const isFamilyAction = (a: AdminAction): a is FamilyAction =>
+  a.action === 'families' || a.action === 'create_family' || a.action === 'delete_family'
+
+/**
+ * Which family a request acts on, or why the caller may not. Admins act on their own family only; app owners on any
+ * family and on whole families. `mine` is the caller's family (null if they have none).
+ */
+export function scope(
+  a: AdminAction,
+  caller: { mine: string | null; isAdmin: boolean; isOwner: boolean },
+): { household: string | null; crossFamily: boolean } | { error: string } {
+  const NO = { error: 'Kun administratoren kan det.' }
+  if (isFamilyAction(a)) {
+    if (!caller.isOwner) return NO
+    if (a.action === 'delete_family' && a.household_id === caller.mine) return { error: 'Du kan ikke slette din egen familie.' }
+    return { household: a.action === 'delete_family' ? a.household_id : null, crossFamily: true }
+  }
+  const household = a.household_id ?? caller.mine
+  if (!household) return NO
+  if (household === caller.mine) return caller.isAdmin || caller.isOwner ? { household, crossFamily: false } : NO
+  return caller.isOwner ? { household, crossFamily: true } : NO
+}
+
+/** The typed confirmation matches the family's name (spaces around and letter case don't matter). */
+export const confirmsName = (typed: string, name: string): boolean =>
+  typed.trim().toLocaleLowerCase('da') === name.trim().toLocaleLowerCase('da')
+
+/**
+ * Why an admin may not do this to this person (null = allowed). The household must keep an admin, and an app owner's
+ * account can only be changed by that owner: otherwise another admin in the owner's family could reset the owner's
+ * password, sign in as them and manage every family (or remove them and with them the owner role).
+ */
+export function blocked(a: MemberAction, actorId: string, admins: string[], owners: string[] = []): string | null {
+  if (a.action !== 'list' && a.action !== 'create' && owners.includes(a.user_id) && a.user_id !== actorId)
+    return 'Kun personen selv kan ændre denne konto.'
   if (a.action === 'remove' && a.user_id === actorId) return 'Du kan ikke fjerne dig selv.'
   if (a.action === 'remove' && admins.includes(a.user_id) && admins.length <= 1) return 'Familien skal have mindst én administrator.'
   if (a.action === 'set_role' && a.role === 'member' && admins.includes(a.user_id) && admins.length <= 1)

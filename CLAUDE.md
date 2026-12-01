@@ -59,9 +59,12 @@ doesn't show.
   `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`).
 - **Only exception: Edge Function `admin-users`** reads the secret key from its own environment. It must keep: token
   checked with `auth.getUser`; caller is `members.role = 'admin'`; every target in the caller's household; household keeps
-  ≥ 1 admin (also DB trigger `members_keep_an_admin`); no self-removal; CORS only app/previews/localhost; every action
+  ≥ 1 admin (also DB trigger `members_keep_an_admin`); no self-removal; an app owner's account is changed only by that owner; CORS only app/previews/localhost; every action
   written to `admin_log` **before** the change; passwords never logged or returned; a removed member's receipt photos go
-  to the admin first (`admin_reassign_photos`, service role only). No other code may use the secret key.
+  to the admin first (`admin_reassign_photos`, service role only). App owners may act on another family via
+  `household_id` (also logged in `owner_log`; photos go to one of that family's admins) and on whole families
+  (`families`, `create_family`, `delete_family`: log → ban accounts → remove photos → `admin_delete_household` → delete
+  accounts). No other code may use the secret key.
 - **Sign-up is invite-only.** Dashboard: public sign-ups off, "Confirm email" off (default SMTP sends nothing, so no
   e-mails ever). DB: `private.handle_new_user` rejects a new auth user unless (a) `admin_log` has a `create` row with that
   e-mail from the last 10 min (written by `admin-users`; only service role can insert) or (b) the e-mail is in
@@ -131,6 +134,9 @@ doesn't show.
 - [ ] No backups on Free: add a nightly `pg_dump` (GitHub Actions, encrypted, not committed) or move to Pro.
 - [ ] Verify end-to-end on a real iPhone; adjust store layouts in Settings.
 - [ ] Add `CLAUDE_CODE_OAUTH_TOKEN` to turn on AI review.
+- [ ] `delete_family` race (PR #29 review): a person added to the family in the same moment can survive as an account
+      without a family. Fix (migration, needs approval): `admin_delete_household` locks the household row and returns
+      the deleted members' ids, so a concurrent member insert is either included or fails its foreign key.
 - Follow-ups: "Mest købt" counts receipt lines, not units; self-service password change for members;
   `meals_save_dish` update-only flag so a stale editor can't recreate a dish deleted elsewhere; optional TOTP MFA
   (required for admins) once more families join.
