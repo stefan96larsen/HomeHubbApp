@@ -116,13 +116,14 @@ async function createPerson(
   const userId = data.user.id
   // The sign-up trigger adds the person to the family; make sure it is *this* family.
   const { data: row } = await admin.from('members').select('household_id').eq('user_id', userId).maybeSingle()
-  let ready = row?.household_id === household
-  if (ready && role === 'admin') {
-    const { error: rErr } = await admin.from('members').update({ role: 'admin' }).eq('user_id', userId).eq('household_id', household)
-    ready = !rErr
-  }
-  const unban = ready ? await admin.auth.admin.updateUserById(userId, { ban_duration: 'none' }) : null
-  if (!unban || unban.error) {
+  const unban = row?.household_id === household ? await admin.auth.admin.updateUserById(userId, { ban_duration: 'none' }) : null
+  // The first person of a new family becomes its admin only now: while they are a plain member, the clean-up below
+  // can always delete them (members_keep_an_admin would refuse to delete a family's only admin).
+  const promoted =
+    unban && !unban.error && role === 'admin'
+      ? !(await admin.from('members').update({ role: 'admin' }).eq('user_id', userId).eq('household_id', household)).error
+      : true
+  if (!unban || unban.error || !promoted) {
     // Never leave a usable account behind: it stays blocked even if this clean-up fails.
     const { error: delErr } = await admin.auth.admin.deleteUser(userId)
     if (delErr) console.error('cleanup of blocked account failed', userId, delErr.message)
@@ -229,22 +230,27 @@ async function memberAction(a: MemberAction, actor: string, household: string, c
 
 // --- Actions on whole families (app owners only) -----------------------------------------------------------------
 
-/** Every receipt photo path under `<household>/` (layout `<household>/<receipt>/<n>.jpg`). */
-async function photoPaths(household: string): Promise<string[] | null> {
+/**
+ * Every object path under `<household>/` (the app writes `<household>/<receipt>/<n>.jpg`; storage RLS only checks the
+ * first folder, so look deeper too). Folders come back with `id` null. Paged, so no family is too big. Null on error.
+ */
+async function photoPaths(prefix: string, depth = 0): Promise<string[] | null> {
+  const PAGE = 1000
   const paths: string[] = []
-  const { data: folders, error } = await admin.storage.from(BUCKET).list(household, { limit: 1000 })
-  if (error) return null
-  for (const f of folders) {
-    // A folder has no id; a file directly under the family folder would have one.
-    if (f.id) {
-      paths.push(`${household}/${f.name}`)
-      continue
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await admin.storage.from(BUCKET).list(prefix, { limit: PAGE, offset })
+    if (error) return null
+    for (const item of data) {
+      const path = `${prefix}/${item.name}`
+      if (item.id) paths.push(path)
+      else if (depth < 4) {
+        const inner = await photoPaths(path, depth + 1)
+        if (inner === null) return null
+        paths.push(...inner)
+      }
     }
-    const { data: files, error: fErr } = await admin.storage.from(BUCKET).list(`${household}/${f.name}`, { limit: 1000 })
-    if (fErr) return null
-    for (const file of files) paths.push(`${household}/${f.name}/${file.name}`)
+    if (data.length < PAGE) return paths
   }
-  return paths
 }
 
 async function familyAction(a: FamilyAction, actor: string, mine: string | null): Promise<Out> {
@@ -295,6 +301,13 @@ async function familyAction(a: FamilyAction, actor: string, mine: string | null)
   if (pErr) return fail('Kunne ikke hente familien.', 502)
   const ids = people.map((p) => p.user_id as string)
   if (ids.includes(actor)) return fail('Du kan ikke slette din egen familie.', 409)
+  // The database refuses this too (admin_delete_household), but only after accounts are blocked and photos removed.
+  const { data: ownerRows, error: oErr } = await admin
+    .from('app_owners')
+    .select('user_id')
+    .in('user_id', ids.length ? ids : [actor])
+  if (oErr) return fail('Kunne ikke hente familien.', 502)
+  if (ownerRows.length) return fail('En ejer af appen er med i familien, så den kan ikke slettes.', 409)
 
   const entry = await insertLog('owner_log', {
     actor,
@@ -304,7 +317,13 @@ async function familyAction(a: FamilyAction, actor: string, mine: string | null)
     detail: `${home.name as string} (${ids.length} personer)`.slice(0, 300),
   })
   if (entry === null) return fail(NO_AUDIT, 502)
+  const blockedIds: string[] = []
+  // A step failed before the family was deleted: let everyone in again and say what happened.
   const failed = async (message: string) => {
+    for (const id of blockedIds) {
+      const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: 'none' })
+      if (error) console.error('unblock after failed delete_family failed', id, error.message)
+    }
     await updateLog('owner_log', entry, { action: 'delete_family_failed' })
     return fail(message, 502)
   }
@@ -312,18 +331,19 @@ async function familyAction(a: FamilyAction, actor: string, mine: string | null)
   // 1) Block every login first, so nobody keeps using the family while it is taken apart.
   for (const id of ids) {
     const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: BAN })
-    if (error) return await failed('Kunne ikke spærre alle familiens konti. Intet er slettet; prøv igen.')
+    if (error) return await failed('Kunne ikke spærre familiens konti. Intet er slettet; prøv igen.')
+    blockedIds.push(id)
   }
   // 2) Receipt photos (Supabase won't delete an account that still owns Storage objects).
   const paths = await photoPaths(household)
-  if (paths === null) return await failed('Kunne ikke finde familiens kvitteringsbilleder. Konti er spærret, intet er slettet.')
+  if (paths === null) return await failed('Kunne ikke finde familiens kvitteringsbilleder. Intet er slettet; prøv igen.')
   for (let i = 0; i < paths.length; i += 100) {
     const { error } = await admin.storage.from(BUCKET).remove(paths.slice(i, i + 100))
-    if (error) return await failed('Kunne ikke slette familiens kvitteringsbilleder. Konti er spærret.')
+    if (error) return await failed('Kunne ikke slette alle familiens kvitteringsbilleder. Familien er ikke slettet; prøv igen.')
   }
   // 3) The family and all its rows (cascade). Refused by the database if an app owner belongs to it.
   const { error: dErr } = await admin.rpc('admin_delete_household', { p_household: household })
-  if (dErr) return await failed('Kunne ikke slette familien. Konti er spærret.')
+  if (dErr) return await failed('Kunne ikke slette familien. Prøv igen.')
   // 4) The accounts. A failure here leaves a blocked account without a family: harmless, retried by hand.
   const left: string[] = []
   for (const id of ids) {

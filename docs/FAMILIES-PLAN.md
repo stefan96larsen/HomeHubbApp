@@ -8,7 +8,9 @@ Owner's go-ahead 1 Dec 2026. One phase per PR, in this order; tick a phase off h
   people in any family. Each family also has its **own admin(s)**, who manage their own people as before.
 - The owner sees other families' **names, people, e-mails and last login only**, never their lists, meals or spending:
   data tables stay scoped by `private.is_member(household_id)`, and the owner is not a member of other families. One
-  account belongs to exactly one family (`members.user_id` is the primary key).
+  account belongs to exactly one family (`members.user_id` is the primary key). Caveat (review, PR #29): because the
+  owner can set another family's passwords, they _could_ sign in as that person; every such change is logged in
+  `owner_log` and in that family's `admin_log`. Accepted with the "owner + family admin" decision.
 - A new family starts with the **standard categories and the four store layouts** (copied by
   `admin_create_household`), nothing else.
 - Deleting a family can't be undone (no backups on Free): the app asks for the family's name, and the owner's own
