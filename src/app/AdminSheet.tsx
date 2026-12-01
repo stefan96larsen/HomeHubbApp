@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useHome } from '../core/home'
 import { Avatar, Button, Field, Icon, Sheet, Toggle } from '../ui'
 import { generatePassword, lastSeen } from './admin'
@@ -6,9 +6,25 @@ import { useAdmin, type Person } from './useAdmin'
 
 type View = { kind: 'list' } | { kind: 'person'; id: string } | { kind: 'add' }
 
-/** Settings → Administrér familien (admins only): names, e-mail, passwords, roles, add/remove. */
-export function AdminSheet({ meId, onChanged, onClose }: { meId: string; onChanged: () => void; onClose: () => void }) {
-  const admin = useAdmin()
+/**
+ * Settings → Administrér familien (admins only): names, e-mail, passwords, roles, add/remove.
+ * With `family` (app owners, from Settings → Familier) the same sheet manages another family; `extra` adds
+ * content under the list there (e.g. "Slet familie").
+ */
+export function AdminSheet({
+  meId,
+  family,
+  extra,
+  onChanged,
+  onClose,
+}: {
+  meId: string
+  family?: { id: string; name: string }
+  extra?: ReactNode
+  onChanged: () => void
+  onClose: () => void
+}) {
+  const admin = useAdmin(family?.id)
   // The admin function's list has no figure fields: take each person's figure from the family list.
   const { members } = useHome()
   const [view, setView] = useState<View>({ kind: 'list' })
@@ -27,6 +43,7 @@ export function AdminSheet({ meId, onChanged, onClose }: { meId: string; onChang
         key={`person-${person.user_id}`}
         person={person}
         isMe={person.user_id === meId}
+        canRename={!family}
         admin={admin}
         onChanged={onChanged}
         onBack={() => setView({ kind: 'list' })}
@@ -50,7 +67,8 @@ export function AdminSheet({ meId, onChanged, onClose }: { meId: string; onChang
   return (
     <Sheet
       key="list"
-      title="Familien"
+      title={family?.name ?? 'Familien'}
+      closeLabel={family ? 'Tilbage' : undefined}
       tall
       onClose={onClose}
       footer={
@@ -82,6 +100,7 @@ export function AdminSheet({ meId, onChanged, onClose }: { meId: string; onChang
         ))}
       </ul>
       <p className="muted tiny">Ændringer her gemmes med det samme og logges.</p>
+      {extra}
     </Sheet>
   )
 }
@@ -91,12 +110,14 @@ type Admin = ReturnType<typeof useAdmin>
 function PersonSheet({
   person,
   isMe,
+  canRename,
   admin,
   onChanged,
   onBack,
 }: {
   person: Person
   isMe: boolean
+  canRename: boolean
   admin: Admin
   onChanged: () => void
   onBack: () => void
@@ -119,8 +140,10 @@ function PersonSheet({
           label="Navn"
           value={name}
           maxLength={40}
+          readOnly={!canRename}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => {
+            if (!canRename) return
             if (name.trim() && name.trim() !== person.display_name)
               void admin.rename(person.user_id, name).then((r) => report(r, 'Navnet er gemt'))
           }}

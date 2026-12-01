@@ -5,6 +5,8 @@ import { getBlack, getTheme, setBlack, setTheme, type Theme } from '../core/them
 import { figureFor } from '../core/figure'
 import { Avatar, Button, Card, Field, Icon, MASCOT_NAMES, MEMBER_COLORS, NavRow, Segmented, Sheet, Toggle } from '../ui'
 import { AdminSheet } from './AdminSheet'
+import { FamiliesSheet } from './FamiliesSheet'
+import { useIsOwner } from './useFamilies'
 import { FigureSheet } from './FigureSheet'
 import { MODULES } from './modules'
 
@@ -21,6 +23,8 @@ const THEMES: { value: Theme; label: string }[] = [
 export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: () => void }) {
   const { me, members, updateMe, signOut, session, refreshMembers } = useHome()
   const [adminOpen, setAdminOpen] = useState(false)
+  const [familiesOpen, setFamiliesOpen] = useState(false)
+  const isOwner = useIsOwner(me?.user_id)
   const [installOpen, setInstallOpen] = useState(false)
   const [figureOpen, setFigureOpen] = useState(false)
   const [signOutError, setSignOutError] = useState<string | null>(null)
@@ -119,6 +123,12 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
               Administrér familien
             </Button>
           )}
+          {isOwner && (
+            <Button wide onClick={() => setFamiliesOpen(true)}>
+              <Icon name="people" size={18} />
+              Alle familier
+            </Button>
+          )}
         </Card>
 
         {MODULES.map((m) => m.Settings && <m.Settings key={m.id} householdId={householdId} />)}
@@ -151,6 +161,9 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
             </li>
           </ol>
         </Sheet>
+      )}
+      {familiesOpen && isOwner && me && (
+        <FamiliesSheet meId={me.user_id} onOwnChanged={() => void refreshMembers()} onClose={() => setFamiliesOpen(false)} />
       )}
       {adminOpen && isAdmin && me && (
         <AdminSheet meId={me.user_id} onChanged={() => void refreshMembers()} onClose={() => setAdminOpen(false)} />

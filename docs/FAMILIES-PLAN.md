@@ -25,7 +25,7 @@ Owner's go-ahead 1 Dec 2026. One phase per PR, in this order; tick a phase off h
 - [x] **2. Server** (`admin-users`): an optional `household_id` on every action (another family ⇒ caller must be an
       owner; such actions also go to `owner_log`), plus `families`, `create_family` (family + first person as admin)
       and `delete_family`. Rules in `rules.ts` with tests.
-- [ ] **3. App**: Settings → **Familier** (owners only): list, "Opret familie", open a family in the existing admin
+- [x] **3. App**: Settings → **Familier** (owners only): list, "Opret familie", open a family in the existing admin
       sheet, "Slet familie" with the name typed to confirm.
 - [ ] **4. Invites by e-mail** (after SMTP): `inviteUserByEmail` through the same audit-first handshake, a "Vælg
       adgangskode" screen for the link, and "Glemt adgangskode?" on the login page. The link opens in Safari: set the
