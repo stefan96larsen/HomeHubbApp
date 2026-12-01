@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { figureFor, type FigureSex } from '../core/figure'
 import { useHome } from '../core/home'
 import { Avatar, Button, MASCOT_NAMES, Segmented, SelectField, Sheet } from '../ui'
@@ -17,6 +17,12 @@ export function FigureSheet({ onClose }: { onClose: () => void }) {
   const [year, setYear] = useState<number | null>(me?.birth_year ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [waving, setWaving] = useState(0)
+  useEffect(() => {
+    if (!waving) return
+    const t = window.setTimeout(() => setWaving(0), 900)
+    return () => window.clearTimeout(t)
+  }, [waving])
   if (!me) return null
 
   const kind = figureFor(sex, year, new Date())
@@ -44,7 +50,10 @@ export function FigureSheet({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="app-figure">
-        <Avatar member={{ ...me, display_name: '' }} kind={kind} size="xl" />
+        <button type="button" className="app-figure__wave" aria-label="Vink" onClick={() => setWaving((n) => n + 1)}>
+          <Avatar key={waving} member={{ ...me, display_name: '' }} kind={kind} size="xl" wave={waving > 0} />
+          {waving > 0 && <span className="app-figure__hello">Hej!</span>}
+        </button>
         <p className="app-figure__name">{MASCOT_NAMES[kind]}</p>
         <p className="muted small">{summary || 'Vælg køn og fødselsår'}</p>
       </div>

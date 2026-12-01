@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useHome } from '../core/home'
 import { requestRefresh } from '../core/refresh'
 import { useGreeting } from '../core/greeting'
-import { Avatar, Button, Chips, Icon, PullToRefresh, isIconName } from '../ui'
+import { Avatar, Button, Chips, Icon, PullToRefresh, Toaster, isIconName } from '../ui'
 import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
@@ -13,7 +13,12 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const hello = useGreeting()
 
-  if (!ready) return <div className="app-splash" />
+  if (!ready)
+    return (
+      <div className="app-splash">
+        <Toaster mode="loading" caption="Rister…" />
+      </div>
+    )
   if (!session) return <LoginPage />
 
   if (setupError && !household) {
@@ -32,7 +37,7 @@ export function App() {
   if (!household) {
     return (
       <div className="app-splash">
-        <p className="muted">Henter…</p>
+        <Toaster mode="loading" caption="Rister…" />
       </div>
     )
   }

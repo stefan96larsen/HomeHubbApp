@@ -12,10 +12,12 @@ interface Props {
   onAmount: (item: ShoppingItem) => void
   onEdit: (item: ShoppingItem) => void
   onDelete: (item: ShoppingItem) => void
+  /** Offline with an unsaved change: shows "Venter". */
+  waiting?: boolean
 }
 
 /** One row of the list. Memoised: it only re-renders when its own item changes. */
-export const ItemRow = memo(function ItemRow({ item, adder, checked, onToggle, onAmount, onEdit, onDelete }: Props) {
+export const ItemRow = memo(function ItemRow({ item, adder, checked, onToggle, onAmount, onEdit, onDelete, waiting = false }: Props) {
   const amount = amountLabel(item.quantity)
   // A short celebration only when this row is ticked while on screen (not for rows that mount already ticked).
   const [popping, setPopping] = useState(false)
@@ -45,7 +47,14 @@ export const ItemRow = memo(function ItemRow({ item, adder, checked, onToggle, o
             {popping && <Burst />}
           </span>
           <span className="shopping-item__text">
-            <span className="shopping-item__name">{item.name}</span>
+            <span className="shopping-item__name">
+              {item.name}
+              {waiting && (
+                <span className="shopping-item__waiting" role="img" aria-label="venter på signal">
+                  <Icon name="cloud-off" size={14} />
+                </span>
+              )}
+            </span>
             {item.note && <span className="shopping-item__note">{item.note}</span>}
           </span>
         </button>

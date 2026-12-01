@@ -4,7 +4,14 @@ import { Mascot } from './Mascot'
  * The toaster with Homie's toast. `pop`: the toast jumps out cheering once (a finished list).
  * `loading`: the toast bobs in the slot and it steams (app start, fetching, reading a receipt).
  */
-export function Toaster({ mode, label }: { mode: 'pop' | 'loading'; label?: string }) {
+export function Toaster({ mode, label, caption }: { mode: 'pop' | 'loading'; label?: string; caption?: string }) {
+  if (caption)
+    return (
+      <div className="ui-toaster-wrap">
+        <Toaster mode={mode} label={label} />
+        <p className="muted">{caption}</p>
+      </div>
+    )
   return (
     <div className={`ui-toaster ui-toaster--${mode}`} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
       {mode === 'loading' && (

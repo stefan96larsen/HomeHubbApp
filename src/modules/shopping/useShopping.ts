@@ -68,8 +68,10 @@ export function useShopping(householdId: string | null, userId: string | null) {
   /** Changes the server refused for good (not a network problem): the page tells the user. */
   const [dropped, setDropped] = useState(0)
 
-  // Persist the offline copy.
-  useEffect(() => save(itemsCacheKey(key), serverItems), [key, serverItems])
+  // Persist the offline copy, but only once a fetch has succeeded: an unfetched list must not look like an empty one.
+  useEffect(() => {
+    if (loaded) save(itemsCacheKey(key), serverItems)
+  }, [key, serverItems, loaded])
   useEffect(() => save(queueCacheKey(key), queue), [key, queue])
   useEffect(() => save(`categories:${key}`, categories), [key, categories])
   useEffect(() => save(`history:${key}`, history), [key, history])
@@ -462,6 +464,15 @@ export function useShopping(householdId: string | null, userId: string | null) {
 
   const sortedFavorites = useMemo(() => sortFavorites(favorites), [favorites])
 
+  const pendingIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const op of queue) {
+      if (op.kind === 'insert') ids.add(op.item.id)
+      else if (op.kind === 'update') ids.add(op.id)
+    }
+    return ids
+  }, [queue])
+
   const syncState: SyncState = !online ? 'offline' : queue.length > 0 || flushing ? 'syncing' : 'synced'
 
   return {
@@ -474,6 +485,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
     favorites: sortedFavorites,
     syncState,
     pendingCount: queue.length,
+    /** Rows with a change not yet saved (shown as "Venter" while offline). */
+    pendingIds,
     addItem,
     toggleItem,
     updateItem,
