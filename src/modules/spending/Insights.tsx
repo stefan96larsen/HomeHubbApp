@@ -1,0 +1,125 @@
+import { useState } from 'react'
+import { Bars, Card, Meter, ProgressSteps } from '../../ui'
+import { formatKr } from './receipt'
+import { WEEKDAYS, roughOre, type Bar, type Pace, type Step, type StoreBasket, type Weekdays } from './stats'
+
+// The Forbrug insight cards (docs/HOMIE-PLAN.md phase 8). Each is shown only when its numbers hold
+// (stats.ts decides); the page puts them in order.
+
+const kr = (ore: number) => formatKr(ore, true)
+const capital = (s: string) => s.charAt(0).toLocaleUpperCase('da') + s.slice(1)
+
+/** This month against a normal month: spent so far, where a normal month is today, and the forecast. */
+export function PaceLine({ pace }: { pace: Pace }) {
+  if (pace.forecast === null || pace.typicalByNow === null) return null
+  const scale = Math.max(pace.forecast, pace.typicalMonth ?? 0, pace.spent, 1)
+  return (
+    <div className="spending-pace">
+      <Meter value={pace.spent / scale} marker={pace.typicalByNow / scale} label="Brugt indtil nu" />
+      <p className="muted small">
+        Med jeres tempo lander I på ca. <b className="spending-pace__forecast">{kr(roughOre(pace.forecast))}</b>. Stregen er, hvor I plejer
+        at være på denne dag ({kr(roughOre(pace.typicalByNow))}).
+      </p>
+    </div>
+  )
+}
+
+/** Week by week (or month by month in År): tap a bar to see it against the average. */
+export function TrendCard({ title, bars }: { title: string; bars: Bar[] }) {
+  const [picked, setPicked] = useState<string | null>(null)
+  const full = bars.filter((b) => b.covered && !b.partial)
+  const average = full.length >= 2 ? Math.round(full.reduce((s, b) => s + b.ore, 0) / full.length) : null
+  // Until something is tapped: the last finished bar (this week/month has only just begun).
+  const fallback = [...bars].reverse().find((b) => !b.partial) ?? bars[bars.length - 1]
+  const selected = bars.find((b) => b.key === picked) ?? fallback
+  const info = !selected
+    ? ''
+    : selected.partial
+      ? `${selected.label} indtil nu: ${kr(selected.ore)}`
+      : average !== null && selected.covered
+        ? `${capital(selected.label)}: ${kr(selected.ore)} · ${kr(Math.abs(selected.ore - average))} ${selected.ore >= average ? 'over' : 'under'} snit`
+        : `${capital(selected.label)}: ${kr(selected.ore)}`
+  return (
+    <Card title={title}>
+      <p className="spending-info" aria-live="polite">
+        {info}
+      </p>
+      <Bars
+        label={title}
+        bars={bars.map((b) => ({ key: b.key, label: capital(b.label), short: b.short, value: b.ore, faded: b.partial }))}
+        selected={selected?.key ?? null}
+        onSelect={setPicked}
+        format={kr}
+        average={average}
+        averageLabel={average !== null ? `Snit ${kr(average)}` : undefined}
+      />
+    </Card>
+  )
+}
+
+/** Average basket per store. */
+export function StoresCard({ stores, period }: { stores: StoreBasket[]; period: string }) {
+  const biggest = Math.max(1, ...stores.map((s) => s.avg_ore))
+  return (
+    <Card title="Butikker" hint={`Gennemsnitlig kurv pr. tur ${period}.`}>
+      <ul className="spending-stores">
+        {stores.map((s) => (
+          <li key={s.name} className="spending-store">
+            <span className="spending-store__name">{s.name}</span>
+            <span className="spending-store__amount">
+              <span className="spending-amount">{kr(s.avg_ore)}</span>
+              <span className="muted small">{s.trips} ture</span>
+            </span>
+            <span className="spending-store__meter">
+              <Meter value={s.avg_ore / biggest} label={`${s.name}: ${kr(s.avg_ore)} pr. tur`} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+const SHORT_DAYS = ['M', 'T', 'O', 'T', 'F', 'L', 'S']
+
+/** Which weekdays the family shops on. */
+export function WeekdaysCard({ days }: { days: Weekdays }) {
+  const [picked, setPicked] = useState<number | null>(null)
+  const index = picked ?? days.peak
+  const ture = (n: number) => `${n} ${n === 1 ? 'tur' : 'ture'}`
+  const info =
+    index === null
+      ? 'I handler ret jævnt over hele ugen.'
+      : index === days.peak && picked === null
+        ? `${capital(WEEKDAYS[index])} er jeres store indkøbsdag: ${days.counts[index]} af ${days.total} ture.`
+        : `${capital(WEEKDAYS[index])}: ${days.counts[index]} af ${days.total} ture.`
+  return (
+    <Card title="Hvornår handler I">
+      <p className="spending-info" aria-live="polite">
+        {info}
+      </p>
+      <Bars
+        label="Ture pr. ugedag"
+        bars={days.counts.map((c, i) => ({ key: String(i), label: capital(WEEKDAYS[i]), short: SHORT_DAYS[i], value: c }))}
+        selected={index === null ? null : String(index)}
+        onSelect={(k) => setPicked(Number(k))}
+        format={ture}
+        axis="all"
+      />
+    </Card>
+  )
+}
+
+/** "Toasten lærer jer at kende": what is ready, and when the rest comes. */
+export function LearningCard({ weeks, receipts, steps }: { weeks: number; receipts: number; steps: Step[] }) {
+  const so = `${weeks} ${weeks === 1 ? 'uge' : 'uger'} og ${receipts} ${receipts === 1 ? 'kvittering' : 'kvitteringer'} indtil videre`
+  return (
+    <Card title="Toasten lærer jer at kende" hint="Hellere ingen indsigt end en forkert. De kommer, når tallene holder.">
+      <p className="muted small">{capital(so)}.</p>
+      <ProgressSteps
+        label="Indsigter"
+        steps={steps.map((s) => ({ label: s.label, detail: s.ready ? 'Klar' : s.when, state: s.ready ? 'done' : 'todo' }))}
+      />
+    </Card>
+  )
+}

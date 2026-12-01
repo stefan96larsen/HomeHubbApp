@@ -78,9 +78,12 @@ review agent, Copilot once, merge when green). Tick a phase off here in the PR t
 7. ✅ **Hvem handler nu + højtidspynt** (S) — "Mama-Toast handler" pill from recent ticks; `holiday()` hats,
    per-phone toggle. (Built: pill when someone else ticked ≥ 2 items in 10 min, hidden while you tick yourself,
    offline or when nothing is left; Santa hat on every toast in December; "Glædelig december / jul", "Godt nytår".)
-8. **Forbrug v1** (L) — month total vs last month + pace forecast, weekly bars with average, categories vs
+8. ✅ **Forbrug v1** (L) — month total vs last month + pace forecast, weekly bars with average, categories vs
    a normal month, average basket per store, weekday pattern, "År" period, "Toasten lærer jer at kende"
-   card (each insight appears only when there is enough data).
+   card (each insight appears only when there is enough data). (Built: `stats.ts` + tests, kit `Bars` and
+   `Meter marker`. "Normal" = full calendar months that started after the first receipt; pace needs 1,
+   category comparison 2 (by share, ≥ 4 receipts in the period, ±15 %); stores need 2 trips (last three
+   months, or the year); weekdays need 4 weeks and 12 trips.)
 9. **Forbrug v2** (L) — price watch (unit price per `name_key`, same store first), cheapest store for the
    regular basket (only items bought in ≥ 2 stores), rhythm from receipts with "Tilføj" to the list
    (via a `core` helper).

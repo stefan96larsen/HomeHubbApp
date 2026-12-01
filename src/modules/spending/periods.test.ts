@@ -14,12 +14,16 @@ describe('periodRange', () => {
   it('months are calendar months, across the new year too', () => {
     expect(periodRange('month', day('2026-12-15'))).toEqual({ start: '2026-12-01', end: '2027-01-01' })
   })
+  it('years are calendar years', () => {
+    expect(periodRange('year', day('2026-12-15'))).toEqual({ start: '2026-01-01', end: '2027-01-01' })
+  })
 })
 
 describe('previousToDate', () => {
   it('compares with the same number of days into the previous period', () => {
     expect(previousToDate('month', day('2026-12-03'))).toEqual({ start: '2026-11-01', end: '2026-11-04' })
     expect(previousToDate('week', day('2026-12-02'))).toEqual({ start: '2026-11-23', end: '2026-11-26' }) // Mon–Wed
+    expect(previousToDate('year', day('2026-02-03'))).toEqual({ start: '2025-01-01', end: '2025-02-04' })
   })
   it('never runs past the previous period (31 March vs February)', () => {
     expect(previousToDate('month', day('2027-03-31'))).toEqual({ start: '2027-02-01', end: '2027-03-01' })

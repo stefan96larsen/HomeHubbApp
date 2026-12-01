@@ -1074,6 +1074,97 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   transition: width 0.3s var(--ease);
 }
 
+.ui-meter-wrap {
+  position: relative;
+  display: block;
+}
+.ui-meter__marker {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+/* ---------- Bars (small column chart) ---------- */
+.ui-bars {
+  display: grid;
+  gap: 0.35rem;
+}
+.ui-bars__plot {
+  position: relative;
+  height: 140px;
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+}
+.ui-bars__col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 1px; /* the 2px gap between bars */
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.ui-bars__bar {
+  display: block;
+  width: 100%;
+  max-width: 28px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--chart-bar);
+  transition: background 0.15s var(--ease);
+}
+.ui-bars__bar.is-zero {
+  height: 2px;
+  background: var(--line);
+}
+.ui-bars__col.is-faded .ui-bars__bar {
+  opacity: 0.55;
+}
+.ui-bars__col.is-selected .ui-bars__bar {
+  background: var(--accent);
+}
+.ui-bars__col:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.ui-bars__avg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dashed var(--muted);
+  pointer-events: none;
+  z-index: 1;
+}
+.ui-bars__axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+.ui-bars__axis--all > span {
+  flex: 1;
+  text-align: center;
+}
+.ui-bars__legend {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+.ui-bars__legend-line {
+  width: 16px;
+  border-top: 1.5px dashed var(--muted);
+}
+
 /* ---------- SortableList ---------- */
 .ui-sortable {
   position: relative; /* rows measure their offsetTop against the list */
