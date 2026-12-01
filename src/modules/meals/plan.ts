@@ -276,3 +276,16 @@ export function diffList(before: ListRow[], after: ListRow[]): ListDiff {
   }
   return diff
 }
+
+/**
+ * Ingredient keys a plan still has on the list: its contributions whose row is unbought and still the one it
+ * added to (same meal tag and name). Bought, deleted or renamed rows don't count, so they are never "on the list".
+ */
+export function liveKeys(contributions: Contribution[], rows: Pick<ListRow, 'id' | 'name' | 'meal_tag'>[]): string[] {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const keys = contributions.filter((c) => {
+    const row = byId.get(c.id)
+    return row !== undefined && row.meal_tag === c.tag && nameKey(row.name) === c.key
+  })
+  return [...new Set(keys.map((c) => c.key))]
+}

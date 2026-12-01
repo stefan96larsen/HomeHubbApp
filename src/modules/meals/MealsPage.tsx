@@ -12,7 +12,8 @@ import { useMeals } from './useMeals'
 
 type SheetState =
   | { kind: 'pick'; day: string }
-  | { kind: 'day'; day: string }
+  /** `pick`: open straight in "pick what you're missing" (from the toast after planning). */
+  | { kind: 'day'; day: string; pick?: boolean }
   | {
       kind: 'edit'
       day: string | null
@@ -42,6 +43,10 @@ const editSheet = (day: string | null, dish: Dish | null, name = dish?.name ?? '
   newId: crypto.randomUUID(),
 })
 const dateNum = (day: string) => parseDay(day).getDate()
+const varer = (n: number) => `${n} ${n === 1 ? 'vare' : 'varer'}`
+
+/** A short message, optionally with one action (e.g. "Fortryd"). */
+type Notice = { message: string; actionLabel?: string; onAction?: () => void }
 
 export function MealsPage({ householdId }: ModuleProps) {
   const { session } = useHome()
@@ -91,12 +96,14 @@ export function MealsPage({ householdId }: ModuleProps) {
   const [cookingId, setCookingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNoticeState] = useState<Notice | null>(null)
+  const setNotice = (n: Notice | string | null) => setNoticeState(typeof n === 'string' ? { message: n } : n)
   // The message's clock runs only while this page is on screen (SwipePages), so it waits to be read.
   const active = usePageActive()
   useEffect(() => {
     if (!notice || !active) return
-    const t = window.setTimeout(() => setNotice(null), 4000)
+    // A message with an action stays a little longer, so there's time to tap it.
+    const t = window.setTimeout(() => setNoticeState(null), notice.onAction ? 6000 : 4000)
     return () => window.clearTimeout(t)
   }, [notice, active])
 
@@ -113,9 +120,51 @@ export function MealsPage({ householdId }: ModuleProps) {
     mark(day, dish.name)
     const res = await m.planDish(day, dish).finally(() => mark(day, undefined))
     if ('error' in res) setNotice(res.error)
-    else if (res.added || res.updated)
-      setNotice(`${dish.name}: ${res.added + res.updated} ${res.added + res.updated === 1 ? 'vare' : 'varer'} på indkøbslisten`)
-    else setNotice(`${dish.name} er planlagt`)
+    else {
+      const message =
+        res.removed || res.updated ? `${dish.name} er planlagt. Den gamle rets varer er taget af listen.` : `${dish.name} er planlagt`
+      // Straight on to "what are we missing?" (not for a dish without ingredients).
+      const noIngredients = dishById.get(dish.id)?.ingredients.length === 0
+      setNotice(
+        noIngredients
+          ? message
+          : {
+              message,
+              actionLabel: 'Vælg varer',
+              onAction: () => {
+                setNoticeState(null)
+                setSheet({ kind: 'day', day, pick: true })
+              },
+            },
+      )
+    }
+  }
+
+  /**
+   * Put exactly these ingredients of the day's dish on the shopping list (none: take them off), with "Fortryd".
+   * `expect`: only if the day's items are still these (an undo must not undo another phone's change too).
+   */
+  const setList = async (day: string, dish: Pick<Dish, 'id' | 'name'>, keys: string[], expect?: string[]) => {
+    setSheet(null)
+    if (pending.has(day)) return
+    mark(day, dish.name)
+    const res = await m.setListItems(day, dish.id, keys, expect).finally(() => mark(day, undefined))
+    if ('error' in res) {
+      setNotice(res.error)
+      return
+    }
+    setNotice({
+      message: res.after.length
+        ? `${dish.name}: ${varer(res.after.length)} på indkøbslisten`
+        : res.before.length
+          ? `${dish.name}: varerne er taget af listen`
+          : `${dish.name}: ingen varer på listen`,
+      actionLabel: 'Fortryd',
+      onAction: () => {
+        setNoticeState(null)
+        void setList(day, dish, res.before, res.after)
+      },
+    })
   }
 
   const saveFromEditor = async (state: Extract<SheetState, { kind: 'edit' }>, input: EditorSave) => {
@@ -148,6 +197,8 @@ export function MealsPage({ householdId }: ModuleProps) {
   const editingDish = editing?.dishId ? (dishById.get(editing.dishId) ?? editing.snapshot) : null
   const dayPlan = sheet && sheet.kind !== 'edit' ? planByDay.get(sheet.day) : undefined
   const dayDish = dayPlan ? (dishById.get(dayPlan.dish_id) ?? null) : null
+  const { onList } = m
+  const dayOnList = useMemo(() => new Set(dayPlan ? onList(dayPlan) : []), [dayPlan, onList])
   const cookingDish = cookingId ? (dishById.get(cookingId) ?? null) : null
   // The day's plan was removed on another phone while its sheet was open: close it.
   const dayGone = sheet?.kind === 'day' && !dayDish && m.loaded
@@ -179,15 +230,18 @@ export function MealsPage({ householdId }: ModuleProps) {
                 </p>
               )}
             </div>
-            {tonight ? (
-              <Button variant="primary" disabled={tonightBusy} onClick={() => setCookingId(tonight.id)}>
-                Lav mad
-              </Button>
-            ) : (
-              <Button disabled={tonightBusy} onClick={() => setSheet({ kind: 'pick', day: today })}>
-                Vælg ret
-              </Button>
-            )}
+            <div className="meals-tonight__action">
+              {tonight ? (
+                <Button variant="primary" wide disabled={tonightBusy} onClick={() => setCookingId(tonight.id)}>
+                  <Icon name="pot" size={20} />
+                  Lav mad
+                </Button>
+              ) : (
+                <Button wide disabled={tonightBusy} onClick={() => setSheet({ kind: 'pick', day: today })}>
+                  Vælg ret
+                </Button>
+              )}
+            </div>
           </section>
         )}
 
@@ -212,6 +266,7 @@ export function MealsPage({ householdId }: ModuleProps) {
             const p = planByDay.get(day)
             const dish = p ? dishById.get(p.dish_id) : undefined
             const busyDay = pending.has(day)
+            const listed = p ? m.onList(p).length : 0
             return (
               <li key={day}>
                 <button
@@ -233,6 +288,12 @@ export function MealsPage({ householdId }: ModuleProps) {
                     <span className="meals-day__empty">
                       <Icon name="plus" size={16} strokeWidth={2.2} />
                       Tilføj ret
+                    </span>
+                  )}
+                  {dish && !busyDay && listed > 0 && (
+                    <span className="meals-day__onlist" title={`${varer(listed)} på indkøbslisten`}>
+                      <Icon name="basket" size={16} />
+                      <span className="sr-only">, {varer(listed)} på indkøbslisten</span>
                     </span>
                   )}
                   {dish && !busyDay && (
@@ -283,7 +344,7 @@ export function MealsPage({ householdId }: ModuleProps) {
         </section>
       </main>
 
-      {notice && <Toast message={notice} />}
+      {notice && <Toast message={notice.message} actionLabel={notice.actionLabel} onAction={notice.onAction} />}
 
       {sheet?.kind === 'pick' && (
         <DishPickerSheet
@@ -301,9 +362,14 @@ export function MealsPage({ householdId }: ModuleProps) {
 
       {sheet?.kind === 'day' && dayDish && (
         <DaySheet
+          // A new day or dish (changed on another phone) starts fresh: no ticks carried over.
+          key={`${sheet.day}:${dayDish.id}`}
           title={dayTitle(sheet.day)}
           dish={dayDish}
           staples={m.staples}
+          onList={dayOnList}
+          startPicking={sheet.pick}
+          onSetList={(keys) => void setList(sheet.day, dayDish, keys)}
           onChange={() => setSheet({ kind: 'pick', day: sheet.day })}
           onEdit={() => {
             setEditError(null)

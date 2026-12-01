@@ -1,29 +1,27 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { load, save } from '../../core/storage'
-import { useWakeLock, wakeLockSupported, type WakeLockStatus } from '../../core/wakeLock'
-import { Button, Card, FullScreen, Icon, Toggle } from '../../ui'
-import { moveStep, stepParts } from './cooking'
-import type { Dish } from './types'
+import { useWakeLock, wakeLockSupported } from '../../core/wakeLock'
+import { Button, FullScreen, Icon } from '../../ui'
+import { moveStep, prepHints, stepParts } from './cooking'
+import type { Dish, DishIngredient } from './types'
 
 const KEEP_AWAKE = 'cooking:keep-awake'
-
-const AWAKE_HINT: Record<WakeLockStatus, string | undefined> = {
-  off: 'Skærmen slukker som normalt.',
-  pending: undefined,
-  on: 'Skærmen slukker ikke, så længe opskriften er åben.',
-  failed: 'Telefonen tillod det ikke lige nu. Prøv at slå den fra og til igen.',
-}
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /**
- * Cooking mode: the recipe on the whole screen in large, calm type. Tick off ingredients as you use them,
- * follow the steps with "Næste trin" (or tap a step), and keep the screen on while you cook.
+ * Cooking mode: the recipe on the whole screen in large, calm type. What must be cut, chopped or grated
+ * comes first, so you can get it ready; tick off ingredients as you use them, follow the steps with
+ * "Næste trin" (or tap a step), and keep the screen on (small switch in the top bar).
  * Nothing here is saved except the screen-on choice.
  */
 export function CookingView({ dish, onClose }: { dish: Dish; onClose: () => void }) {
   const [keepAwake, setKeepAwake] = useState(() => load(KEEP_AWAKE, true))
   const awake = useWakeLock(keepAwake)
+  const setAwake = (on: boolean) => {
+    setKeepAwake(on)
+    save(KEEP_AWAKE, on)
+  }
   const [current, setCurrent] = useState(0)
   const [used, setUsed] = useState<ReadonlySet<string>>(() => new Set())
   const stepEls = useRef<(HTMLLIElement | null)[]>([])
@@ -44,6 +42,57 @@ export function CookingView({ dish, onClose }: { dish: Dish; onClose: () => void
       else next.add(id)
       return next
     })
+
+  const hints = useMemo(() => prepHints(dish.ingredients, steps), [dish.ingredients, steps])
+  const prep = dish.ingredients.filter((ing) => hints.has(ing.id))
+  const rest = dish.ingredients.filter((ing) => !hints.has(ing.id))
+
+  const ingredientRow = (ing: DishIngredient) => {
+    const done = used.has(ing.id)
+    const hint = hints.get(ing.id)
+    return (
+      <li key={ing.id}>
+        <button
+          type="button"
+          className={`meals-cook__ingredient${done ? ' is-done' : ''}`}
+          aria-pressed={done}
+          onClick={() => toggleUsed(ing.id)}
+        >
+          <span className="meals-cook__tick" aria-hidden="true">
+            {done && <Icon name="check" size={16} strokeWidth={2.4} />}
+          </span>
+          <span className="meals-cook__ingredient-text">
+            <span>
+              {ing.quantity && <b>{ing.quantity} </b>}
+              {ing.name}
+              {ing.note && <span className="muted"> · {ing.note}</span>}
+            </span>
+            {hint && hint !== ing.note && <span className="meals-cook__prep">{hint}</span>}
+          </span>
+        </button>
+      </li>
+    )
+  }
+
+  // Compact switch in the top bar: on by default, remembered per phone. After a refusal a tap asks again.
+  const awakeOn = keepAwake && awake !== 'failed'
+  const awakeSwitch = wakeLockSupported() ? (
+    <Button
+      variant="ghost"
+      className={`meals-awake${awakeOn ? ' is-on' : ''}`}
+      aria-label="Hold skærmen tændt"
+      aria-pressed={awakeOn}
+      onClick={() => {
+        if (awake === 'failed') {
+          setKeepAwake(false)
+          window.setTimeout(() => setAwake(true), 0)
+        } else setAwake(!keepAwake)
+      }}
+    >
+      <Icon name="sun" size={16} />
+      <span className="meals-awake__label">{awake === 'failed' ? 'Prøv igen' : keepAwake ? 'Skærm tændt' : 'Skærm slukker'}</span>
+    </Button>
+  ) : undefined
 
   const last = steps.length - 1
   const footer =
@@ -70,8 +119,13 @@ export function CookingView({ dish, onClose }: { dish: Dish; onClose: () => void
     ) : undefined
 
   return (
-    <FullScreen title="Madlavning" onClose={onClose} footer={footer}>
+    <FullScreen title="Madlavning" onClose={onClose} footer={footer} headerExtra={awakeSwitch}>
       <article className="meals-cook">
+        {keepAwake && awake === 'failed' && (
+          <p className="meals-cook__notice muted small" role="status">
+            Telefonen tillod ikke at holde skærmen tændt. Tryk "Prøv igen" øverst.
+          </p>
+        )}
         <h1 className="meals-cook__title">{dish.name}</h1>
         {dish.servings && (
           <p className="meals-servings">
@@ -80,47 +134,17 @@ export function CookingView({ dish, onClose }: { dish: Dish; onClose: () => void
           </p>
         )}
 
-        {wakeLockSupported() && (
-          <Card title="Skærm">
-            <Toggle
-              label="Hold skærmen tændt"
-              hint={AWAKE_HINT[awake]}
-              checked={keepAwake}
-              onChange={(on) => {
-                setKeepAwake(on)
-                save(KEEP_AWAKE, on)
-              }}
-            />
-          </Card>
+        {prep.length > 0 && (
+          <section className="meals-cook__section" aria-label="Forbered først">
+            <h2 className="meals-cook__heading">Forbered først</h2>
+            <ul className="meals-cook__ingredients">{prep.map(ingredientRow)}</ul>
+          </section>
         )}
 
-        {dish.ingredients.length > 0 && (
+        {rest.length > 0 && (
           <section className="meals-cook__section" aria-label="Ingredienser">
-            <h2 className="meals-cook__heading">Ingredienser</h2>
-            <ul className="meals-cook__ingredients">
-              {dish.ingredients.map((ing) => {
-                const done = used.has(ing.id)
-                return (
-                  <li key={ing.id}>
-                    <button
-                      type="button"
-                      className={`meals-cook__ingredient${done ? ' is-done' : ''}`}
-                      aria-pressed={done}
-                      onClick={() => toggleUsed(ing.id)}
-                    >
-                      <span className="meals-cook__tick" aria-hidden="true">
-                        {done && <Icon name="check" size={16} strokeWidth={2.4} />}
-                      </span>
-                      <span className="meals-cook__ingredient-text">
-                        {ing.quantity && <b>{ing.quantity} </b>}
-                        {ing.name}
-                        {ing.note && <span className="muted"> · {ing.note}</span>}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
+            <h2 className="meals-cook__heading">{prep.length > 0 ? 'Øvrige ingredienser' : 'Ingredienser'}</h2>
+            <ul className="meals-cook__ingredients">{rest.map(ingredientRow)}</ul>
           </section>
         )}
 

@@ -5,6 +5,7 @@ import {
   combineQuantity,
   countAware,
   diffList,
+  liveKeys,
   removeDish,
   removeFromNote,
   subtractQuantity,
@@ -221,5 +222,18 @@ describe('audit fixes (30 Nov 2026)', () => {
   })
   it('adds "1.5 l" and "1,5 l"', () => {
     expect(combineQuantity('1.5 l', '1,5 l')).toBe('3 l')
+  })
+})
+
+describe('liveKeys', () => {
+  const c = (id: string, key: string, tag = 't'): Contribution => ({ id, tag, key, quantity: null, labels: [] })
+  it('counts only rows that are unbought, untouched and still carry the plan tag', () => {
+    const rows = [
+      { id: 'a', name: 'Løg', meal_tag: 't' },
+      { id: 'b', name: 'Fløde', meal_tag: 'other' }, // bought and re-added since: a new meal life
+      { id: 'c', name: 'Parmesan', meal_tag: 't' }, // renamed from "ost"
+    ]
+    // 'd' (mælk) was bought: not in the unbought list any more.
+    expect(liveKeys([c('a', 'løg'), c('b', 'fløde'), c('c', 'ost'), c('d', 'mælk'), c('a', 'løg')], rows)).toEqual(['løg'])
   })
 })
