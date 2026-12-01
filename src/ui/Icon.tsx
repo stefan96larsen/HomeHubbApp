@@ -1,37 +1,9 @@
+import { PATHS, type IconName } from './iconPaths'
+export type { IconName } from './iconPaths'
 /**
  * The app's icon set: thin line icons drawn on a 24px grid, coloured with
  * currentColor. Use these instead of emoji so the app looks consistent.
  */
-const PATHS = {
-  plus: 'M12 5v14M5 12h14',
-  minus: 'M5 12h14',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
-  close: 'M6 6l12 12M18 6L6 18',
-  'chevron-left': 'M15 5l-7 7 7 7',
-  'chevron-right': 'M9 5l7 7-7 7',
-  'chevron-down': 'M5 9l7 7 7-7',
-  'arrow-up': 'M12 19V5M6 11l6-6 6 6',
-  'arrow-down': 'M12 5v14M6 13l6 6 6-6',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
-  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3',
-  star: 'M12 3.8l2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4-4 5.6-.8z',
-  basket: 'M3 9h18l-1.6 9.1a2 2 0 01-2 1.9H6.6a2 2 0 01-2-1.9zM8 9l3-5M16 9l-3-5',
-  cloud: 'M7 18a4.5 4.5 0 01-.6-8.96A6 6 0 0118 9.5 4.25 4.25 0 0117.5 18z',
-  'cloud-off': 'M3 3l18 18M8.5 6.2A6 6 0 0118 9.5a4.25 4.25 0 012 6.5M17 18H7a4.5 4.5 0 01-1.6-8.7',
-  camera: 'M4 8h3l1.5-2.5h7L17 8h3v11H4zM12 16.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
-  image: 'M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17.5M15.5 9.5h.01',
-  receipt: 'M6 3h12v18l-2.5-1.5L13 21l-2-1.5L9 21l-2.5-1.5L6 21zM9 8h6M9 12h6M9 16h3',
-  alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
-  grip: 'M5 9h14M5 15h14',
-  refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
-  link: 'M10 14a4 4 0 005.66 0l3-3a4 4 0 00-5.66-5.66l-1 1M14 10a4 4 0 00-5.66 0l-3 3a4 4 0 005.66 5.66l1-1',
-  people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 010 6.5M18 14.5c1.8.8 3 2.6 3 5.5',
-  external: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5',
-  pot: 'M4 11h16v5a4 4 0 01-4 4H8a4 4 0 01-4-4zM2 11h20M9 7.5c0-1.2 1-1.3 1-2.5M14 7.5c0-1.2 1-1.3 1-2.5',
-  route: 'M6 19a2 2 0 100-4 2 2 0 000 4zM18 9a2 2 0 100-4 2 2 0 000 4zM6 15V9a3 3 0 013-3h7M18 9v6a3 3 0 01-3 3H8',
-} as const
-
-export type IconName = keyof typeof PATHS
 
 export function Icon({
   name,

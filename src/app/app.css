@@ -24,6 +24,14 @@
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
+.app-topbar__titles {
+  min-width: 0;
+}
+.app-topbar__hello {
+  color: var(--muted);
+  font-size: var(--text-sub);
+  margin-bottom: 0.05rem;
+}
 .app-topbar h1 {
   font-family: var(--font-display);
   font-size: 34px;

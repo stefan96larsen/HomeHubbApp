@@ -6,5 +6,6 @@ import './spending.css'
 export const spendingModule: HubModule = {
   id: 'spending',
   title: 'Forbrug',
+  icon: 'receipt',
   Page: SpendingPage,
 }

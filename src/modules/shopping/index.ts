@@ -7,6 +7,7 @@ import './shopping.css'
 export const shoppingModule: HubModule = {
   id: 'shopping',
   title: 'Indkøb',
+  icon: 'basket',
   Page: ShoppingPage,
   Settings: ShoppingSettings,
 }
