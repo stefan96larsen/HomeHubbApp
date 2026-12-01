@@ -31,27 +31,31 @@ export function ShoppersNow({
   /** No signal (the ticks may be stale), not loaded yet, or nothing left to buy. */
   hidden: boolean
 }) {
-  const [now, setNow] = useState(() => Date.now())
-  // Who is on the pill now: they stay while their last tick is recent (see whoIsShopping).
+  // The clock, and the list it was read for: a result is only trusted when both belong together.
+  const [clock, setClock] = useState(() => ({ now: Date.now(), items }))
+  const fresh = clock.items === items
+  // Who is on the pill: they stay while their last tick is recent (see whoIsShopping).
   const [shown, setShown] = useState<string[]>([])
-  const { shoppers, changesAt } = whoIsShopping(items, meId, now, shown)
-  if (shoppers.join() !== shown.join()) setShown(shoppers)
+  const result = whoIsShopping(items, meId, clock.now, shown)
+  // Only a fresh clock may change who is shown; until then the pill stays as it was.
+  if (fresh && result.shoppers.join() !== shown.join()) setShown(result.shoppers)
+  const shoppers = fresh ? result.shoppers : shown
+  const changesAt = result.changesAt
 
-  // New ticks: judge them by the clock right now, before the screen is painted. Until then a stale
-  // `now` (the app slept) only hides ticks, it never shows an old one (whoIsShopping ignores the future).
+  // New ticks: read the clock before the screen is painted.
   useLayoutEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setNow(Date.now())
+    setClock((c) => (c.items === items ? c : { now: Date.now(), items }))
   }, [items])
   // Back from the background, and when a tick ages out.
   useEffect(() => {
-    const onVisible = () => document.visibilityState === 'visible' && setNow(Date.now())
+    const onVisible = () => document.visibilityState === 'visible' && setClock((c) => ({ ...c, now: Date.now() }))
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
   useEffect(() => {
     if (changesAt === null) return
-    const t = window.setTimeout(() => setNow(Date.now()), Math.max(0, changesAt - Date.now()) + 250)
+    const t = window.setTimeout(() => setClock((c) => ({ ...c, now: Date.now() })), Math.max(0, changesAt - Date.now()) + 250)
     return () => window.clearTimeout(t)
   }, [changesAt])
 
