@@ -70,7 +70,7 @@ review agent, Copilot once, merge when green). Tick a phase off here in the PR t
 4. ✅ **Bevægelse og fejring** (M) — tick: check pops/draws, crumbs, the adder's toast hops; last item ticked
    **on this phone** → confetti + "Alt er i kurven" sheet with the toast jumping out of the toaster and
    "Ryd købte". Never on delete/clear, never twice for the same list. All < 1 s, none with reduced motion.
-5. **Små øjeblikke i listen** (M) — greeting ("God aften, Stefan"), "x af y i kurven" bar, icons on the
+5. **Små øjeblikke i listen** (M) — greeting ("God aften, <navn>"), "x af y i kurven" bar, icons on the
    section chips, sleeping toast + "Plejer I at mangle" (top `item_history`) on the empty list,
    friendlier copy ("Hvad mangler vi?"), Madplan "I aften" card with the pot.
 6. **Indlæsning og fejl** (M) — `Toaster` on start/loading/pull-to-refresh/receipt reading, offline

@@ -65,7 +65,7 @@ doesn't show.
 - **Sign-up is invite-only.** Dashboard: public sign-ups off, "Confirm email" off (default SMTP sends nothing, so no
   e-mails ever). DB: `private.handle_new_user` rejects a new auth user unless (a) `admin_log` has a `create` row with that
   e-mail from the last 10 min (written by `admin-users`; only service role can insert) or (b) the e-mail is in
-  `private.allowed_emails`; the user joins that row's household. Add people in-app: Settings → Administrér familien.
+  `private.allowed_emails` (single-use: consumed on sign-up, 0024); the user joins that row's household. Add people in-app: Settings → Administrér familien.
   Changing either side of this handshake (the audit-first order in `admin-users` or the trigger) breaks "Tilføj person".
   This is defence in depth, **not** enough on its own: keep public sign-ups off (authorization is by e-mail, so with
   sign-ups on, someone could register an invited/just-logged e-mail first).
@@ -81,8 +81,8 @@ doesn't show.
   `/auth/v1/user`. Recipe links: `safeUrl` (public http(s) only; no IPs/localhost/ports/credentials; every redirect
   re-checked, ≤ 3), 8 s / 3 MB, no cookies.
 - **Accepted advisor findings** (don't "fix"): `public.ping()` is anon-callable security definer (keep-alive);
-  leaked-password protection is off (Pro plan only); `private.heartbeat` / `private.offer_fetch` have RLS without
-  policies (owner-only on purpose).
+  leaked-password protection is off (Pro plan only); `private.heartbeat` / `private.offer_fetch` / `private.allowed_emails` have RLS
+  without policies (owner-only on purpose).
 
 ## Data invariants (non-obvious; schema in migrations)
 
@@ -123,13 +123,13 @@ doesn't show.
 ## Open items
 
 - [ ] Bind admin-created sign-ups to a server-only credential (e.g. `app_metadata` set by `admin-users`) instead of
-      e-mail + time, and make `private.allowed_emails` invitations single-use (PR #23 review).
+      e-mail + time (PR #23 review).
 - [ ] No backups on Free: add a nightly `pg_dump` (GitHub Actions, encrypted, not committed) or move to Pro.
 - [ ] Verify end-to-end on a real iPhone; adjust store layouts in Settings.
 - [ ] Add `CLAUDE_CODE_OAUTH_TOKEN` to turn on AI review.
-- [ ] **`handle_new_user` lost its invite check** (0020_member_figure replaced it 15 min after 0023 was applied; public
-      sign-ups are off, so no exposure): migration 0024 restores invite check + free colour + per-household lock +
-      retry on a colour clash. Needs the owner's approval before it is applied.
+- [ ] Next migration (PR #27 review): `handle_new_user` should also consume a matching `private.allowed_emails` row
+      when the admin-log path authorizes the user (today only the invite path consumes it). The list is empty and has no
+      UI (rows are added by SQL only), so no exposure now.
 - Follow-ups: "Mest købt" counts receipt lines, not units; self-service password change for members;
   `meals_save_dish` update-only flag so a stale editor can't recreate a dish deleted elsewhere; optional TOTP MFA
   (required for admins) once more families join.
