@@ -38,7 +38,7 @@ const SYNC_LABEL_DELAY_MS = 1200
 /** true once `on` has been true for `ms` (resets as soon as it turns false). */
 /** `on`, but only after it has held for showMs (turning on) or hideMs (turning off). */
 function useSettledFlag(on: boolean, showMs: number, hideMs: number): boolean {
-  const [shown, setShown] = useState(on)
+  const [shown, setShown] = useState(false)
   useEffect(() => {
     if (on === shown) return
     const t = window.setTimeout(() => setShown(on), on ? showMs : hideMs)
