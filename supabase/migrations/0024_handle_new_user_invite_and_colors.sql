@@ -4,6 +4,13 @@
 -- One function now does both: (1) only invited users join, (2) they get the first colour nobody in the household
 -- uses, under a per-household lock, and a colour clash in the same instant (members_household_color_key) falls back
 -- to a colour derived from the user id instead of aborting the account creation (PR #24 follow-up).
+-- Also (PR #23 review, owner-approved): invitations in private.allowed_emails are single-use (the trigger consumes the
+-- row), and the rows 0022 backfilled for people who already have an account are removed, so a deleted account's
+-- freed e-mail can't be used to rejoin.
+
+delete from private.allowed_emails a
+ where exists (select 1 from auth.users u where lower(btrim(u.email)) = a.email);
+
 create or replace function private.handle_new_user()
 returns trigger
 language plpgsql
@@ -27,11 +34,11 @@ begin
    order by l.at desc
    limit 1;
 
-  -- 2) Otherwise: on the manual invite list
+  -- 2) Otherwise: on the manual invite list (single-use: the invitation is consumed)
   if not coalesce(allowed, false) then
-    select true, a.household_id into allowed, hid
-      from private.allowed_emails a
-     where a.email = em;
+    delete from private.allowed_emails a
+     where a.email = em
+    returning true, a.household_id into allowed, hid;
   end if;
 
   if not coalesce(allowed, false) then
