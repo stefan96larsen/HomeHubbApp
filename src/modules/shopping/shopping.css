@@ -492,3 +492,28 @@
   font-size: 24px;
   font-weight: 800;
 }
+
+/* ---------- Progress and the empty list ---------- */
+.shopping-progress {
+  padding: 0 var(--page-x) 0.4rem;
+}
+.shopping-head__count {
+  white-space: nowrap;
+}
+.shopping-usual {
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+}
+.shopping-usual__title {
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+.shopping-usual__list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}

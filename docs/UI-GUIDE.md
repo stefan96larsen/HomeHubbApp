@@ -58,6 +58,8 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | The toast mascot                   | `<Mascot kind mood hat size label>` (rules in docs/HOMIE-PLAN.md)                   |
 | Toaster (finished / loading)       | `<Toaster mode="pop" \| "loading">`; confetti: `celebrate()` (skips reduced motion) |
 | Crumbs from a ticked check         | `<Burst />` inside a `position: relative` check                                     |
+| Empty screen with the toast        | `<EmptyState mascot="sover" title extra>` (`extra` = suggestions below)             |
+| The pot (Madplan's "I aften")      | `<Pot size>`                                                                        |
 | Nothing to show / loading          | `<EmptyState icon title>`                                                           |
 | Work that takes several seconds    | `<ProgressSteps label steps>` (ticked / current / next steps)                       |
 | Member colour choices              | `MEMBER_COLORS`                                                                     |

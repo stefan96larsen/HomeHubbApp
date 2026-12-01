@@ -13,6 +13,8 @@ export interface HubModule {
   id: string
   /** Shown as the page title and tab label. */
   title: string
+  /** Kit icon name for the tab (src/ui/Icon.tsx), e.g. 'basket'. */
+  icon?: string
   /** The module's main screen. */
   Page: ComponentType<ModuleProps>
   /** Optional cards rendered on the Settings screen, below the general settings. */

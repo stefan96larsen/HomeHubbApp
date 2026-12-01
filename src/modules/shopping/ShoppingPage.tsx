@@ -3,7 +3,7 @@ import { useHome } from '../../core/home'
 import { load, save } from '../../core/storage'
 import type { ModuleProps } from '../../core/module'
 import type { ShoppingItem } from '../../core/types'
-import { Button, Dropdown, EmptyState, Icon, IconButton, Toast, celebrate } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Toast, celebrate } from '../../ui'
 import { nameKey } from '../../core/amount'
 import { AddBar } from './AddBar'
 import { AmountSheet } from './AmountSheet'
@@ -103,7 +103,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   }, [visible])
   const favoriteKeys = useMemo(() => new Set(shop.favorites.map((f) => f.name_key)), [shop.favorites])
 
-  const { sections, bought, toBuyCount } = useMemo(() => {
+  const { sections, bought } = useMemo(() => {
     const open = visible.filter((i) => !i.checked || settling.has(i.id))
     const done = visible
       .filter((i) => i.checked && !settling.has(i.id))
@@ -120,8 +120,16 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     const rest = open.filter((i) => !i.category_id || !known.has(i.category_id))
     if (rest.length) ordered.push({ key: 'none', title: 'Uden kategori', items: rest })
     for (const s of ordered) s.items.sort((a, b) => a.created_at.localeCompare(b.created_at))
-    return { sections: ordered, bought: done, toBuyCount: open.filter((i) => !i.checked).length }
+    return { sections: ordered, bought: done }
   }, [visible, shop.categories, store, settling])
+
+  // "x af y i kurven" counts every visible row, settling ones too, so the numbers never flicker mid-tick.
+  const listTotal = visible.length
+  const inBasket = visible.filter((i) => i.checked).length
+  const showSyncLabel = shop.syncState === 'offline' || showSaving
+
+  // The family's most bought items, offered on an empty list ("Plejer I at mangle").
+  const usual = useMemo(() => [...shop.history].sort((a, b) => b.use_count - a.use_count).slice(0, 4), [shop.history])
 
   const add = (name: string, quantity: string | null, note: string | null = null) =>
     shop.addItem({ name, quantity, note, category_id: guessCategory(name, shop.categories, shop.history) })
@@ -263,22 +271,50 @@ export function ShoppingPage({ householdId }: ModuleProps) {
           </IconButton>
         )}
         <span className="spacer" />
-        {(shop.syncState === 'offline' || showSaving) && (
+        {showSyncLabel && (
           <span className={`shopping-sync is-${shop.syncState}`}>
             <Icon name={shop.syncState === 'offline' ? 'cloud-off' : 'cloud'} size={15} />
             {shop.syncState === 'offline' ? 'Offline' : 'Gemmer…'}
           </span>
         )}
         <p className="shopping-head__count">
-          {toBuyCount === 0 ? 'Intet at købe' : `${toBuyCount} ${toBuyCount === 1 ? 'vare' : 'varer'}`}
+          {listTotal === 0
+            ? 'Intet at købe'
+            : inBasket === 0
+              ? `${listTotal} ${listTotal === 1 ? 'vare' : 'varer'}`
+              : `${inBasket} af ${listTotal}${showSyncLabel ? '' : ' i kurven'}`}
         </p>
       </div>
+      {/* Always there while the list has items, so the rows never jump when the first one is ticked. */}
+      {listTotal > 0 && (
+        <div className="shopping-progress">
+          <Meter value={inBasket / listTotal} label="Varer i kurven" />
+        </div>
+      )}
 
       <main className="shopping-list">
         {!shop.loaded && <EmptyState title="Henter listen…" />}
         {shop.loaded && sections.length === 0 && bought.length === 0 && (
-          <EmptyState icon="basket" title="Listen er tom">
-            Tilføj en vare nedenfor, eller tryk på stjernen for jeres favoritter.
+          <EmptyState
+            mascot="sover"
+            title="Listen er tom"
+            extra={
+              usual.length > 0 && (
+                <div className="shopping-usual">
+                  <p className="shopping-usual__title">Plejer I at mangle</p>
+                  <div className="shopping-usual__list">
+                    {usual.map((h) => (
+                      <Button key={h.name_key} aria-label={`Tilføj ${h.name}`} onClick={() => requestAdd(h.name, null, null)}>
+                        <Icon name="plus" size={14} strokeWidth={2.4} />
+                        {h.name}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )
+            }
+          >
+            Toasten tager en lur. Skriv det, I mangler, så er listen klar til næste tur.
           </EmptyState>
         )}
 

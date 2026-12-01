@@ -1,6 +1,10 @@
+import { Icon, type IconName } from './Icon'
+
 interface Option<T extends string> {
   value: T
   label: string
+  /** Optional small line icon before the label (the module tabs). */
+  icon?: IconName
 }
 
 interface Props<T extends string> {
@@ -25,6 +29,7 @@ export function Chips<T extends string>({ options, value, onChange, label, layou
           className={o.value === value ? 'is-active' : ''}
           onClick={() => onChange(o.value)}
         >
+          {o.icon && <Icon name={o.icon} size={16} strokeWidth={1.8} />}
           {o.label}
         </button>
       ))}

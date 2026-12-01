@@ -6,5 +6,6 @@ import './meals.css'
 export const mealsModule: HubModule = {
   id: 'meals',
   title: 'Madplan',
+  icon: 'pot',
   Page: MealsPage,
 }

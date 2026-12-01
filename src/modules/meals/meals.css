@@ -428,3 +428,31 @@ span.meals-home {
 .meals-day.is-busy .meals-day__dish {
   font-style: italic;
 }
+
+/* ---------- "I aften" ---------- */
+.meals-tonight {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0.25rem 0 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.meals-tonight__text {
+  flex: 1;
+  min-width: 0;
+}
+.meals-tonight__label {
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+.meals-tonight__dish {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useHome } from '../core/home'
 import { requestRefresh } from '../core/refresh'
-import { Avatar, Button, Chips, Icon, PullToRefresh } from '../ui'
+import { useGreeting } from '../core/greeting'
+import { Avatar, Button, Chips, Icon, PullToRefresh, isIconName } from '../ui'
 import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
@@ -10,6 +11,7 @@ export function App() {
   const { ready, session, household, me, setupError, signOut } = useHome()
   const [moduleId, setModuleId] = useState(MODULES[0].id)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const hello = useGreeting()
 
   if (!ready) return <div className="app-splash" />
   if (!session) return <LoginPage />
@@ -40,7 +42,14 @@ export function App() {
   return (
     <div className="app-shell">
       <header className="app-topbar">
-        <h1>{settingsOpen ? 'Indstillinger' : active.title}</h1>
+        <div className="app-topbar__titles">
+          {!settingsOpen && me && (
+            <p className="app-topbar__hello">
+              {hello}, {me.display_name.trim().split(/\s+/)[0]}
+            </p>
+          )}
+          <h1>{settingsOpen ? 'Indstillinger' : active.title}</h1>
+        </div>
         {!settingsOpen && (
           <button type="button" className="app-me" onClick={() => setSettingsOpen(true)} aria-label="Indstillinger">
             {me ? <Avatar member={me} size="lg" /> : <Icon name="more" />}
@@ -49,7 +58,12 @@ export function App() {
       </header>
 
       {!settingsOpen && MODULES.length > 1 && (
-        <Chips label="Sektion" value={active.id} onChange={setModuleId} options={MODULES.map((m) => ({ value: m.id, label: m.title }))} />
+        <Chips
+          label="Sektion"
+          value={active.id}
+          onChange={setModuleId}
+          options={MODULES.map((m) => ({ value: m.id, label: m.title, icon: isIconName(m.icon) ? m.icon : undefined }))}
+        />
       )}
 
       {settingsOpen ? (

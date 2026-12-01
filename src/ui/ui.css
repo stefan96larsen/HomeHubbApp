@@ -567,8 +567,17 @@ p {
 .ui-chips--wrap {
   flex-wrap: wrap;
 }
+/* Narrow phones (iPhone SE / mini with Display Zoom): the tab labels alone, so all tabs fit. */
+@media (max-width: 359px) {
+  .ui-chips button > svg {
+    display: none;
+  }
+}
 .ui-chips button {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   border: 0;
   background: var(--surface);
   color: var(--text);
@@ -983,6 +992,24 @@ body:has(.ui-sheet-backdrop) .ui-toast {
 }
 .ui-empty__title {
   font-weight: 600;
+}
+.ui-empty__mascot {
+  margin-bottom: 0.25rem;
+}
+
+/* ---------- Pot (Madplan's "I aften") ---------- */
+.ui-pot__steam {
+  fill: none;
+  stroke: var(--muted);
+}
+.ui-pot__body,
+.ui-pot__handle {
+  fill: var(--toaster-shell);
+  stroke: var(--toast-ink);
+}
+.ui-pot__lid {
+  fill: var(--toaster-lever);
+  stroke: var(--toast-ink);
 }
 
 /* ---------- Meter ---------- */

@@ -142,7 +142,7 @@ export function AddBar({ categories, history, favorites, items, onAdd, onAddMany
           onFocus={() => setFocused(true)}
           // Delay hiding so a tap on a suggestion still registers on iOS.
           onBlur={() => window.setTimeout(() => setFocused(document.activeElement === inputRef.current), 250)}
-          placeholder="Skriv eller indtal varer"
+          placeholder="Hvad mangler vi?"
           enterKeyHint="done"
           autoComplete="off"
           autoCorrect="on"

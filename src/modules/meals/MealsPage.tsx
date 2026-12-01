@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, isoDay, isoWeek, mondayOf, parseDay } from '../../core/dates'
 import { useHome } from '../../core/home'
 import type { ModuleProps } from '../../core/module'
-import { Button, EmptyState, Icon, IconButton, Toast } from '../../ui'
+import { Button, EmptyState, Icon, IconButton, Pot, Toast } from '../../ui'
 import { CookingView } from './CookingView'
 import { DaySheet } from './DaySheet'
 import { DishEditorSheet, type EditorSave } from './DishEditorSheet'
@@ -155,9 +155,41 @@ export function MealsPage({ householdId }: ModuleProps) {
     if (dayGone) setSheet(null)
   }, [dayGone])
 
+  // "I aften": today's dinner with a shortcut to cooking mode, or a nudge to pick one (always today, whatever week is shown).
+  const tonightPlan = planByDay.get(today)
+  const tonight = tonightPlan ? (dishById.get(tonightPlan.dish_id) ?? null) : null
+  const tonightBusy = pending.has(today)
+
   return (
     <>
       <main className="meals-page">
+        {m.loaded && (
+          <section className="meals-tonight" aria-label="I aften">
+            <Pot size={64} />
+            <div className="meals-tonight__text">
+              <p className="meals-tonight__label">I aften</p>
+              <p className="meals-tonight__dish">
+                {tonightBusy ? (pending.get(today) ?? 'Fjerner…') : tonight ? tonight.name : 'Hvad skal I have?'}
+              </p>
+              {tonight && !tonightBusy && (
+                <p className="muted small">
+                  {tonight.servings ? `Til ${tonight.servings} · ` : ''}
+                  {tonight.ingredients.length} {tonight.ingredients.length === 1 ? 'ingrediens' : 'ingredienser'}
+                </p>
+              )}
+            </div>
+            {tonight ? (
+              <Button variant="primary" disabled={tonightBusy} onClick={() => setCookingId(tonight.id)}>
+                Lav mad
+              </Button>
+            ) : (
+              <Button disabled={tonightBusy} onClick={() => setSheet({ kind: 'pick', day: today })}>
+                Vælg ret
+              </Button>
+            )}
+          </section>
+        )}
+
         <div className="meals-week">
           <IconButton label="Forrige uge" onClick={() => setMonday(isoDay(addDays(parseDay(monday), -7)))}>
             <Icon name="chevron-left" size={20} />
