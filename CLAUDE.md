@@ -127,9 +127,6 @@ doesn't show.
 - [ ] No backups on Free: add a nightly `pg_dump` (GitHub Actions, encrypted, not committed) or move to Pro.
 - [ ] Verify end-to-end on a real iPhone; adjust store layouts in Settings.
 - [ ] Add `CLAUDE_CODE_OAUTH_TOKEN` to turn on AI review.
-- [ ] **`handle_new_user` lost its invite check** (0020_member_figure replaced it 15 min after 0023 was applied; public
-      sign-ups are off, so no exposure): migration 0024 restores invite check + free colour + per-household lock +
-      retry on a colour clash. Needs the owner's approval before it is applied.
 - Follow-ups: "Mest købt" counts receipt lines, not units; self-service password change for members;
   `meals_save_dish` update-only flag so a stale editor can't recreate a dish deleted elsewhere; optional TOTP MFA
   (required for admins) once more families join.
