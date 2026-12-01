@@ -61,7 +61,10 @@ doesn't show.
   checked with `auth.getUser`; caller is `members.role = 'admin'`; every target in the caller's household; household keeps
   ≥ 1 admin (also DB trigger `members_keep_an_admin`); no self-removal; CORS only app/previews/localhost; every action
   written to `admin_log` **before** the change; passwords never logged or returned; a removed member's receipt photos go
-  to the admin first (`admin_reassign_photos`, service role only). No other code may use the secret key.
+  to the admin first (`admin_reassign_photos`, service role only). App owners may act on another family via
+  `household_id` (also logged in `owner_log`; photos go to one of that family's admins) and on whole families
+  (`families`, `create_family`, `delete_family`: log → ban accounts → remove photos → `admin_delete_household` → delete
+  accounts). No other code may use the secret key.
 - **Sign-up is invite-only.** Dashboard: public sign-ups off, "Confirm email" off (default SMTP sends nothing, so no
   e-mails ever). DB: `private.handle_new_user` rejects a new auth user unless (a) `admin_log` has a `create` row with that
   e-mail from the last 10 min (written by `admin-users`; only service role can insert) or (b) the e-mail is in

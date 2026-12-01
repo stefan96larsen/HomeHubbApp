@@ -19,10 +19,10 @@ Owner's go-ahead 1 Dec 2026. One phase per PR, in this order; tick a phase off h
 
 ## Phases
 
-- [ ] **1. Database** (`0025_families.sql`): `app_owners`, `owner_log` (no FK to households, so it outlives a
+- [x] **1. Database** (`0025_families.sql`): `app_owners`, `owner_log` (no FK to households, so it outlives a
       deleted family), `admin_create_household`, `admin_delete_household` (server key only; refuses a family an owner
       belongs to), and `handle_new_user` without the "first household" fallback + consuming invitations on both paths.
-- [ ] **2. Server** (`admin-users`): an optional `household_id` on every action (another family ⇒ caller must be an
+- [x] **2. Server** (`admin-users`): an optional `household_id` on every action (another family ⇒ caller must be an
       owner; such actions also go to `owner_log`), plus `families`, `create_family` (family + first person as admin)
       and `delete_family`. Rules in `rules.ts` with tests.
 - [ ] **3. App**: Settings → **Familier** (owners only): list, "Opret familie", open a family in the existing admin

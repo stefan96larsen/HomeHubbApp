@@ -3,12 +3,14 @@
 // The only place that uses Supabase's secret key: it is injected by Supabase into this function's
 // environment (SUPABASE_SECRET_KEYS / SUPABASE_SERVICE_ROLE_KEY) and is never in the app or repo.
 // Every request must carry a signed-in user's token; that user must be an admin of a household,
-// and every target must be a member of the same household. Passwords are never logged or returned.
+// and every target must be a member of the same household. App owners (public.app_owners, 0025)
+// may also act on another family's people and on whole families (list, create, delete); those
+// actions are written to owner_log as well. Passwords are never logged or returned.
 //
 // Deployed with verify_jwt = false: the token is checked here with auth.getUser (works with both
 // the legacy JWT secret and the new signing keys).
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { allowedOrigin, blocked, parseAction } from './rules.ts'
+import { allowedOrigin, blocked, confirmsName, isFamilyAction, parseAction, scope, type FamilyAction, type MemberAction } from './rules.ts'
 
 const url = Deno.env.get('SUPABASE_URL')!
 const secretKey =
@@ -19,6 +21,14 @@ const admin = createClient(url, secretKey, { auth: { persistSession: false, auto
 const MAX_BODY = 10_000
 const LAST_ADMIN = /keep an admin|last_admin/i
 const KEEP_ADMIN = 'Familien skal have mindst én administrator.'
+const NO_AUDIT = 'Kunne ikke logge handlingen, så den blev ikke udført. Prøv igen.'
+const BUCKET = 'receipt-photos'
+const BAN = '876000h'
+
+type Json = Record<string, unknown>
+type Out = { body: Json; status: number }
+const ok = (body: Json = { ok: true }): Out => ({ body, status: 200 })
+const fail = (error: string, status: number): Out => ({ body: { error }, status })
 
 function reply(body: unknown, status: number, origin: string | null) {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'Origin' }
@@ -29,6 +39,305 @@ function reply(body: unknown, status: number, origin: string | null) {
   }
   return new Response(body === null ? null : JSON.stringify(body), { status, headers })
 }
+
+// --- Logs: written before the change (no entry, no change); marked "<action>_failed" if the change fails. ---------
+
+async function insertLog(table: 'admin_log' | 'owner_log', row: Json): Promise<number | null> {
+  const { data, error } = await admin.from(table).insert(row).select('id').single()
+  if (error) {
+    console.error(`${table} insert failed`, error.message)
+    return null
+  }
+  return data.id as number
+}
+async function updateLog(table: 'admin_log' | 'owner_log', id: number, patch: Json) {
+  const { error } = await admin.from(table).update(patch).eq('id', id)
+  if (error) console.error(`${table} update failed`, error.message)
+}
+
+/** One action's log entries: the family's admin_log, plus owner_log when the owner acts on another family. */
+interface Audit {
+  failed(): Promise<void>
+  target(id: string): Promise<void>
+}
+async function audit(
+  actor: string,
+  household: string,
+  crossFamily: boolean,
+  action: string,
+  target: string | null,
+  detail: string | null,
+): Promise<Audit | null> {
+  const ownerEntry = crossFamily ? await insertLog('owner_log', { actor, action, household_id: household, target, detail }) : null
+  if (crossFamily && ownerEntry === null) return null
+  const entry = await insertLog('admin_log', { household_id: household, actor, action, target, detail })
+  if (entry === null) {
+    if (ownerEntry !== null) await updateLog('owner_log', ownerEntry, { action: `${action}_failed` })
+    return null
+  }
+  return {
+    async failed() {
+      await updateLog('admin_log', entry, { action: `${action}_failed` })
+      if (ownerEntry !== null) await updateLog('owner_log', ownerEntry, { action: `${action}_failed` })
+    },
+    async target(id: string) {
+      await updateLog('admin_log', entry, { target: id })
+      if (ownerEntry !== null) await updateLog('owner_log', ownerEntry, { target: id })
+    },
+  }
+}
+
+// --- Creating a person (also the first person of a new family) -------------------------------------------------
+
+async function createPerson(
+  actor: string,
+  household: string,
+  crossFamily: boolean,
+  p: { email: string; password: string; display_name: string },
+  role: 'admin' | 'member',
+): Promise<Out> {
+  // The sign-up trigger (private.handle_new_user) only lets this account in because of this admin_log row, and puts
+  // it in the row's family: keep the order (log first, then createUser).
+  const log = await audit(actor, household, crossFamily, 'create', null, p.email)
+  if (!log) return fail(NO_AUDIT, 502)
+  const { data, error } = await admin.auth.admin.createUser({
+    email: p.email,
+    password: p.password,
+    email_confirm: true,
+    user_metadata: { name: p.display_name },
+    // Blocked from signing in until we have checked which family the sign-up trigger put them in.
+    ban_duration: BAN,
+  })
+  if (error) {
+    await log.failed()
+    const taken = /already|exists|registered/i.test(error.message)
+    return fail(taken ? 'Der findes allerede en konto med den e-mail.' : 'Kunne ikke oprette personen.', taken ? 409 : 502)
+  }
+  const userId = data.user.id
+  // The sign-up trigger adds the person to the family; make sure it is *this* family.
+  const { data: row } = await admin.from('members').select('household_id').eq('user_id', userId).maybeSingle()
+  let ready = row?.household_id === household
+  if (ready && role === 'admin') {
+    const { error: rErr } = await admin.from('members').update({ role: 'admin' }).eq('user_id', userId).eq('household_id', household)
+    ready = !rErr
+  }
+  const unban = ready ? await admin.auth.admin.updateUserById(userId, { ban_duration: 'none' }) : null
+  if (!unban || unban.error) {
+    // Never leave a usable account behind: it stays blocked even if this clean-up fails.
+    const { error: delErr } = await admin.auth.admin.deleteUser(userId)
+    if (delErr) console.error('cleanup of blocked account failed', userId, delErr.message)
+    await log.failed()
+    return fail('Kunne ikke knytte personen til familien.', 502)
+  }
+  await log.target(userId)
+  return ok({ user_id: userId })
+}
+
+// --- Actions on one family's people ------------------------------------------------------------------------------
+
+async function memberAction(a: MemberAction, actor: string, household: string, crossFamily: boolean): Promise<Out> {
+  const { data: family, error: famErr } = await admin
+    .from('members')
+    .select('user_id, display_name, color, role, created_at')
+    .eq('household_id', household)
+    .order('created_at')
+  if (famErr) return fail('Kunne ikke hente familien.', 502)
+  const admins = family.filter((m) => m.role === 'admin').map((m) => m.user_id as string)
+
+  if (a.action === 'list') {
+    const people = await Promise.all(
+      family.map(async (m) => {
+        const { data } = await admin.auth.admin.getUserById(m.user_id as string)
+        return { ...m, email: data.user?.email ?? null, last_sign_in_at: data.user?.last_sign_in_at ?? null }
+      }),
+    )
+    return ok({ people })
+  }
+
+  if (a.action === 'create') return await createPerson(actor, household, crossFamily, a, 'member')
+
+  // Everything else acts on someone in this family.
+  if (!family.some((m) => m.user_id === a.user_id)) return fail('Personen er ikke i familien.', 404)
+  const no = blocked(a, actor, admins)
+  if (no) return fail(no, 409)
+
+  const log = await audit(
+    actor,
+    household,
+    crossFamily,
+    a.action,
+    a.user_id,
+    a.action === 'set_email' ? a.email : a.action === 'set_role' ? a.role : null,
+  )
+  if (!log) return fail(NO_AUDIT, 502)
+
+  if (a.action === 'set_email') {
+    const { error } = await admin.auth.admin.updateUserById(a.user_id, { email: a.email, email_confirm: true })
+    if (error) {
+      await log.failed()
+      const taken = /already|exists|registered/i.test(error.message)
+      return fail(taken ? 'Den e-mail bruges allerede.' : 'Kunne ikke skifte e-mail.', taken ? 409 : 502)
+    }
+    return ok()
+  }
+
+  if (a.action === 'set_password') {
+    const { error } = await admin.auth.admin.updateUserById(a.user_id, { password: a.password })
+    if (error) {
+      await log.failed()
+      return fail('Kunne ikke sætte adgangskoden.', 502)
+    }
+    return ok()
+  }
+
+  if (a.action === 'set_role') {
+    const { error } = await admin.from('members').update({ role: a.role }).eq('user_id', a.user_id).eq('household_id', household)
+    // The database keeps an admin even when two admins act at once (trigger members_keep_an_admin).
+    if (error) {
+      await log.failed()
+      const last = LAST_ADMIN.test(`${error.message} ${error.hint ?? ''}`)
+      return fail(last ? KEEP_ADMIN : 'Kunne ikke skifte rolle.', last ? 409 : 502)
+    }
+    return ok()
+  }
+
+  // remove: the account goes; their member row cascades, their items/receipts keep (added_by -> null).
+  // Supabase won't delete a user who owns Storage objects: their receipt photos go to an admin of *that* family first
+  // (the caller when it is their own family; otherwise one of that family's other admins, falling back to the caller).
+  const heir = crossFamily ? (admins.find((id) => id !== a.user_id) ?? actor) : actor
+  const { error: moveErr } = await admin.rpc('admin_reassign_photos', { p_from: a.user_id, p_to: heir })
+  if (moveErr) {
+    await log.failed()
+    return fail('Kunne ikke overtage personens kvitteringsbilleder.', 502)
+  }
+  const { error } = await admin.auth.admin.deleteUser(a.user_id)
+  if (error) {
+    await log.failed()
+    // Possibly the last-admin trigger (two admins removing each other at once).
+    const { count } = await admin
+      .from('members')
+      .select('user_id', { count: 'exact', head: true })
+      .eq('household_id', household)
+      .eq('role', 'admin')
+    return fail(count !== null && count <= 1 ? KEEP_ADMIN : 'Kunne ikke fjerne personen.', 502)
+  }
+  return ok()
+}
+
+// --- Actions on whole families (app owners only) -----------------------------------------------------------------
+
+/** Every receipt photo path under `<household>/` (layout `<household>/<receipt>/<n>.jpg`). */
+async function photoPaths(household: string): Promise<string[] | null> {
+  const paths: string[] = []
+  const { data: folders, error } = await admin.storage.from(BUCKET).list(household, { limit: 1000 })
+  if (error) return null
+  for (const f of folders) {
+    // A folder has no id; a file directly under the family folder would have one.
+    if (f.id) {
+      paths.push(`${household}/${f.name}`)
+      continue
+    }
+    const { data: files, error: fErr } = await admin.storage.from(BUCKET).list(`${household}/${f.name}`, { limit: 1000 })
+    if (fErr) return null
+    for (const file of files) paths.push(`${household}/${f.name}/${file.name}`)
+  }
+  return paths
+}
+
+async function familyAction(a: FamilyAction, actor: string, mine: string | null): Promise<Out> {
+  if (a.action === 'families') {
+    const [{ data: homes, error: hErr }, { data: people, error: pErr }] = await Promise.all([
+      admin.from('households').select('id, name, created_at').order('created_at'),
+      admin.from('members').select('household_id, role'),
+    ])
+    if (hErr || pErr) return fail('Kunne ikke hente familierne.', 502)
+    const families = homes.map((h) => ({
+      id: h.id,
+      name: h.name,
+      created_at: h.created_at,
+      members: people.filter((p) => p.household_id === h.id).length,
+      admins: people.filter((p) => p.household_id === h.id && p.role === 'admin').length,
+      mine: h.id === mine,
+    }))
+    return ok({ families })
+  }
+
+  if (a.action === 'create_family') {
+    const entry = await insertLog('owner_log', { actor, action: 'create_family', household_id: null, target: null, detail: a.name })
+    if (entry === null) return fail(NO_AUDIT, 502)
+    const { data: household, error } = await admin.rpc('admin_create_household', { p_name: a.name })
+    if (error || typeof household !== 'string') {
+      await updateLog('owner_log', entry, { action: 'create_family_failed' })
+      return fail('Kunne ikke oprette familien.', 502)
+    }
+    await updateLog('owner_log', entry, { household_id: household })
+    const first = await createPerson(actor, household, true, a, 'admin')
+    if (first.status !== 200) {
+      // No family without a first person: take the empty family away again.
+      const { error: delErr } = await admin.rpc('admin_delete_household', { p_household: household })
+      if (delErr) console.error('cleanup of empty family failed', household, delErr.message)
+      await updateLog('owner_log', entry, { action: 'create_family_failed' })
+      return first
+    }
+    return ok({ household_id: household, user_id: first.body.user_id })
+  }
+
+  // delete_family: the whole family and everything in it. Can't be undone (no backups on the Free plan).
+  const household = a.household_id
+  const { data: home, error: hErr } = await admin.from('households').select('id, name').eq('id', household).maybeSingle()
+  if (hErr) return fail('Kunne ikke hente familien.', 502)
+  if (!home) return fail('Familien findes ikke.', 404)
+  if (!confirmsName(a.confirm_name, home.name as string)) return fail('Navnet passer ikke. Skriv familiens navn præcis.', 400)
+  const { data: people, error: pErr } = await admin.from('members').select('user_id').eq('household_id', household)
+  if (pErr) return fail('Kunne ikke hente familien.', 502)
+  const ids = people.map((p) => p.user_id as string)
+  if (ids.includes(actor)) return fail('Du kan ikke slette din egen familie.', 409)
+
+  const entry = await insertLog('owner_log', {
+    actor,
+    action: 'delete_family',
+    household_id: household,
+    target: null,
+    detail: `${home.name as string} (${ids.length} personer)`.slice(0, 300),
+  })
+  if (entry === null) return fail(NO_AUDIT, 502)
+  const failed = async (message: string) => {
+    await updateLog('owner_log', entry, { action: 'delete_family_failed' })
+    return fail(message, 502)
+  }
+
+  // 1) Block every login first, so nobody keeps using the family while it is taken apart.
+  for (const id of ids) {
+    const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: BAN })
+    if (error) return await failed('Kunne ikke spærre alle familiens konti. Intet er slettet; prøv igen.')
+  }
+  // 2) Receipt photos (Supabase won't delete an account that still owns Storage objects).
+  const paths = await photoPaths(household)
+  if (paths === null) return await failed('Kunne ikke finde familiens kvitteringsbilleder. Konti er spærret, intet er slettet.')
+  for (let i = 0; i < paths.length; i += 100) {
+    const { error } = await admin.storage.from(BUCKET).remove(paths.slice(i, i + 100))
+    if (error) return await failed('Kunne ikke slette familiens kvitteringsbilleder. Konti er spærret.')
+  }
+  // 3) The family and all its rows (cascade). Refused by the database if an app owner belongs to it.
+  const { error: dErr } = await admin.rpc('admin_delete_household', { p_household: household })
+  if (dErr) return await failed('Kunne ikke slette familien. Konti er spærret.')
+  // 4) The accounts. A failure here leaves a blocked account without a family: harmless, retried by hand.
+  const left: string[] = []
+  for (const id of ids) {
+    const { error } = await admin.auth.admin.deleteUser(id)
+    if (error) {
+      console.error('account delete failed', id, error.message)
+      left.push(id)
+    }
+  }
+  if (left.length) {
+    await updateLog('owner_log', entry, { action: 'delete_family_partial' })
+    return ok({ ok: true, accounts_left: left.length })
+  }
+  return ok()
+}
+
+// --- Entry point -------------------------------------------------------------------------------------------------
 
 Deno.serve(async (req) => {
   const origin = allowedOrigin(req.headers.get('origin'))
@@ -41,14 +350,17 @@ Deno.serve(async (req) => {
   if (authErr || !auth.user) return reply({ error: 'Log ind igen.' }, 401, origin)
   const actor = auth.user.id
 
-  const { data: me, error: meErr } = await admin.from('members').select('household_id, role').eq('user_id', actor).maybeSingle()
+  const [{ data: me, error: meErr }, { data: ownerRow, error: ownerErr }] = await Promise.all([
+    admin.from('members').select('household_id, role').eq('user_id', actor).maybeSingle(),
+    admin.from('app_owners').select('user_id').eq('user_id', actor).maybeSingle(),
+  ])
   // A failed lookup is not "not an admin": say so, so a permissions problem isn't mistaken for one.
-  if (meErr) {
-    console.error('members lookup failed', meErr.message)
+  if (meErr || ownerErr) {
+    console.error('role lookup failed', (meErr ?? ownerErr)?.message)
     return reply({ error: 'Kunne ikke hente din rolle. Prøv igen.' }, 502, origin)
   }
-  if (!me || me.role !== 'admin') return reply({ error: 'Kun administratoren kan det.' }, 403, origin)
-  const household = me.household_id as string
+  const caller = { mine: (me?.household_id as string | undefined) ?? null, isAdmin: me?.role === 'admin', isOwner: !!ownerRow }
+  if (!caller.isAdmin && !caller.isOwner) return reply({ error: 'Kun administratoren kan det.' }, 403, origin)
 
   const text = await req.text()
   if (text.length > MAX_BODY) return reply({ error: 'For stor forespørgsel.' }, 413, origin)
@@ -60,138 +372,11 @@ Deno.serve(async (req) => {
   }
   const a = parseAction(body)
   if ('error' in a) return reply(a, 400, origin)
+  const sc = scope(a, caller)
+  if ('error' in sc) return reply(sc, 403, origin)
 
-  const { data: family, error: famErr } = await admin
-    .from('members')
-    .select('user_id, display_name, color, role, created_at')
-    .eq('household_id', household)
-    .order('created_at')
-  if (famErr) return reply({ error: 'Kunne ikke hente familien.' }, 502, origin)
-  const admins = family.filter((m) => m.role === 'admin').map((m) => m.user_id as string)
-
-  // Audit first: the entry is written before the change, and no entry means no change.
-  // If the change then fails, the entry is marked "<action>_failed".
-  const audit = async (action: string, target: string | null, detail: string | null = null): Promise<number | null> => {
-    const { data, error } = await admin
-      .from('admin_log')
-      .insert({ household_id: household, actor, action, target, detail })
-      .select('id')
-      .single()
-    if (error) {
-      console.error('admin_log insert failed', error.message)
-      return null
-    }
-    return data.id as number
-  }
-  const failed = async (id: number, action: string) => {
-    const { error } = await admin
-      .from('admin_log')
-      .update({ action: `${action}_failed` })
-      .eq('id', id)
-    if (error) console.error('admin_log update failed', error.message)
-  }
-  const NO_AUDIT = 'Kunne ikke logge handlingen, så den blev ikke udført. Prøv igen.'
-
-  if (a.action === 'list') {
-    const people = await Promise.all(
-      family.map(async (m) => {
-        const { data } = await admin.auth.admin.getUserById(m.user_id as string)
-        return { ...m, email: data.user?.email ?? null, last_sign_in_at: data.user?.last_sign_in_at ?? null }
-      }),
-    )
-    return reply({ people }, 200, origin)
-  }
-
-  if (a.action === 'create') {
-    const entry = await audit('create', null, a.email)
-    if (entry === null) return reply({ error: NO_AUDIT }, 502, origin)
-    const { data, error } = await admin.auth.admin.createUser({
-      email: a.email,
-      password: a.password,
-      email_confirm: true,
-      user_metadata: { name: a.display_name },
-      // Blocked from signing in until we have checked which family the sign-up trigger put them in.
-      ban_duration: '876000h',
-    })
-    if (error) {
-      await failed(entry, 'create')
-      const taken = /already|exists|registered/i.test(error.message)
-      return reply(
-        { error: taken ? 'Der findes allerede en konto med den e-mail.' : 'Kunne ikke oprette personen.' },
-        taken ? 409 : 502,
-        origin,
-      )
-    }
-    // The sign-up trigger adds the person to the family; make sure it is *this* family.
-    const { data: row } = await admin.from('members').select('household_id').eq('user_id', data.user.id).maybeSingle()
-    const unban = row?.household_id === household ? await admin.auth.admin.updateUserById(data.user.id, { ban_duration: 'none' }) : null
-    if (!unban || unban.error) {
-      // Never leave a usable account behind: it stays blocked even if this clean-up fails.
-      const { error: delErr } = await admin.auth.admin.deleteUser(data.user.id)
-      if (delErr) console.error('cleanup of blocked account failed', data.user.id, delErr.message)
-      await failed(entry, 'create')
-      return reply({ error: 'Kunne ikke knytte personen til familien.' }, 502, origin)
-    }
-    const { error: tErr } = await admin.from('admin_log').update({ target: data.user.id }).eq('id', entry)
-    if (tErr) console.error('admin_log update failed', tErr.message)
-    return reply({ user_id: data.user.id }, 200, origin)
-  }
-
-  // Everything else acts on someone in this family.
-  if (!family.some((m) => m.user_id === a.user_id)) return reply({ error: 'Personen er ikke i familien.' }, 404, origin)
-  const no = blocked(a, actor, admins)
-  if (no) return reply({ error: no }, 409, origin)
-
-  const entry = await audit(a.action, a.user_id, a.action === 'set_email' ? a.email : a.action === 'set_role' ? a.role : null)
-  if (entry === null) return reply({ error: NO_AUDIT }, 502, origin)
-
-  if (a.action === 'set_email') {
-    const { error } = await admin.auth.admin.updateUserById(a.user_id, { email: a.email, email_confirm: true })
-    if (error) {
-      await failed(entry, a.action)
-      const taken = /already|exists|registered/i.test(error.message)
-      return reply({ error: taken ? 'Den e-mail bruges allerede.' : 'Kunne ikke skifte e-mail.' }, taken ? 409 : 502, origin)
-    }
-    return reply({ ok: true }, 200, origin)
-  }
-
-  if (a.action === 'set_password') {
-    const { error } = await admin.auth.admin.updateUserById(a.user_id, { password: a.password })
-    if (error) {
-      await failed(entry, a.action)
-      return reply({ error: 'Kunne ikke sætte adgangskoden.' }, 502, origin)
-    }
-    return reply({ ok: true }, 200, origin)
-  }
-
-  if (a.action === 'set_role') {
-    const { error } = await admin.from('members').update({ role: a.role }).eq('user_id', a.user_id).eq('household_id', household)
-    // The database keeps an admin even when two admins act at once (trigger members_keep_an_admin).
-    if (error) {
-      await failed(entry, a.action)
-      const last = LAST_ADMIN.test(`${error.message} ${error.hint ?? ''}`)
-      return reply({ error: last ? KEEP_ADMIN : 'Kunne ikke skifte rolle.' }, last ? 409 : 502, origin)
-    }
-    return reply({ ok: true }, 200, origin)
-  }
-
-  // remove: the account goes; their member row cascades, their items/receipts keep (added_by -> null).
-  // Supabase won't delete a user who owns Storage objects: their receipt photos go to the admin first.
-  const { error: moveErr } = await admin.rpc('admin_reassign_photos', { p_from: a.user_id, p_to: actor })
-  if (moveErr) {
-    await failed(entry, a.action)
-    return reply({ error: 'Kunne ikke overtage personens kvitteringsbilleder.' }, 502, origin)
-  }
-  const { error } = await admin.auth.admin.deleteUser(a.user_id)
-  if (error) {
-    await failed(entry, a.action)
-    // Possibly the last-admin trigger (two admins removing each other at once).
-    const { count } = await admin
-      .from('members')
-      .select('user_id', { count: 'exact', head: true })
-      .eq('household_id', household)
-      .eq('role', 'admin')
-    return reply({ error: count !== null && count <= 1 ? KEEP_ADMIN : 'Kunne ikke fjerne personen.' }, 502, origin)
-  }
-  return reply({ ok: true }, 200, origin)
+  const out = isFamilyAction(a)
+    ? await familyAction(a, actor, caller.mine)
+    : await memberAction(a, actor, sc.household as string, sc.crossFamily)
+  return reply(out.body, out.status, origin)
 })
