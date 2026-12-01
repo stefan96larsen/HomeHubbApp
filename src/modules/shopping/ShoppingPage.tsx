@@ -12,6 +12,7 @@ import { EditSheet } from './EditSheet'
 import { FavoritesSheet } from './FavoritesSheet'
 import { FinishedSheet } from './FinishedSheet'
 import { ItemRow } from './ItemRow'
+import { ShoppersNow } from './ShoppersNow'
 import { StoreOrderSheet } from './StoreOrderSheet'
 import { orderCategories } from './order'
 import { useShopping } from './useShopping'
@@ -311,6 +312,12 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       )}
 
       <main className="shopping-list">
+        <ShoppersNow
+          items={shop.items}
+          members={members}
+          meId={session?.user.id ?? null}
+          hidden={showOffline || !shop.loaded || !hasOpen}
+        />
         {showOffline && (
           <div className="shopping-offline">
             <Notice
