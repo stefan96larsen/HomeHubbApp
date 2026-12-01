@@ -81,8 +81,8 @@ doesn't show.
   `/auth/v1/user`. Recipe links: `safeUrl` (public http(s) only; no IPs/localhost/ports/credentials; every redirect
   re-checked, ≤ 3), 8 s / 3 MB, no cookies.
 - **Accepted advisor findings** (don't "fix"): `public.ping()` is anon-callable security definer (keep-alive);
-  leaked-password protection is off (Pro plan only); `private.heartbeat` / `private.offer_fetch` have RLS without
-  policies (owner-only on purpose).
+  leaked-password protection is off (Pro plan only); `private.heartbeat` / `private.offer_fetch` / `private.allowed_emails` have RLS
+  without policies (owner-only on purpose).
 
 ## Data invariants (non-obvious; schema in migrations)
 
