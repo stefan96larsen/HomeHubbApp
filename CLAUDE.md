@@ -134,6 +134,9 @@ doesn't show.
 - [ ] No backups on Free: add a nightly `pg_dump` (GitHub Actions, encrypted, not committed) or move to Pro.
 - [ ] Verify end-to-end on a real iPhone; adjust store layouts in Settings.
 - [ ] Add `CLAUDE_CODE_OAUTH_TOKEN` to turn on AI review.
+- [ ] `delete_family` race (PR #29 review): a person added to the family in the same moment can survive as an account
+      without a family. Fix (migration, needs approval): `admin_delete_household` locks the household row and returns
+      the deleted members' ids, so a concurrent member insert is either included or fails its foreign key.
 - Follow-ups: "Mest købt" counts receipt lines, not units; self-service password change for members;
   `meals_save_dish` update-only flag so a stale editor can't recreate a dish deleted elsewhere; optional TOTP MFA
   (required for admins) once more families join.
