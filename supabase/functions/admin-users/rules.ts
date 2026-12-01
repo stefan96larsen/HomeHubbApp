@@ -117,8 +117,14 @@ export function scope(
 export const confirmsName = (typed: string, name: string): boolean =>
   typed.trim().toLocaleLowerCase('da') === name.trim().toLocaleLowerCase('da')
 
-/** Why an admin may not do this to this person (null = allowed). The household must keep an admin. */
-export function blocked(a: MemberAction, actorId: string, admins: string[]): string | null {
+/**
+ * Why an admin may not do this to this person (null = allowed). The household must keep an admin, and an app owner's
+ * account can only be changed by that owner: otherwise another admin in the owner's family could reset the owner's
+ * password, sign in as them and manage every family (or remove them and with them the owner role).
+ */
+export function blocked(a: MemberAction, actorId: string, admins: string[], owners: string[] = []): string | null {
+  if (a.action !== 'list' && a.action !== 'create' && owners.includes(a.user_id) && a.user_id !== actorId)
+    return 'Kun personen selv kan ændre denne konto.'
   if (a.action === 'remove' && a.user_id === actorId) return 'Du kan ikke fjerne dig selv.'
   if (a.action === 'remove' && admins.includes(a.user_id) && admins.length <= 1) return 'Familien skal have mindst én administrator.'
   if (a.action === 'set_role' && a.role === 'member' && admins.includes(a.user_id) && admins.length <= 1)
