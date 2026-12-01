@@ -14,6 +14,8 @@ interface Props {
   footer?: ReactNode
   /** Label of the close button (default "Færdig"; use "Annuller" when closing discards a choice). */
   closeLabel?: string
+  /** Can't be closed (button, outside tap, Escape, drag) while true, e.g. while a request it started is running. */
+  locked?: boolean
 }
 
 /** Drag further than this (px), or flick faster than FLICK (px/ms), to close. */
@@ -26,7 +28,17 @@ const OUT_MS = 220
  * Closes by tapping outside, the close button, Escape, or dragging the top part
  * (handle + title) down — like iOS. Every close slides the sheet away first.
  */
-export function Sheet({ title, onClose, children, tall = false, headerExtra, toolbar, footer, closeLabel = 'Færdig' }: Props) {
+export function Sheet({
+  title,
+  onClose,
+  children,
+  tall = false,
+  headerExtra,
+  toolbar,
+  footer,
+  closeLabel = 'Færdig',
+  locked = false,
+}: Props) {
   const [dy, setDy] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [closing, setClosing] = useState(false)
@@ -37,10 +49,15 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
     onCloseRef.current = onClose
   }, [onClose])
 
+  const lockedRef = useRef(locked)
+  useEffect(() => {
+    lockedRef.current = locked
+  }, [locked])
+
   const closingRef = useRef(false)
   const sheetRef = useRef<HTMLDivElement>(null)
   const close = useCallback(() => {
-    if (closingRef.current) return
+    if (closingRef.current || lockedRef.current) return
     closingRef.current = true
     // Fields that save on blur must save now: iOS fires no blur when a focused field is removed.
     const focused = document.activeElement
@@ -97,7 +114,7 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
             drag.current = null
             setDragging(false)
             if (!wasActive) return
-            if (dy > DISTANCE || last.current.v > FLICK) close()
+            if ((dy > DISTANCE || last.current.v > FLICK) && !lockedRef.current) close()
             else setDy(0)
           }}
           onPointerCancel={() => {
@@ -110,7 +127,7 @@ export function Sheet({ title, onClose, children, tall = false, headerExtra, too
           <div className="ui-sheet__head">
             <h2>{title}</h2>
             {headerExtra}
-            <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={close}>
+            <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={close} disabled={locked}>
               {closeLabel}
             </button>
           </div>

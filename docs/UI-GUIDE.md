@@ -43,7 +43,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | Any button with text               | `<Button variant="primary/secondary/ghost/danger" size wide>`                       |
 | Icon-only button                   | `<IconButton label="…"><Icon name="…" /></IconButton>`                              |
 | An icon                            | `<Icon name size filled>` (add new shapes to `Icon.tsx`)                            |
-| Details / secondary task           | `<Sheet title onClose toolbar footer tall>`                                         |
+| Details / secondary task           | `<Sheet title onClose toolbar footer tall locked>`                                  |
 | Something to look at for a while   | `<FullScreen title onClose footer>` (covers the app, e.g. cooking mode)             |
 | A group of settings or content     | `<Card title hint>`                                                                 |
 | Switch context at the top (store…) | `<Dropdown label options value onChange>` (native picker)                           |

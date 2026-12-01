@@ -14,30 +14,38 @@ export interface Person {
 
 type Result = { error: string } | { ok: true }
 
+/** One call to the `admin-users` Edge Function; its Danish error message, or the response body. */
+export async function callAdmin(body: Record<string, unknown>): Promise<{ error: string } | Record<string, unknown>> {
+  if (!navigator.onLine) return { error: 'Det kræver internet.' }
+  const res = await supabase.functions.invoke<Record<string, unknown>>('admin-users', { body })
+  const data: Record<string, unknown> | null = res.data
+  const error: unknown = res.error
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const res = error.context as Response
+      const out = (await res.json().catch(() => ({}))) as { error?: string }
+      return { error: out.error ?? 'Det lykkedes ikke. Prøv igen.' }
+    }
+    return { error: 'Ingen forbindelse. Prøv igen.' }
+  }
+  return data ?? {}
+}
+
 /**
  * Account administration for the family admin. E-mail, password, roles, adding and removing go
  * through the `admin-users` Edge Function (it holds Supabase's secret key and checks that the
  * caller is an admin). Renaming goes straight to the database (RLS lets admins rename family).
+ * With `householdId` (app owners only) it manages another family; renaming is then not offered,
+ * because RLS only lets admins rename people in their own family.
  */
-export function useAdmin() {
+export function useAdmin(householdId?: string) {
   const [people, setPeople] = useState<Person[] | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const call = useCallback(async (body: Record<string, unknown>): Promise<{ error: string } | Record<string, unknown>> => {
-    if (!navigator.onLine) return { error: 'Det kræver internet.' }
-    const res = await supabase.functions.invoke<Record<string, unknown>>('admin-users', { body })
-    const data: Record<string, unknown> | null = res.data
-    const error: unknown = res.error
-    if (error) {
-      if (error instanceof FunctionsHttpError) {
-        const res = error.context as Response
-        const out = (await res.json().catch(() => ({}))) as { error?: string }
-        return { error: out.error ?? 'Det lykkedes ikke. Prøv igen.' }
-      }
-      return { error: 'Ingen forbindelse. Prøv igen.' }
-    }
-    return data ?? {}
-  }, [])
+  const call = useCallback(
+    (body: Record<string, unknown>) => callAdmin(householdId ? { ...body, household_id: householdId } : body),
+    [householdId],
+  )
 
   const load = useCallback(async (): Promise<string | null> => {
     const res = await call({ action: 'list' })
