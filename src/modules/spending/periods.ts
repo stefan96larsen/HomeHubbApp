@@ -1,9 +1,9 @@
 import type { Category } from '../../core/types'
 import type { SpendingReceipt } from './types'
 
-/** Spending summaries per week / month. Pure functions (periods.test.ts). Dates are local YYYY-MM-DD. */
+/** Spending summaries per week / month / year. Pure functions (periods.test.ts). Dates are local YYYY-MM-DD. */
 
-export type PeriodKind = 'week' | 'month'
+export type PeriodKind = 'week' | 'month' | 'year'
 export interface Range {
   /** inclusive */
   start: string
@@ -14,20 +14,26 @@ export interface Range {
 export function isoDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const daysBetween = (a: Date, b: Date) =>
   Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000)
 
 function startOf(kind: PeriodKind, today: Date): Date {
+  if (kind === 'year') return new Date(today.getFullYear(), 0, 1)
   if (kind === 'month') return new Date(today.getFullYear(), today.getMonth(), 1)
   const monday = (today.getDay() + 6) % 7 // weeks start on Monday in Denmark
   return addDays(today, -monday)
 }
 
-/** The current week (Mon–Sun) or calendar month. */
+/** The current week (Mon–Sun), calendar month or calendar year. */
 export function periodRange(kind: PeriodKind, today: Date): Range {
   const start = startOf(kind, today)
-  const end = kind === 'month' ? new Date(start.getFullYear(), start.getMonth() + 1, 1) : addDays(start, 7)
+  const end =
+    kind === 'year'
+      ? new Date(start.getFullYear() + 1, 0, 1)
+      : kind === 'month'
+        ? new Date(start.getFullYear(), start.getMonth() + 1, 1)
+        : addDays(start, 7)
   return { start: isoDay(start), end: isoDay(end) }
 }
 
@@ -37,9 +43,22 @@ export function periodRange(kind: PeriodKind, today: Date): Range {
  */
 export function previousToDate(kind: PeriodKind, today: Date): Range {
   const start = startOf(kind, today)
-  const prevStart = kind === 'month' ? new Date(start.getFullYear(), start.getMonth() - 1, 1) : addDays(start, -7)
-  const elapsed = daysBetween(start, today) + 1
-  const prevEnd = addDays(prevStart, elapsed)
+  const prevStart =
+    kind === 'year'
+      ? new Date(start.getFullYear() - 1, 0, 1)
+      : kind === 'month'
+        ? new Date(start.getFullYear(), start.getMonth() - 1, 1)
+        : addDays(start, -7)
+  // A year matches the date (1 March ↔ 1 March, also across 29 February); weeks and months count days.
+  const prevEnd =
+    kind === 'year'
+      ? // 29 February → 28 February the year before (not 1 March).
+        new Date(
+          today.getFullYear() - 1,
+          today.getMonth(),
+          Math.min(today.getDate(), new Date(today.getFullYear() - 1, today.getMonth() + 1, 0).getDate()) + 1,
+        )
+      : addDays(prevStart, daysBetween(start, today) + 1)
   return { start: isoDay(prevStart), end: isoDay(prevEnd < start ? prevEnd : start) }
 }
 

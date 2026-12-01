@@ -6,7 +6,9 @@ import { ALL_CARDS, NO_CARD, defaultCardId, filterByCard, validFilter, type Card
 import { CardSheet } from './CardSheet'
 import { CaptureSheet, MAX_PHOTOS } from './CaptureSheet'
 import { scanReceipt } from '../../core/image'
-import { periodRange, previousToDate, summarise, totalIn, type PeriodKind } from './periods'
+import { LearningCard, PaceLine, StoresCard, TrendCard, WeekdaysCard } from './Insights'
+import { isoDay, periodRange, previousToDate, summarise, totalIn, type PeriodKind } from './periods'
+import { categoryDeltas, monthBars, monthPace, readiness, storeBaskets, storeWindow, weekBars, weekdays } from './stats'
 import { formatKr } from './receipt'
 import { ReceiptRow } from './ReceiptRow'
 import { ReceiptSheet } from './ReceiptSheet'
@@ -16,7 +18,9 @@ import { useSpending } from './useSpending'
 const PERIODS: { value: PeriodKind; label: string }[] = [
   { value: 'week', label: 'Uge' },
   { value: 'month', label: 'Måned' },
+  { value: 'year', label: 'År' },
 ]
+const SAME_TIME: Record<PeriodKind, string> = { week: 'sidste uge', month: 'sidste måned', year: 'sidste år' }
 
 function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -73,9 +77,27 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const range = periodRange(kind, today)
   const shown = useMemo(() => filterByCard(s.receipts, cardFilter), [s.receipts, cardFilter])
   const summary = useMemo(() => summarise(shown, s.categories, range), [shown, s.categories, range.start, range.end]) // eslint-disable-line react-hooks/exhaustive-deps
-  const before = totalIn(shown, previousToDate(kind, today))
+  const previous = previousToDate(kind, today)
+  // Only when that stretch is fully loaded (offline, the phone keeps 400 days: last year may be cut).
+  const before = !s.historyFrom || previous.start >= s.historyFrom ? totalIn(shown, previous) : 0
   const diff = summary.total_ore - before
   const biggest = Math.max(1, ...summary.categories.map((c) => c.ore), summary.unassigned_ore)
+  const todayKey = isoDay(today) // a new day recomputes the insights
+  // Insights (docs/HOMIE-PLAN.md phase 8): each appears only once there is enough data for it.
+  const insights = useMemo(() => {
+    const now = new Date(`${todayKey}T12:00:00`)
+    const r = { start: range.start, end: range.end }
+    return {
+      pace: monthPace(shown, now),
+      trend: kind === 'year' ? monthBars(shown, now) : weekBars(shown, now),
+      deltas: kind === 'year' ? null : categoryDeltas(shown, s.categories, r, now),
+      // A store needs a few trips to say anything: the last three months, or the whole year in År.
+      stores: storeBaskets(shown, kind === 'year' ? r : storeWindow(now)),
+      days: weekdays(shown, now),
+      learning: readiness(shown, now),
+    }
+  }, [shown, s.categories, kind, range.start, range.end, todayKey])
+  const storesPeriod = kind === 'year' ? `i ${today.getFullYear()}` : 'de sidste tre måneder'
   const open = s.receipts.find((r) => r.id === openId) ?? null
 
   const addFiles = async (files: FileList | null) => {
@@ -166,26 +188,52 @@ export function SpendingPage({ householdId }: ModuleProps) {
               <p className="spending-total__amount">{formatKr(summary.total_ore, true)}</p>
               <p className="muted small">
                 {before > 0
-                  ? `${formatKr(Math.abs(diff), true)} ${diff >= 0 ? 'mere' : 'mindre'} end samme tid ${kind === 'week' ? 'sidste uge' : 'sidste måned'}`
+                  ? `${formatKr(Math.abs(diff), true)} ${diff >= 0 ? 'mere' : 'mindre'} end samme tid ${SAME_TIME[kind]}`
                   : kind === 'week'
                     ? 'Denne uge'
-                    : today.toLocaleDateString('da-DK', { month: 'long' })}
+                    : kind === 'year'
+                      ? String(today.getFullYear())
+                      : today.toLocaleDateString('da-DK', { month: 'long' })}
               </p>
+              {kind === 'month' && <PaceLine pace={insights.pace} />}
             </section>
+
+            {insights.learning.steps.some((x) => !x.ready) && (
+              <LearningCard weeks={insights.learning.weeks} receipts={shown.length} steps={insights.learning.steps} />
+            )}
+
+            {insights.trend.length >= 2 && (
+              <TrendCard
+                key={kind === 'year' ? 'months' : 'weeks'}
+                title={kind === 'year' ? 'Måned for måned' : 'Uge for uge'}
+                bars={insights.trend}
+              />
+            )}
 
             {(summary.categories.length > 0 || summary.unassigned_ore > 0) && (
               <section className="spending-section">
                 <h3>Kategorier</h3>
                 <ul className="spending-list">
-                  {summary.categories.map((c) => (
-                    <li key={c.key} className="spending-bar">
-                      <span className="spending-bar__name">{c.name}</span>
-                      <span className="spending-amount">{formatKr(c.ore, true)}</span>
-                      <span className="spending-bar__meter">
-                        <Meter value={c.ore / biggest} label={c.name} />
-                      </span>
-                    </li>
-                  ))}
+                  {summary.categories.map((c) => {
+                    const delta = insights.deltas?.deltas.get(c.key)
+                    return (
+                      <li key={c.key} className="spending-bar">
+                        <span className="spending-bar__name">{c.name}</span>
+                        <span className="spending-bar__value">
+                          {delta !== undefined && (
+                            <span className="muted small" aria-label={`${Math.abs(delta)} % ${delta > 0 ? 'mere' : 'mindre'} end normalt`}>
+                              {delta > 0 ? '+' : '−'}
+                              {Math.abs(delta)} %
+                            </span>
+                          )}
+                          <span className="spending-amount">{formatKr(c.ore, true)}</span>
+                        </span>
+                        <span className="spending-bar__meter">
+                          <Meter value={c.ore / biggest} label={c.name} />
+                        </span>
+                      </li>
+                    )
+                  })}
                   {summary.unassigned_ore > 0 && (
                     <li className="spending-bar is-muted">
                       <span className="spending-bar__name">Ikke fordelt</span>
@@ -196,8 +244,18 @@ export function SpendingPage({ householdId }: ModuleProps) {
                     </li>
                   )}
                 </ul>
+                {insights.deltas?.insight && (
+                  <p className="spending-hint">
+                    {insights.deltas.insight.name} fylder {insights.deltas.insight.pct} % mere end normalt
+                    {insights.deltas.insight.top.length > 0 && `, mest ${insights.deltas.insight.top.join(' og ')}`}.
+                  </p>
+                )}
               </section>
             )}
+
+            {insights.stores.length > 0 && <StoresCard stores={insights.stores} period={storesPeriod} />}
+
+            {insights.days && <WeekdaysCard days={insights.days} />}
 
             {summary.topItems.length > 0 && (
               <section className="spending-section">

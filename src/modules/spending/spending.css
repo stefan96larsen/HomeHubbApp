@@ -308,3 +308,55 @@
   display: grid;
   gap: 1rem;
 }
+
+/* ---------- insights (phase 8) ---------- */
+.spending-pace {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.spending-pace__forecast {
+  color: var(--text);
+  font-weight: 600;
+}
+.spending-info {
+  font-size: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+  min-height: 1.4em;
+}
+.spending-bar__value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.spending-hint {
+  font-size: var(--text-label);
+  color: var(--muted);
+  padding: 0 1rem;
+}
+.spending-stores {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.spending-store {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+}
+.spending-store__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spending-store__amount {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.spending-store__meter {
+  grid-column: 1 / -1;
+}

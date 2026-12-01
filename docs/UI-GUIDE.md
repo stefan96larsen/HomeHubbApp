@@ -52,7 +52,8 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | Form input with label              | `<Field>` / `<SelectField>`; inline input: `<TextInput>`                            |
 | Swipe-to-delete list row           | `<SwipeRow onSwipe actionLabel="Slet">`                                             |
 | User-defined order (drag ≡)        | `<SortableList items getKey getLabel renderItem onReorder>`                         |
-| A share of a total (bar)           | `<Meter value label>`                                                               |
+| A share of a total (bar)           | `<Meter value label marker>` (`marker` = a reference line, explain it in text)      |
+| A small column chart (tap a bar)   | `<Bars label bars selected onSelect format average averageLabel axis>`              |
 | Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`                                    |
 | A family member                    | `<Avatar member>`                                                                   |
 | The toast mascot                   | `<Mascot kind mood hat size label>` (hat: season's by default, `null` = none)       |
@@ -72,7 +73,7 @@ Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles
 ## Styling rules [CI]
 
 - **Colours only from tokens** (`var(--bg)`, `--surface`, `--surface-2`, `--surface-3`, `--text`, `--muted`, `--line`, `--accent`,
-  `--warn`, `--danger`, `--live`, …) defined in `src/ui/tokens.css`. No hex/rgb/named colours anywhere else.
+  `--warn`, `--danger`, `--live`, `--chart-bar`, …) defined in `src/ui/tokens.css`. No hex/rgb/named colours anywhere else.
 - **Type sizes from tokens:** `--text-body` (17px), `--text-sub` (15px), `--text-label` (13px); the large title is 34px.
 - **Fonts:** body text in `--font` (SF Pro); titles and big numbers in `--font-display` (SF Pro Rounded, built into iOS, so nothing is downloaded).
 - **Module classes are prefixed** with the module id: `.shopping-item`, `.meals-day`. State classes use `is-*` (`is-checked`, `is-active`).

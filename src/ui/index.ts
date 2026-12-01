@@ -1,6 +1,7 @@
 // The Homie UI kit. Pages and modules build their screens from these
 // components (see docs/UI-GUIDE.md); CI rejects one-off copies of them.
 export { Avatar } from './Avatar'
+export { Bars, type BarDatum } from './Bars'
 export { Burst } from './Burst'
 export { Button, IconButton } from './Button'
 export { Card } from './Card'
