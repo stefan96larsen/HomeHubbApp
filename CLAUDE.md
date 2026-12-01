@@ -59,7 +59,7 @@ doesn't show.
   `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`).
 - **Only exception: Edge Function `admin-users`** reads the secret key from its own environment. It must keep: token
   checked with `auth.getUser`; caller is `members.role = 'admin'`; every target in the caller's household; household keeps
-  ≥ 1 admin (also DB trigger `members_keep_an_admin`); no self-removal; CORS only app/previews/localhost; every action
+  ≥ 1 admin (also DB trigger `members_keep_an_admin`); no self-removal; an app owner's account is changed only by that owner; CORS only app/previews/localhost; every action
   written to `admin_log` **before** the change; passwords never logged or returned; a removed member's receipt photos go
   to the admin first (`admin_reassign_photos`, service role only). App owners may act on another family via
   `household_id` (also logged in `owner_log`; photos go to one of that family's admins) and on whole families

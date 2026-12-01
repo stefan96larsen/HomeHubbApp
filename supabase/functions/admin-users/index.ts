@@ -143,6 +143,9 @@ async function memberAction(a: MemberAction, actor: string, household: string, c
     .order('created_at')
   if (famErr) return fail('Kunne ikke hente familien.', 502)
   const admins = family.filter((m) => m.role === 'admin').map((m) => m.user_id as string)
+  const { data: ownerRows, error: oErr } = await admin.from('app_owners').select('user_id')
+  if (oErr) return fail('Kunne ikke hente familien.', 502)
+  const owners = ownerRows.map((o) => o.user_id as string)
 
   if (a.action === 'list') {
     const people = await Promise.all(
@@ -158,7 +161,7 @@ async function memberAction(a: MemberAction, actor: string, household: string, c
 
   // Everything else acts on someone in this family.
   if (!family.some((m) => m.user_id === a.user_id)) return fail('Personen er ikke i familien.', 404)
-  const no = blocked(a, actor, admins)
+  const no = blocked(a, actor, admins, owners)
   if (no) return fail(no, 409)
 
   const log = await audit(

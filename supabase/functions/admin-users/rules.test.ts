@@ -45,6 +45,21 @@ describe('blocked', () => {
   })
 })
 
+describe('blocked: app owners', () => {
+  it("lets nobody but the owner change the owner's account", () => {
+    const admins = [ID, OTHER]
+    for (const a of [
+      { action: 'set_password', user_id: ID, password: 'hemmelig1' },
+      { action: 'set_email', user_id: ID, email: 'a@b.dk' },
+      { action: 'set_role', user_id: ID, role: 'member' },
+      { action: 'remove', user_id: ID },
+    ] as const)
+      expect(blocked(a, OTHER, admins, [ID])).toBe('Kun personen selv kan ændre denne konto.')
+    expect(blocked({ action: 'set_password', user_id: ID, password: 'hemmelig1' }, ID, admins, [ID])).toBeNull()
+    expect(blocked({ action: 'set_password', user_id: OTHER, password: 'hemmelig1' }, ID, admins, [ID])).toBeNull()
+  })
+})
+
 describe('allowedOrigin', () => {
   it('allows the app, previews and localhost only', () => {
     expect(allowedOrigin('https://homehubb.stefan96larsen.workers.dev')).not.toBeNull()
