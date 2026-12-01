@@ -126,7 +126,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
           {isOwner && (
             <Button wide onClick={() => setFamiliesOpen(true)}>
               <Icon name="people" size={18} />
-              Alle familier
+              Administrér familier
             </Button>
           )}
         </Card>

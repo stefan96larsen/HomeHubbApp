@@ -12,7 +12,7 @@ export interface Family {
   mine: boolean
 }
 
-type Result = { error: string } | { ok: true }
+type Result = { error: string } | { ok: true; note?: string }
 
 /** Is the signed-in person an app owner (public.app_owners, 0025)? False while unknown or offline. */
 export function useIsOwner(userId: string | undefined): boolean {
@@ -54,7 +54,11 @@ export function useFamilies() {
         const res = await callAdmin(body)
         if ('error' in res) return { error: res.error as string }
         await load()
-        return { ok: true }
+        // delete_family: the family is gone, but some accounts could not be deleted (they stay blocked).
+        const left = typeof res.accounts_left === 'number' ? res.accounts_left : 0
+        return left
+          ? { ok: true, note: `Familien er slettet, men ${left === 1 ? 'én konto' : `${left} konti`} kunne ikke slettes. De er spærret.` }
+          : { ok: true }
       } finally {
         setBusy(false)
       }

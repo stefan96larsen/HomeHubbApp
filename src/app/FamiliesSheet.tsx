@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Field, Icon, Sheet } from '../ui'
+import { Button, Card, Field, Icon, NavRow, Sheet } from '../ui'
 import { generatePassword } from './admin'
 import { AdminSheet } from './AdminSheet'
 import { useFamilies, type Family } from './useFamilies'
@@ -16,13 +16,15 @@ export function FamiliesSheet({ meId, onOwnChanged, onClose }: { meId: string; o
   const fam = useFamilies()
   const [view, setView] = useState<View>({ kind: 'list' })
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const { load } = fam
 
   useEffect(() => {
     void load().then(setError)
   }, [load])
 
-  const back = () => {
+  const back = (note?: string) => {
+    setNotice(note ?? null)
     setView({ kind: 'list' })
     void load().then(setError)
   }
@@ -35,7 +37,7 @@ export function FamiliesSheet({ meId, onOwnChanged, onClose }: { meId: string; o
         meId={meId}
         family={family.mine ? undefined : family}
         onChanged={family.mine ? onOwnChanged : () => undefined}
-        onClose={back}
+        onClose={() => back()}
         extra={
           !family.mine && (
             <Button variant="danger" wide onClick={() => setView({ kind: 'delete', id: family.id })}>
@@ -77,29 +79,28 @@ export function FamiliesSheet({ meId, onOwnChanged, onClose }: { meId: string; o
     >
       {error && <p className="error small">{error}</p>}
       {!fam.families && !error && <p className="muted small">Henter…</p>}
-      <ul className="app-admin-list">
+      {notice && (
+        <p className="muted small" role="status">
+          {notice}
+        </p>
+      )}
+      <Card title="Alle familier" flush>
         {fam.families?.map((f) => (
-          <li key={f.id}>
-            <button type="button" className="app-admin-row" onClick={() => setView({ kind: 'family', id: f.id })}>
-              <Icon name="people" size={22} />
-              <span className="spacer">
-                <b>
-                  {f.name}
-                  {f.mine && <span className="muted small"> (din familie)</span>}
-                </b>
-                <span className="muted small">{f.members === 1 ? '1 person' : `${f.members} personer`}</span>
-              </span>
-              <Icon name="chevron-right" size={16} />
-            </button>
-          </li>
+          <NavRow
+            key={f.id}
+            icon="people"
+            label={f.mine ? `${f.name} (din familie)` : f.name}
+            value={f.members === 1 ? '1 person' : `${f.members} personer`}
+            onClick={() => setView({ kind: 'family', id: f.id })}
+          />
         ))}
-      </ul>
-      <p className="muted tiny">Du ser kun familiernes navne, personer og logins, ikke deres lister, madplaner eller forbrug.</p>
+      </Card>
+      <p className="muted tiny">Homie viser dig kun familiernes navne, personer og logins, ikke deres lister, madplaner eller forbrug.</p>
     </Sheet>
   )
 }
 
-function CreateSheet({ fam, onDone, onBack }: { fam: Families; onDone: () => void; onBack: () => void }) {
+function CreateSheet({ fam, onDone, onBack }: { fam: Families; onDone: (note?: string) => void; onBack: () => void }) {
   const [family, setFamily] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -120,7 +121,7 @@ function CreateSheet({ fam, onDone, onBack }: { fam: Families; onDone: () => voi
           onClick={() =>
             void fam.create(family, name, email, password).then((r) => {
               if ('error' in r) setError(r.error)
-              else onDone()
+              else onDone(`${family.trim()} er oprettet. Giv ${name.trim()} e-mail og adgangskode.`)
             })
           }
         >
@@ -161,7 +162,17 @@ function CreateSheet({ fam, onDone, onBack }: { fam: Families; onDone: () => voi
   )
 }
 
-function DeleteSheet({ family, fam, onDone, onBack }: { family: Family; fam: Families; onDone: () => void; onBack: () => void }) {
+function DeleteSheet({
+  family,
+  fam,
+  onDone,
+  onBack,
+}: {
+  family: Family
+  fam: Families
+  onDone: (note?: string) => void
+  onBack: () => void
+}) {
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
   const matches = typed.trim().toLocaleLowerCase('da') === family.name.trim().toLocaleLowerCase('da')
@@ -179,7 +190,7 @@ function DeleteSheet({ family, fam, onDone, onBack }: { family: Family; fam: Fam
           onClick={() =>
             void fam.remove(family.id, typed).then((r) => {
               if ('error' in r) setError(r.error)
-              else onDone()
+              else onDone(r.note ?? `${family.name} er slettet.`)
             })
           }
         >
