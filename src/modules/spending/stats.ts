@@ -10,12 +10,20 @@ import type { SpendingReceipt } from './types'
 
 type Receipts = readonly Pick<SpendingReceipt, 'bought_on' | 'total_ore'>[]
 
-/** The first day with a receipt (YYYY-MM-DD), or null. */
+/** A lone receipt this long before the next one (an old warranty receipt, a mistyped date) is not where scanning began. */
+const LONE_GAP_DAYS = 21
+
+/**
+ * The day the family started scanning (YYYY-MM-DD), or null: the first receipt followed by another
+ * within three weeks, so one stray old receipt doesn't turn empty months into "normal" ones.
+ */
 export function firstDay(receipts: Receipts): string | null {
-  let first: string | null = null
-  for (const r of receipts) if (first === null || r.bought_on < first) first = r.bought_on
-  return first
+  const days = [...new Set(receipts.map((r) => r.bought_on))].sort()
+  for (let i = 0; i < days.length - 1; i++) if (gapDays(days[i], days[i + 1]) <= LONE_GAP_DAYS) return days[i]
+  return days[days.length - 1] ?? null
 }
+
+const gapDays = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000)
 
 function sumIn(receipts: Receipts, start: Date, end: Date): number {
   const a = isoDay(start)
@@ -28,6 +36,7 @@ function sumIn(receipts: Receipts, start: Date, end: Date): number {
 const monday = (d: Date) => addDays(d, -((d.getDay() + 6) % 7))
 const monthStart = (d: Date, back = 0) => new Date(d.getFullYear(), d.getMonth() - back, 1)
 const DAY = 86_400_000
+const daysIn = (d: Date) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
 const daysFrom = (a: string, b: Date) =>
   Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.parse(`${a}T00:00:00Z`)) / DAY)
 
@@ -52,8 +61,11 @@ export interface Bar {
   covered: boolean
 }
 
+/** Seven bars fit a phone with every bar a full tap target (≥ 44 px). */
+export const MAX_BARS = 7
+
 /** The last weeks (at most `max`), from the week of the first receipt; oldest first. */
-export function weekBars(receipts: Receipts, today: Date, max = 12): Bar[] {
+export function weekBars(receipts: Receipts, today: Date, max = MAX_BARS): Bar[] {
   const first = firstDay(receipts)
   if (!first) return []
   const now = monday(today)
@@ -75,7 +87,7 @@ export function weekBars(receipts: Receipts, today: Date, max = 12): Bar[] {
 }
 
 /** The last months (at most `max`), from the month of the first receipt; oldest first. */
-export function monthBars(receipts: Receipts, today: Date, max = 12): Bar[] {
+export function monthBars(receipts: Receipts, today: Date, max = MAX_BARS): Bar[] {
   const first = firstDay(receipts)
   if (!first) return []
   const f = new Date(`${first}T12:00:00`)
@@ -135,10 +147,12 @@ export function monthPace(receipts: Receipts, today: Date): Pace {
   if (!months.length) return { spent, typicalByNow: null, typicalMonth: null, forecast: null }
   let byNow = 0
   let total = 0
+  // "By now" = as far through each normal month as we are through this one (28 Feb ≙ 31 Jan).
+  const share = today.getDate() / daysIn(today)
   for (const m of months) {
     const end = new Date(m.getFullYear(), m.getMonth() + 1, 1)
-    const sameDay = new Date(m.getFullYear(), m.getMonth(), today.getDate() + 1)
-    byNow += sumIn(receipts, m, sameDay < end ? sameDay : end)
+    const cut = Math.min(daysIn(m), Math.max(1, Math.round(share * daysIn(m))))
+    byNow += sumIn(receipts, m, new Date(m.getFullYear(), m.getMonth(), cut + 1))
     total += sumIn(receipts, m, end)
   }
   const typicalByNow = Math.round(byNow / months.length)
@@ -157,15 +171,18 @@ type FullReceipt = Pick<SpendingReceipt, 'bought_on' | 'total_ore' | 'lines'>
 function categoryShares(receipts: readonly FullReceipt[], names: Map<string, string>, from: string, to: string) {
   const byCat = new Map<string, number>()
   let total = 0
+  let receiptsTotal = 0
   for (const r of receipts) {
     if (r.bought_on < from || r.bought_on >= to) continue
+    receiptsTotal += r.total_ore
     for (const l of r.lines) {
       if (l.amount_ore <= 0) continue
       total += l.amount_ore
       if (l.category_id && names.has(l.category_id)) byCat.set(l.category_id, (byCat.get(l.category_id) ?? 0) + l.amount_ore)
     }
   }
-  return { byCat, total }
+  // Receipts saved as a total only have no lines: shares from the few with lines would mislead.
+  return { byCat, total, covered: receiptsTotal > 0 && total >= MIN_LINE_COVERAGE * receiptsTotal }
 }
 
 export interface CategoryDeltas {
@@ -176,6 +193,8 @@ export interface CategoryDeltas {
 }
 
 const MIN_DELTA = 15
+/** At least this part of the receipts' totals must be read as lines before shares are compared. */
+const MIN_LINE_COVERAGE = 0.7
 
 /**
  * Each category's share of the shopping in `range`, compared with its share in the normal month
@@ -194,7 +213,7 @@ export function categoryDeltas(
   const names = new Map(categories.map((c) => [c.id, c.name]))
   const normal = categoryShares(receipts, names, isoDay(months[months.length - 1]), isoDay(monthStart(today)))
   const now = categoryShares(inRange, names, range.start, range.end)
-  if (!normal.total || !now.total) return none
+  if (!normal.covered || !now.covered) return none
 
   const deltas = new Map<string, number>()
   let best: [string, number] | null = null
@@ -228,7 +247,7 @@ export interface StoreBasket {
   avg_ore: number
 }
 
-/** Average basket per store in a range, for stores visited at least twice; most visited first. */
+/** Average basket per store in a range, for stores visited at least twice; most visited first. Grouped by name, so a receipt matched to a store and one that wasn't still count as one store. */
 export function storeBaskets(
   receipts: readonly Pick<SpendingReceipt, 'bought_on' | 'total_ore' | 'store_id' | 'store_name'>[],
   range: Range,
@@ -237,7 +256,7 @@ export function storeBaskets(
   for (const r of receipts) {
     const name = r.store_name?.trim()
     if (!name || r.bought_on < range.start || r.bought_on >= range.end) continue
-    const key = r.store_id ?? name.toLocaleLowerCase('da')
+    const key = name.toLocaleLowerCase('da')
     const s = by.get(key) ?? { name, trips: 0, ore: 0 }
     s.trips += 1
     s.ore += r.total_ore
@@ -248,6 +267,11 @@ export function storeBaskets(
     .sort((a, b) => b.trips - a.trips || a.name.localeCompare(b.name, 'da'))
     .slice(0, 5)
     .map((s) => ({ name: s.name, trips: s.trips, avg_ore: Math.round(s.ore / s.trips) }))
+}
+
+/** The stores card outside År: the last three calendar months (this one included). */
+export function storeWindow(today: Date): Range {
+  return { start: isoDay(monthStart(today, 2)), end: '9999-12-31' }
 }
 
 export const WEEKDAYS = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'] as const
@@ -293,7 +317,6 @@ export function readiness(
   const first = firstDay(receipts)
   const weeks = first ? Math.floor(daysFrom(first, today) / 7) : 0
   const months = fullMonths(receipts, today).length
-  const everything = { start: '0000-01-01', end: '9999-12-31' }
   return {
     weeks,
     steps: [
@@ -302,7 +325,7 @@ export function readiness(
       { label: 'Kategorier mod en normal måned', ready: months >= 2, when: 'Efter 2 hele måneder' },
       {
         label: 'Gennemsnitlig kurv pr. butik',
-        ready: storeBaskets(receipts, everything).length > 0,
+        ready: storeBaskets(receipts, storeWindow(today)).length > 0,
         when: 'Når I har handlet samme sted 2 gange',
       },
       { label: 'Hvornår I handler', ready: weekdays(receipts, today) !== null, when: 'Efter ca. 4 uger og 12 ture' },

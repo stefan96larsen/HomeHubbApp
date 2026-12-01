@@ -51,8 +51,12 @@ describe('weekBars', () => {
       ['Denne uge', 50, true, true],
     ])
   })
-  it('shows at most twelve weeks', () => {
-    expect(weekBars([receipt('2025-01-01', 1)], day('2026-12-03'))).toHaveLength(12)
+  it('shows at most seven weeks (each bar a full tap target)', () => {
+    expect(weekBars([receipt('2025-01-01', 1)], day('2026-12-03'))).toHaveLength(7)
+  })
+  it('ignores a lone old receipt when finding where scanning began', () => {
+    const r = [receipt('2026-03-10', 99), receipt('2026-11-18', 300), receipt('2026-11-25', 200)]
+    expect(weekBars(r, day('2026-12-03')).map((b) => b.label)).toEqual(['Uge 47', 'Uge 48', 'Denne uge'])
   })
   it('is empty without receipts', () => {
     expect(weekBars([], day('2026-12-03'))).toEqual([])
@@ -102,6 +106,19 @@ describe('monthPace', () => {
     expect(p.typicalMonth).toBe(400_000) // (4000 + 4000) / 2
     expect(p.forecast).toBe(400_000)
   })
+  it('compares the last day of February with whole normal months', () => {
+    const r = [
+      receipt('2026-11-30', 1),
+      receipt('2026-12-01', 1000),
+      receipt('2026-12-31', 1000),
+      receipt('2027-01-01', 1000),
+      receipt('2027-01-31', 1000),
+      receipt('2027-02-14', 1500),
+    ]
+    const p = monthPace(r, day('2027-02-28'))
+    expect(p.typicalByNow).toBe(200_000)
+    expect(p.forecast).toBe(p.spent)
+  })
   it('never forecasts less than already spent', () => {
     const r = [receipt('2026-10-20', 100), receipt('2026-11-02', 1000), receipt('2026-12-02', 5000)]
     expect(monthPace(r, day('2026-12-03')).forecast).toBe(500_000)
@@ -138,6 +155,11 @@ describe('categoryDeltas', () => {
     expect(Object.fromEntries(r.deltas)).toEqual({ mejeri: 15, frugt: -15 }) // 57.5 % vs 50 %
     expect(r.insight).toEqual({ name: 'Mejeri', pct: 15, top: ['ost', 'mælk'] })
   })
+  it('stays quiet when most receipts were saved as a total only', () => {
+    const totalsOnly = december.map((r, i) => (i === 0 ? r : { ...r, lines: [] }))
+    const r = categoryDeltas([...normalMonth('2026-10'), ...normalMonth('2026-11'), ...totalsOnly], cats, range, day('2026-12-05'))
+    expect(r).toEqual({ deltas: new Map(), insight: null })
+  })
   it('stays quiet with less than two full months or few receipts', () => {
     expect(categoryDeltas([...normalMonth('2026-11'), ...december], cats, range, day('2026-12-05')).deltas.size).toBe(0)
     const few = categoryDeltas(
@@ -155,7 +177,7 @@ describe('storeBaskets', () => {
     const r = [
       receipt('2026-11-02', 200, { store_name: 'Netto' }),
       receipt('2026-11-09', 300, { store_name: 'netto ' }),
-      receipt('2026-11-10', 400, { store_name: 'Netto' }),
+      receipt('2026-11-10', 400, { store_name: 'Netto', store_id: 's1' }), // matched to the store: still Netto
       receipt('2026-11-11', 500, { store_name: 'Meny', store_id: 's2' }),
       receipt('2026-11-12', 300, { store_name: 'Meny', store_id: 's2' }),
       receipt('2026-11-13', 999, { store_name: 'Rema 1000' }),

@@ -8,7 +8,7 @@ import { CaptureSheet, MAX_PHOTOS } from './CaptureSheet'
 import { scanReceipt } from '../../core/image'
 import { LearningCard, PaceLine, StoresCard, TrendCard, WeekdaysCard } from './Insights'
 import { isoDay, periodRange, previousToDate, summarise, totalIn, type PeriodKind } from './periods'
-import { categoryDeltas, monthBars, monthPace, readiness, storeBaskets, weekBars, weekdays } from './stats'
+import { categoryDeltas, monthBars, monthPace, readiness, storeBaskets, storeWindow, weekBars, weekdays } from './stats'
 import { formatKr } from './receipt'
 import { ReceiptRow } from './ReceiptRow'
 import { ReceiptSheet } from './ReceiptSheet'
@@ -90,10 +90,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
       trend: kind === 'year' ? monthBars(shown, now) : weekBars(shown, now),
       deltas: kind === 'year' ? null : categoryDeltas(shown, s.categories, r, now),
       // A store needs a few trips to say anything: the last three months, or the whole year in År.
-      stores: storeBaskets(
-        shown,
-        kind === 'year' ? r : { start: isoDay(new Date(now.getFullYear(), now.getMonth() - 2, 1)), end: '9999-12-31' },
-      ),
+      stores: storeBaskets(shown, kind === 'year' ? r : storeWindow(now)),
       days: weekdays(shown, now),
       learning: readiness(shown, now),
     }

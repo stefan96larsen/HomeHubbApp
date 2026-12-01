@@ -36,9 +36,11 @@ export function TrendCard({ title, bars }: { title: string; bars: Bar[] }) {
     ? ''
     : selected.partial
       ? `${selected.label} indtil nu: ${kr(selected.ore)}`
-      : average !== null && selected.covered
-        ? `${capital(selected.label)}: ${kr(selected.ore)} · ${kr(Math.abs(selected.ore - average))} ${selected.ore >= average ? 'over' : 'under'} snit`
-        : `${capital(selected.label)}: ${kr(selected.ore)}`
+      : !selected.covered
+        ? `${capital(selected.label)}: ${kr(selected.ore)} (før I scannede alt)`
+        : average !== null
+          ? `${capital(selected.label)}: ${kr(selected.ore)} · ${kr(Math.abs(selected.ore - average))} ${selected.ore >= average ? 'over' : 'under'} snit`
+          : `${capital(selected.label)}: ${kr(selected.ore)}`
   return (
     <Card title={title}>
       <p className="spending-info" aria-live="polite">
@@ -46,7 +48,14 @@ export function TrendCard({ title, bars }: { title: string; bars: Bar[] }) {
       </p>
       <Bars
         label={title}
-        bars={bars.map((b) => ({ key: b.key, label: capital(b.label), short: b.short, value: b.ore, faded: b.partial }))}
+        bars={bars.map((b) => ({
+          key: b.key,
+          label: b.partial ? `${b.label} indtil nu` : b.covered ? capital(b.label) : `${capital(b.label)}, ikke alt scannet`,
+          short: b.short,
+          value: b.ore,
+          // Not over yet, or begun before the first receipt: drawn lighter, as the bar is too small.
+          faded: b.partial || !b.covered,
+        }))}
         selected={selected?.key ?? null}
         onSelect={setPicked}
         format={kr}
