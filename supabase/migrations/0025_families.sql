@@ -27,7 +27,7 @@ grant select on public.app_owners to service_role;
 
 -- The owner (the same account 0016 made the first admin).
 insert into public.app_owners (user_id)
-select u.id from auth.users u where u.id = '23c4600a-4ec6-4fb2-a431-a79738ec67c7'
+select u.id from auth.users u where u.id = '23c4600a-4ec6-4fb2-a431-a79738ec67c7' -- gitleaks:allow (a user id, not a key)
 on conflict (user_id) do nothing;
 
 create function private.is_app_owner()
