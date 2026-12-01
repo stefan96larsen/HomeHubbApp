@@ -106,30 +106,58 @@ function CreateSheet({ fam, onDone, onBack }: { fam: Families; onDone: (note?: s
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState(() => generatePassword())
   const [error, setError] = useState<string | null>(null)
+  // After creating: what was actually sent, so the owner can pass it on (it can't be shown again later).
+  const [created, setCreated] = useState<{ family: string; name: string; email: string; password: string } | null>(null)
+
+  if (created) {
+    return (
+      <Sheet
+        title="Familien er oprettet"
+        closeLabel="Færdig"
+        onClose={() => onDone(`${created.family} er oprettet.`)}
+        footer={
+          <Button variant="primary" wide onClick={() => onDone(`${created.family} er oprettet.`)}>
+            Færdig
+          </Button>
+        }
+      >
+        <div className="app-admin-form">
+          <p>
+            Giv <b>{created.name}</b> disse oplysninger. Adgangskoden vises ikke igen, men du kan altid sætte en ny.
+          </p>
+          <Field label="E-mail" value={created.email} readOnly />
+          <Field label="Adgangskode" value={created.password} readOnly />
+          <p className="muted tiny">Som administrator kan {created.name} selv tilføje resten af familien under Indstillinger.</p>
+        </div>
+      </Sheet>
+    )
+  }
 
   return (
     <Sheet
       title="Opret familie"
       tall
       closeLabel="Annuller"
+      locked={fam.busy}
       onClose={onBack}
       footer={
         <Button
           variant="primary"
           wide
           disabled={fam.busy || !family.trim() || !name.trim() || !email.trim() || password.length < 8}
-          onClick={() =>
+          onClick={() => {
+            const sent = { family: family.trim(), name: name.trim(), email: email.trim().toLowerCase(), password }
             void fam.create(family, name, email, password).then((r) => {
               if ('error' in r) setError(r.error)
-              else onDone(`${family.trim()} er oprettet. Giv ${name.trim()} e-mail og adgangskode.`)
+              else setCreated(sent)
             })
-          }
+          }}
         >
           {fam.busy ? 'Opretter…' : 'Opret familie'}
         </Button>
       }
     >
-      <div className="app-admin-form">
+      <fieldset className="app-admin-form app-fieldset" disabled={fam.busy}>
         <Field label="Familiens navn" value={family} maxLength={80} onChange={(e) => setFamily(e.target.value)} autoFocus />
         <p className="muted tiny">Familien får de faste kategorier og butikker. Resten starter tomt.</p>
         <Field label="Første person (bliver administrator)" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
@@ -153,11 +181,8 @@ function CreateSheet({ fam, onDone, onBack }: { fam: Families; onDone: (note?: s
             Lav en ny
           </Button>
         </div>
-        <p className="muted tiny">
-          Giv personen e-mail og adgangskode. Som administrator kan de selv tilføje resten af familien under Indstillinger.
-        </p>
         {error && <p className="error small">{error}</p>}
-      </div>
+      </fieldset>
     </Sheet>
   )
 }
@@ -181,6 +206,7 @@ function DeleteSheet({
     <Sheet
       title="Slet familie"
       closeLabel="Annuller"
+      locked={fam.busy}
       onClose={onBack}
       footer={
         <Button

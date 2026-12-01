@@ -43,7 +43,8 @@ export function AdminSheet({
         key={`person-${person.user_id}`}
         person={person}
         isMe={person.user_id === meId}
-        canRename={!family}
+        // RLS lets you rename yourself, and family admins rename their own family (not another family).
+        canRename={!family && (person.user_id === meId || members.find((m) => m.user_id === meId)?.role === 'admin')}
         admin={admin}
         onChanged={onChanged}
         onBack={() => setView({ kind: 'list' })}
