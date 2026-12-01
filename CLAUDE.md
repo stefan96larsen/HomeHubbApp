@@ -1,7 +1,7 @@
 # Homie (technical name: homehubb) — agent brief
 
 Audience: agents only; there is no README. Read with `docs/ARCHITECTURE.md` (folders, layers, module contract, RLS
-template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Rebrand work: follow `docs/HOMIE-PLAN.md` phase by phase.
+template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Rebrand work: follow `docs/HOMIE-PLAN.md` phase by phase; several families: `docs/FAMILIES-PLAN.md`.
 Details live in the code and `supabase/migrations/`; this file holds only decisions, invariants and facts the code
 doesn't show.
 
@@ -65,10 +65,14 @@ doesn't show.
 - **Sign-up is invite-only.** Dashboard: public sign-ups off, "Confirm email" off (default SMTP sends nothing, so no
   e-mails ever). DB: `private.handle_new_user` rejects a new auth user unless (a) `admin_log` has a `create` row with that
   e-mail from the last 10 min (written by `admin-users`; only service role can insert) or (b) the e-mail is in
-  `private.allowed_emails` (single-use: consumed on sign-up, 0024); the user joins that row's household. Add people in-app: Settings → Administrér familien.
+  `private.allowed_emails` (single-use: consumed on sign-up on either path, 0025); the user joins that row's household,
+  and an account without a household is refused (0025; there is no "first household" fallback). Add people in-app: Settings → Administrér familien.
   Changing either side of this handshake (the audit-first order in `admin-users` or the trigger) breaks "Tilføj person".
   This is defence in depth, **not** enough on its own: keep public sign-ups off (authorization is by e-mail, so with
   sign-ups on, someone could register an invited/just-logged e-mail first).
+- **Several families (0025):** `public.app_owners` (SQL only) may manage every family through `admin-users`, but sees
+  only names, people and logins of other families; their data stays member-only. Owner actions are logged in
+  `public.owner_log` (survives a deleted family). `admin_create_household` / `admin_delete_household` are server-key only.
 - **members:** the app may update only `display_name` / `color` / `figure_sex` / `birth_year` (column grant; the last two
   pick the toast figure, 0020_member_figure); colours are unique per household (`lower(color)` index); an admin editing
   someone else's profile is logged by `log_profile_edit`; roles change only through `admin-users`.
@@ -127,9 +131,6 @@ doesn't show.
 - [ ] No backups on Free: add a nightly `pg_dump` (GitHub Actions, encrypted, not committed) or move to Pro.
 - [ ] Verify end-to-end on a real iPhone; adjust store layouts in Settings.
 - [ ] Add `CLAUDE_CODE_OAUTH_TOKEN` to turn on AI review.
-- [ ] Next migration (PR #27 review): `handle_new_user` should also consume a matching `private.allowed_emails` row
-      when the admin-log path authorizes the user (today only the invite path consumes it). The list is empty and has no
-      UI (rows are added by SQL only), so no exposure now.
 - Follow-ups: "Mest købt" counts receipt lines, not units; self-service password change for members;
   `meals_save_dish` update-only flag so a stale editor can't recreate a dish deleted elsewhere; optional TOTP MFA
   (required for admins) once more families join.
