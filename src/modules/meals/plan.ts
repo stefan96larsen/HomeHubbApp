@@ -277,15 +277,46 @@ export function diffList(before: ListRow[], after: ListRow[]): ListDiff {
   return diff
 }
 
+/** A contribution still counts while its row is unbought (in `rows`) and is the one it added to (same meal tag and name). */
+const isLive = (c: Contribution, byId: Map<string, Pick<ListRow, 'id' | 'name' | 'meal_tag'>>) => {
+  const row = byId.get(c.id)
+  return row !== undefined && row.meal_tag === c.tag && nameKey(row.name) === c.key
+}
+
 /**
  * Ingredient keys a plan still has on the list: its contributions whose row is unbought and still the one it
  * added to (same meal tag and name). Bought, deleted or renamed rows don't count, so they are never "on the list".
  */
 export function liveKeys(contributions: Contribution[], rows: Pick<ListRow, 'id' | 'name' | 'meal_tag'>[]): string[] {
   const byId = new Map(rows.map((r) => [r.id, r]))
-  const keys = contributions.filter((c) => {
-    const row = byId.get(c.id)
-    return row !== undefined && row.meal_tag === c.tag && nameKey(row.name) === c.key
-  })
-  return [...new Set(keys.map((c) => c.key))]
+  return [...new Set(contributions.filter((c) => isLive(c, byId)).map((c) => c.key))]
+}
+
+/**
+ * Change which of a planned dish's ingredients (name keys) it has on the list. What stays selected is left exactly
+ * as it is on the list (amount, note and category the family may have changed); deselected ones are taken back,
+ * newly selected ones added from `ingredients` (the recipe as it is now).
+ */
+export function reselect(
+  list: ListRow[],
+  contributions: Contribution[],
+  others: Contribution[],
+  ingredients: Ingredient[],
+  wanted: Set<string>,
+  dishName: string,
+  newId: () => string,
+): { list: ListRow[]; contributions: Contribution[] } {
+  const byId = new Map(list.map((r) => [r.id, r]))
+  const keep = contributions.filter((c) => wanted.has(c.key) && isLive(c, byId))
+  const drop = contributions.filter((c) => !keep.includes(c))
+  const kept = new Set(keep.map((c) => c.key))
+  const cleared = removeDish(list, drop, [...others, ...keep])
+  const added = addDish(
+    cleared,
+    ingredients.filter((i) => wanted.has(nameKey(i.name)) && !kept.has(nameKey(i.name))),
+    dishName,
+    [...others, ...keep],
+    newId,
+  )
+  return { list: added.list, contributions: [...keep, ...added.contributions] }
 }

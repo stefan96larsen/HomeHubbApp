@@ -7,7 +7,7 @@ import { load, save } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import type { Category, HistoryEntry } from '../../core/types'
 import { nameKey } from '../../core/amount'
-import { addDish, diffList, liveKeys, MAX_QUANTITY, removeDish, type Contribution, type ListRow } from './plan'
+import { diffList, liveKeys, MAX_QUANTITY, removeDish, reselect, type Contribution, type ListRow } from './plan'
 import type { Dish, DishInput, PlanRow } from './types'
 
 const DISH_COLUMNS =
@@ -377,10 +377,8 @@ export function useMeals(householdId: string, userId: string | null) {
         const history: HistoryEntry[] = hist.error ? [] : hist.data
 
         const others = othersThan(plans, new Set([existing.id]))
-        const cleared = removeDish(list, existing.contributions, others)
-        const wanted = new Set(keys)
-        const recipe = current.ingredients.filter((i) => wanted.has(nameKey(i.name))).map((i) => ({ ...i, name: capitalise(i.name) }))
-        const added = addDish(cleared, recipe, current.name, others, () => crypto.randomUUID())
+        const recipe = current.ingredients.map((i) => ({ ...i, name: capitalise(i.name) }))
+        const added = reselect(list, existing.contributions, others, recipe, new Set(keys), current.name, () => crypto.randomUUID())
         after = [...new Set(added.contributions.map((c) => c.key))]
         const known = new Set(list.map((r) => r.id))
         const guessed = new Map(added.list.filter((r) => !known.has(r.id)).map((r) => [r.id, guessCategory(r.name, categories, history)]))

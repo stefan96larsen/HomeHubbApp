@@ -32,7 +32,9 @@ export function DaySheet({ title, dish, staples, onList, startPicking, onSetList
   const [mode, setMode] = useState<Mode>(startPicking && dish.ingredients.length > 0 ? 'pick' : 'view')
   // Ingredients once each (a recipe can name the same thing twice), in recipe order.
   const keys = [...new Set(dish.ingredients.map((i) => nameKey(i.name)).filter(Boolean))]
+  // On the list in the recipe's order; `onList.size` also counts ingredients renamed or removed in the recipe since.
   const listed = keys.filter((k) => onList.has(k))
+  const listedCount = onList.size
   /** Ticked in "pick": what's on the list now, or (nothing yet) everything that isn't a "Har vi" basic. */
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(listed.length ? listed : keys.filter((k) => staples[k] !== true)))
   const startPick = () => {
@@ -47,7 +49,7 @@ export function DaySheet({ title, dish, staples, onList, startPicking, onSetList
       return next
     })
   const chosen = keys.filter((k) => picked.has(k))
-  const unchanged = chosen.length === listed.length && chosen.every((k) => onList.has(k))
+  const unchanged = chosen.length === listedCount && chosen.every((k) => onList.has(k))
 
   const footer =
     mode === 'confirm' ? (
@@ -62,13 +64,13 @@ export function DaySheet({ title, dish, staples, onList, startPicking, onSetList
       <>
         <Button onClick={() => setMode('view')}>Annuller</Button>
         <span className="spacer" />
-        {chosen.length === 0 && listed.length > 0 ? (
+        {chosen.length === 0 && listedCount > 0 ? (
           <Button variant="danger" onClick={() => onSetList([])}>
             Fjern fra listen
           </Button>
         ) : (
           <Button variant="primary" disabled={chosen.length === 0} onClick={() => (unchanged ? setMode('view') : onSetList(chosen))}>
-            {listed.length ? `Gem (${varer(chosen.length)})` : `Læg ${varer(chosen.length)} på listen`}
+            {listedCount ? `Gem (${varer(chosen.length)})` : `Læg ${varer(chosen.length)} på listen`}
           </Button>
         )}
       </>
@@ -87,8 +89,8 @@ export function DaySheet({ title, dish, staples, onList, startPicking, onSetList
     <Sheet title={title} onClose={onClose} footer={footer}>
       {mode === 'confirm' && (
         <p className="meals-confirm">
-          {listed.length
-            ? `Retten fjernes fra dagen, og dens ${varer(listed.length)} på indkøbslisten fjernes også.`
+          {listedCount
+            ? `Retten fjernes fra dagen, og dens ${varer(listedCount)} på indkøbslisten fjernes også.`
             : 'Retten fjernes fra dagen.'}
         </p>
       )}
@@ -139,15 +141,15 @@ export function DaySheet({ title, dish, staples, onList, startPicking, onSetList
               </Button>
             </div>
           )}
-          {mode === 'view' && dish.ingredients.length > 0 && (
-            <div className={`meals-list-status${listed.length ? ' is-on' : ''}`}>
+          {mode === 'view' && (dish.ingredients.length > 0 || listedCount > 0) && (
+            <div className={`meals-list-status${listedCount ? ' is-on' : ''}`}>
               <span className="meals-list-status__icon">
                 <Icon name="basket" size={20} />
               </span>
-              <span className="spacer">{listed.length ? `${varer(listed.length)} på listen` : 'Ikke på indkøbslisten'}</span>
-              {listed.length ? (
+              <span className="spacer">{listedCount ? `${varer(listedCount)} på listen` : 'Ikke på indkøbslisten'}</span>
+              {listedCount ? (
                 <>
-                  <Button variant="ghost" onClick={startPick}>
+                  <Button variant="ghost" onClick={startPick} disabled={keys.length === 0}>
                     Ret
                   </Button>
                   <Button
