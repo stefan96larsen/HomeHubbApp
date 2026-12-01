@@ -3,7 +3,7 @@ import { useHome } from '../../core/home'
 import { load, save } from '../../core/storage'
 import type { ModuleProps } from '../../core/module'
 import type { ShoppingItem } from '../../core/types'
-import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Toast, celebrate } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Notice, Toast, Toaster, celebrate } from '../../ui'
 import { nameKey } from '../../core/amount'
 import { AddBar } from './AddBar'
 import { AmountSheet } from './AmountSheet'
@@ -36,6 +36,17 @@ const SETTLE_MS = 650
 const SYNC_LABEL_DELAY_MS = 1200
 
 /** true once `on` has been true for `ms` (resets as soon as it turns false). */
+/** `on`, but only after it has held for showMs (turning on) or hideMs (turning off). */
+function useSettledFlag(on: boolean, showMs: number, hideMs: number): boolean {
+  const [shown, setShown] = useState(on)
+  useEffect(() => {
+    if (on === shown) return
+    const t = window.setTimeout(() => setShown(on), on ? showMs : hideMs)
+    return () => window.clearTimeout(t)
+  }, [on, shown, showMs, hideMs])
+  return shown
+}
+
 function useDelayedFlag(on: boolean, ms: number): boolean {
   const [shown, setShown] = useState(false)
   useEffect(() => {
@@ -126,7 +137,11 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   // "x af y i kurven" counts every visible row, settling ones too, so the numbers never flicker mid-tick.
   const listTotal = visible.length
   const inBasket = visible.filter((i) => i.checked).length
-  const showSyncLabel = shop.syncState === 'offline' || showSaving
+  const offline = shop.syncState === 'offline'
+  // In a shop the signal comes and goes: the banner waits a moment both ways, so the list doesn't keep jumping.
+  const showOffline = useSettledFlag(offline, 2000, 4000)
+  // The offline banner explains it in the list; the header keeps only the short "Gemmer…" hint.
+  const showSyncLabel = showSaving && !offline
 
   // The family's most bought items, offered on an empty list ("Plejer I at mangle").
   const usual = useMemo(() => [...shop.history].sort((a, b) => b.use_count - a.use_count).slice(0, 4), [shop.history])
@@ -251,6 +266,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       onAmount={onAmount}
       onEdit={onEdit}
       onDelete={deleteItem}
+      waiting={offline && shop.pendingIds.has(item.id)}
     />
   )
 
@@ -273,16 +289,18 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         <span className="spacer" />
         {showSyncLabel && (
           <span className={`shopping-sync is-${shop.syncState}`}>
-            <Icon name={shop.syncState === 'offline' ? 'cloud-off' : 'cloud'} size={15} />
-            {shop.syncState === 'offline' ? 'Offline' : 'Gemmer…'}
+            <Icon name="cloud" size={15} />
+            Gemmer…
           </span>
         )}
         <p className="shopping-head__count">
-          {listTotal === 0
-            ? 'Intet at købe'
-            : inBasket === 0
-              ? `${listTotal} ${listTotal === 1 ? 'vare' : 'varer'}`
-              : `${inBasket} af ${listTotal}${showSyncLabel ? '' : ' i kurven'}`}
+          {!shop.loaded
+            ? ''
+            : listTotal === 0
+              ? 'Intet at købe'
+              : inBasket === 0
+                ? `${listTotal} ${listTotal === 1 ? 'vare' : 'varer'}`
+                : `${inBasket} af ${listTotal}${showSyncLabel ? '' : ' i kurven'}`}
         </p>
       </div>
       {/* Always there while the list has items, so the rows never jump when the first one is ticked. */}
@@ -293,7 +311,27 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       )}
 
       <main className="shopping-list">
-        {!shop.loaded && <EmptyState title="Henter listen…" />}
+        {showOffline && (
+          <div className="shopping-offline">
+            <Notice
+              title={
+                <>
+                  <Icon name="cloud-off" size={16} /> Ingen forbindelse
+                </>
+              }
+            >
+              Bare kryds af. Det sendes til de andre, så snart der er signal igen.
+            </Notice>
+          </div>
+        )}
+        {!shop.loaded &&
+          (offline ? (
+            <EmptyState mascot="sover" title="Ingen forbindelse">
+              Listen hentes, så snart der er signal.
+            </EmptyState>
+          ) : (
+            <Toaster mode="loading" caption="Rister listen…" />
+          ))}
         {shop.loaded && sections.length === 0 && bought.length === 0 && (
           <EmptyState
             mascot="sover"

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Chips, EmptyState, FullScreen, Icon, IconButton, Sheet } from '../../ui'
+import { Button, Chips, FullScreen, Icon, IconButton, Notice, Sheet, Toaster } from '../../ui'
 import { NO_CARD } from './cards'
 import type { PaymentCard } from './types'
 
@@ -45,19 +45,17 @@ export function CaptureSheet({ photos, reading, error, onAddPhoto, onRemovePhoto
       >
         {reading ? (
           <div className="spending-reading">
-            <EmptyState icon="receipt" title="Læser kvitteringen…">
-              Det tager typisk 5–15 sekunder.
-            </EmptyState>
+            <Toaster mode="loading" caption="Læser kvitteringen…" />
+            <p className="muted small">Det tager typisk 5–15 sekunder.</p>
           </div>
         ) : (
           <>
             {error && (
-              <p className="spending-warning" role="alert">
-                <span className="spending-warning__icon">
-                  <Icon name="alert" size={16} />
-                </span>
-                {error}
-              </p>
+              <div className="spending-oops">
+                <Notice mood="braendt" title="Ups, den blev lidt for brun" alert>
+                  {error}
+                </Notice>
+              </div>
             )}
             <div className="spending-photos">
               {photos.map((src, i) => (

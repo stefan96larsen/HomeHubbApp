@@ -60,6 +60,8 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | Crumbs from a ticked check         | `<Burst />` inside a `position: relative` check                                     |
 | Empty screen with the toast        | `<EmptyState mascot="sover" title extra>` (`extra` = suggestions below)             |
 | The pot (Madplan's "I aften")      | `<Pot size>`                                                                        |
+| A calm notice with the toast       | `<Notice mood title alert>` (no signal, a failed read)                              |
+| Loading with the toaster           | `<Toaster mode="loading" caption="Rister…">`                                        |
 | Nothing to show / loading          | `<EmptyState icon title>`                                                           |
 | Work that takes several seconds    | `<ProgressSteps label steps>` (ticked / current / next steps)                       |
 | Member colour choices              | `MEMBER_COLORS`                                                                     |

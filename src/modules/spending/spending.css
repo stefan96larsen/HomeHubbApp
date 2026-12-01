@@ -211,12 +211,14 @@
   font-weight: 600;
 }
 .spending-reading {
-  animation: spending-pulse 1.6s ease-in-out infinite;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.25rem;
+  padding: 0 0 0.5rem;
 }
-@keyframes spending-pulse {
-  50% {
-    opacity: 0.55;
-  }
+.spending-oops {
+  margin-bottom: 0.75rem;
 }
 
 /* ---------- receipt sheet ---------- */

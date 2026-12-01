@@ -462,6 +462,15 @@ export function useShopping(householdId: string | null, userId: string | null) {
 
   const sortedFavorites = useMemo(() => sortFavorites(favorites), [favorites])
 
+  const pendingIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const op of queue) {
+      if (op.kind === 'insert') ids.add(op.item.id)
+      else if (op.kind === 'update') ids.add(op.id)
+    }
+    return ids
+  }, [queue])
+
   const syncState: SyncState = !online ? 'offline' : queue.length > 0 || flushing ? 'syncing' : 'synced'
 
   return {
@@ -474,6 +483,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
     favorites: sortedFavorites,
     syncState,
     pendingCount: queue.length,
+    /** Rows with a change not yet saved (shown as "Venter" while offline). */
+    pendingIds,
     addItem,
     toggleItem,
     updateItem,

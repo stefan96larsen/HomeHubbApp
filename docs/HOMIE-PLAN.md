@@ -73,8 +73,8 @@ review agent, Copilot once, merge when green). Tick a phase off here in the PR t
 5. ✅ **Små øjeblikke i listen** (M) — greeting ("God aften, <navn>"), "x af y i kurven" bar, icons on the
    section chips, sleeping toast + "Plejer I at mangle" (top `item_history`) on the empty list,
    friendlier copy ("Hvad mangler vi?"), Madplan "I aften" card with the pot.
-6. **Indlæsning og fejl** (M) — `Toaster` on start/loading/pull-to-refresh/receipt reading, offline
-   banner ("Ingen forbindelse", pending rows "Venter"), burnt-toast error sheet, tap your own toast to wave.
+6. ✅ **Indlæsning og fejl** (M) — `Toaster` on start/loading/pull-to-refresh/receipt reading, offline
+   banner ("Ingen forbindelse", pending rows "Venter"), burnt-toast error sheet, tap your own toast to wave. (Built: splash, list loading, receipt reading, offline banner + "Venter på signal" rows, burnt toast on a failed receipt read, wave in Din figur. Pull-to-refresh keeps its small spinner: a toaster there would push the list.)
 7. **Hvem handler nu + højtidspynt** (S) — "Mama-Toast handler" pill from recent ticks; `holiday()` hats,
    per-phone toggle.
 8. **Forbrug v1** (L) — month total vs last month + pace forecast, weekly bars with average, categories vs

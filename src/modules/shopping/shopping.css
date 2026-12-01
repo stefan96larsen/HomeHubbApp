@@ -20,9 +20,6 @@
   gap: 0.3rem;
   font-size: var(--text-label);
 }
-.shopping-sync.is-offline {
-  color: var(--warn);
-}
 
 /* ---------- list (inset grouped) ---------- */
 .shopping-list {
@@ -516,4 +513,15 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.4rem;
+}
+
+/* ---------- Loading and no signal ---------- */
+.shopping-offline {
+  margin: 0.25rem 0 0.75rem;
+}
+.shopping-item__waiting {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-left: 0.35rem;
+  color: var(--muted);
 }
