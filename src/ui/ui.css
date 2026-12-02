@@ -1250,7 +1250,7 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   justify-content: center;
   overflow: hidden;
 }
-.ui-ptr__indicator.is-settling {
+.ui-ptr__indicator[data-settling] {
   transition: height 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ui-ptr__figure {
@@ -1259,7 +1259,7 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   opacity: 0;
   transform-origin: 50% 100%;
 }
-.ui-ptr__indicator.is-settling .ui-ptr__figure {
+.ui-ptr__indicator[data-settling] .ui-ptr__figure {
   transition:
     transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.25s ease;

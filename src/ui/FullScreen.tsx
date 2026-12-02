@@ -57,11 +57,10 @@ export function FullScreen({ title, onClose, children, headerExtra, footer, clos
     // instead of the recipe. Hidden layers keep their scroll position and come back as they were.
     const hidden: { el: HTMLElement; visibility: string }[] = []
     const hideTimer = window.setTimeout(() => {
-      for (const el of Array.from(document.body.children)) {
-        if (el instanceof HTMLElement && el !== root && el.inert) {
-          hidden.push({ el, visibility: el.style.visibility })
-          el.style.visibility = 'hidden'
-        }
+      // Only what this layer made inert: a layer underneath restores its own, whatever order they close in.
+      for (const el of madeInert) {
+        hidden.push({ el, visibility: el.style.visibility })
+        el.style.visibility = 'hidden'
       }
     }, HIDE_AFTER_MS)
 

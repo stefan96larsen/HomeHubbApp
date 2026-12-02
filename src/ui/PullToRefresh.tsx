@@ -70,7 +70,8 @@ export function PullToRefresh({ onRefresh, children }: Props) {
       const el = indicatorRef.current
       const fig = figureRef.current
       if (!el || !fig) return
-      el.classList.toggle('is-settling', settle)
+      // A data attribute, not a class: React rewrites className on every phase change and would drop it.
+      el.toggleAttribute('data-settling', settle)
       const p = Math.min(1, h / TRIGGER)
       el.style.height = `${h}px`
       fig.style.opacity = String(Math.min(1, p * 1.4))
@@ -114,7 +115,6 @@ export function PullToRefresh({ onRefresh, children }: Props) {
     }
 
     const onEnd = (e: TouchEvent) => {
-      if (!start.current) return
       // A cancelled touch (call, system gesture) abandons the pull instead of committing it.
       const pulled = pulling.current && e.type === 'touchend' ? distance.current : 0
       const wasPulling = pulling.current
@@ -125,7 +125,14 @@ export function PullToRefresh({ onRefresh, children }: Props) {
         cancelAnimationFrame(frame)
         frame = 0
       }
-      if (!wasPulling) return
+      if (!wasPulling) {
+        // A pull whose touchend never arrived (its element left the page mid-gesture) is closed by the next touch.
+        if (!locked.current && phaseRef.current !== 'idle') {
+          paint(0, true)
+          go('idle')
+        }
+        return
+      }
       if (pulled < TRIGGER) {
         paint(0, true)
         go('idle')
