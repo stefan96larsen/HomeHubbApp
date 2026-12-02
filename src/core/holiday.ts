@@ -1,21 +1,13 @@
 import { useSyncExternalStore } from 'react'
 
-// Højtidspynt (docs/HOMIE-PLAN.md phase 7): a Santa hat on every toast in December and a seasonal
-// greeting on a few days. Per phone, on by default, and like the theme it survives signing out
+// Højtidspynt (docs/HOMIE-PLAN.md phase 7): a Santa hat on every toast in December. Per phone, on by default, and like the theme it survives signing out
 // (an 'hh-' key, not the cleared 'homehubb:' cache).
 
 export type Hat = 'nissehue'
 
 /** The decoration for a date (the phone's local calendar), whether or not it is turned on. */
-export function holiday(now: Date): { hat: Hat | null; greeting: string | null } {
-  const month = now.getMonth()
-  const day = now.getDate()
-  const december = month === 11
-  let greeting: string | null = null
-  if (december && day <= 23) greeting = 'Glædelig december'
-  else if (december && day <= 26) greeting = 'Glædelig jul'
-  else if ((december && day === 31) || (month === 0 && day === 1)) greeting = 'Godt nytår'
-  return { hat: december ? 'nissehue' : null, greeting }
+export function holiday(now: Date): { hat: Hat | null } {
+  return { hat: now.getMonth() === 11 ? 'nissehue' : null }
 }
 
 const KEY = 'hh-decor'

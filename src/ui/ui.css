@@ -1242,31 +1242,59 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   font-family: inherit;
 }
 
-/* Pull down to refresh */
+/* Pull down to refresh: the height and the toast's size/opacity follow the finger (set from PullToRefresh). */
 .ui-ptr__indicator {
+  height: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   overflow: hidden;
-  color: var(--muted);
+}
+.ui-ptr__indicator[data-settling] {
+  transition: height 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ui-ptr__figure {
+  display: block;
+  padding-bottom: 0.4rem;
+  opacity: 0;
+  transform-origin: 50% 100%;
+}
+.ui-ptr__indicator[data-settling] .ui-ptr__figure {
   transition:
-    height 0.2s ease,
-    opacity 0.2s ease;
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
 }
-.ui-ptr__indicator.is-ready,
-.ui-ptr__indicator.is-busy {
-  color: var(--accent);
+/* Awake: a small hop when letting go will refresh. */
+.ui-ptr__indicator.is-ready .ui-mascot {
+  animation: ui-ptr-wake 0.32s var(--ease);
 }
-.ui-ptr__icon {
-  display: inline-flex;
-  padding-bottom: 0.6rem;
-  transition: transform 0.15s ease;
+.ui-ptr__indicator.is-busy .ui-mascot {
+  animation: ui-ptr-bob 0.9s ease-in-out infinite;
 }
-.ui-ptr__indicator.is-busy .ui-ptr__icon {
-  animation: ui-spin 0.8s linear infinite;
+.ui-ptr__indicator.is-done .ui-mascot {
+  animation: ui-ptr-cheer 0.38s cubic-bezier(0.25, 0.9, 0.35, 1);
 }
-.ui-ptr__indicator.is-pulling {
-  transition: none; /* follow the finger; animate only when letting go */
+@keyframes ui-ptr-wake {
+  50% {
+    transform: translateY(-4px) scale(1.08);
+  }
+}
+@keyframes ui-ptr-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  25% {
+    transform: translateY(-4px) rotate(-4deg);
+  }
+  75% {
+    transform: translateY(-4px) rotate(4deg);
+  }
+}
+@keyframes ui-ptr-cheer {
+  45% {
+    transform: translateY(-9px) scale(1.06);
+  }
 }
 /* ---------- progress steps (long-running work) ---------- */
 .ui-steps ol {
@@ -1348,11 +1376,7 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ui-ptr__indicator,
-  .ui-ptr__icon {
-    transition: none;
-  }
-  .ui-ptr__indicator.is-busy .ui-ptr__icon {
-    animation-duration: 2s;
+  .ui-ptr__indicator .ui-mascot {
+    animation: none !important;
   }
 }

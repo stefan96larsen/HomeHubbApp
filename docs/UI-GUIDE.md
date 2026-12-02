@@ -82,6 +82,15 @@ Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles
 - **No inline `style=`** outside the kit.
 - Spacing/shape via tokens: `--page-x`, `--radius`, `--radius-sm`, `--tap`, `--safe-top`, `--safe-bottom`, `--ease`.
 
+### Top edge on iPhone
+
+Since iOS 26 a Home Screen app gets a soft system blur ("scroll edge effect") over its top ~40 pt. WebKit replaces it
+with a solid fill only when the top centre of the page is a `position: sticky/fixed`, full-width box with an opaque
+`background-color` and no `backdrop-filter`. So: the shell's top bar is solid `--bg` (never frosted), a `FullScreen`
+layer is opaque, and nothing narrow (a pill, a badge) may be fixed at the top centre. `index.html` keeps the status bar
+style `default` (not `black-translucent`, under which the page draws behind the status bar and stays blurred); iOS
+reads that tag only when the app is added to the Home Screen, so changing it means removing and re-adding the icon.
+
 ## Checklist for a new screen
 
 - [ ] Works one-handed: main action at the bottom, ≥ 44 px targets, compact rows

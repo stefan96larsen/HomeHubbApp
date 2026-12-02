@@ -11,7 +11,11 @@
   min-height: 100dvh;
 }
 
-/* Large title, iOS style. The bar turns translucent over scrolled content. */
+/*
+ * Large title, iOS style. Sticky, full width and a solid (opaque) colour with no backdrop-filter on purpose:
+ * since iOS 26 a Home Screen app gets a soft system blur under the status bar, and WebKit only swaps it
+ * for a solid fill when the top edge is such a bar (docs/UI-GUIDE.md, "Top edge on iPhone").
+ */
 .app-topbar {
   position: sticky;
   top: 0;
@@ -20,17 +24,10 @@
   align-items: flex-end;
   justify-content: space-between;
   padding: calc(var(--safe-top) + 0.6rem) var(--page-x) 0.15rem;
-  background: var(--bar);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  background-color: var(--bg);
 }
 .app-topbar__titles {
   min-width: 0;
-}
-.app-topbar__hello {
-  color: var(--muted);
-  font-size: var(--text-sub);
-  margin-bottom: 0.05rem;
 }
 .app-topbar h1 {
   font-family: var(--font-display);
