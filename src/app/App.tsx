@@ -6,9 +6,10 @@ import { CodePage } from './CodePage'
 import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
+import { SetupPage } from './SetupPage'
 
 export function App() {
-  const { ready, session, household, me, setupError, signOut, needsCode } = useHome()
+  const { ready, session, household, me, setupError, signOut, needsCode, needsSetup } = useHome()
   const [moduleId, setModuleId] = useState(MODULES[0].id)
   /** Which way the last page change went (1 = next), so the new page and title slide in from that side. */
   const [dir, setDir] = useState<1 | -1 | null>(null)
@@ -17,6 +18,8 @@ export function App() {
     setModuleId(MODULES[index].id) // SwipePages puts each page back where it was scrolled to
   }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /** Set-up needs the internet: offline, "Fortsæt for nu" opens the app until it restarts. */
+  const [setupLater, setSetupLater] = useState(false)
   const householdId = household?.id
   // Built once per family, so switching pages doesn't re-render every page.
   const pages = useMemo<SwipePage[]>(
@@ -32,6 +35,7 @@ export function App() {
     )
   if (!session) return <LoginPage />
   if (needsCode) return <CodePage />
+  if (needsSetup && !setupLater) return <SetupPage onLater={() => setSetupLater(true)} />
 
   if (setupError && !household) {
     return (

@@ -11,6 +11,7 @@ import { ColorSheet } from './ColorSheet'
 import { FamiliesSheet } from './FamiliesSheet'
 import { FigureSheet } from './FigureSheet'
 import { MfaSheet } from './MfaSheet'
+import { useLockOwnSecondFactor } from './useMfa'
 import { MODULES } from './modules'
 import { NameSheet } from './NameSheet'
 import { useAdmin } from './useAdmin'
@@ -41,6 +42,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
   const closer = (which: Open) => () => setOpen((o) => (o === which ? null : o))
   const isOwner = useIsOwner(me?.user_id)
   const mfaOn = hasSecondFactor(session)
+  useLockOwnSecondFactor(session)
   const [signOutError, setSignOutError] = useState<string | null>(null)
   const isAdmin = me?.role === 'admin'
   const [theme, setThemeState] = useState<Theme>(getTheme)
@@ -57,7 +59,6 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
   }, [isAdmin, load])
 
   const colorName = me && COLOR_PALETTE.find((p) => p.color === me.color.toLowerCase())?.name
-  const showAccount = isOwner || mfaOn
   const person = typeof open === 'object' && open ? open.person : null
 
   return (
@@ -175,13 +176,11 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
 
         {MODULES.map((m) => m.Settings && <m.Settings key={m.id} householdId={householdId} />)}
 
-        {/* Two-step login: app owners only while it is being tested; anyone who has it on can still turn it off. */}
-        {showAccount && (
-          <Card title="Konto" flush>
-            <NavRow icon="lock" label="Totrinsbekræftelse" value={mfaOn ? 'Til' : 'Fra'} onClick={() => setOpen('mfa')} />
-            {isOwner && <NavRow icon="people" label="Alle familier" onClick={() => setOpen('families')} />}
-          </Card>
-        )}
+        {/* Two-step login: anyone turns it on here; only an admin turns it off (the family list → a person). */}
+        <Card title="Konto" flush>
+          <NavRow icon="lock" label="Totrinsbekræftelse" value={mfaOn ? 'Til' : 'Fra'} onClick={() => setOpen('mfa')} />
+          {isOwner && <NavRow icon="people" label="Alle familier" onClick={() => setOpen('families')} />}
+        </Card>
 
         <Button variant="danger" wide onClick={() => void signOut().then(setSignOutError)}>
           Log ud

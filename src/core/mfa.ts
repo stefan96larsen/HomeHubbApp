@@ -25,6 +25,19 @@ export function hasSecondFactor(session: Session | null): boolean {
   return session?.user.factors?.some((f) => f.status === 'verified') ?? false
 }
 
+/**
+ * Two-step login is required for this person: set by an admin, or locked on by the person after setting it up.
+ * Lives in app_metadata, which only the admin-users function can write.
+ */
+export function mfaRequired(session: Session | null): boolean {
+  return session?.user.app_metadata?.mfa_required === true
+}
+
+/** Required, but no code set up yet: the app shows only the set-up screen. */
+export function needsSecondFactorSetup(session: Session | null): boolean {
+  return !!session && mfaRequired(session) && !hasSecondFactor(session)
+}
+
 /** Two-step login is on, but this session hasn't entered the code yet. Fails closed on an unreadable token. */
 export function needsSecondFactor(session: Session | null): boolean {
   return !!session && hasSecondFactor(session) && sessionAal(session.access_token) !== 'aal2'

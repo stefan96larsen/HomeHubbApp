@@ -5,7 +5,7 @@ import { clearAll, load, save } from './storage'
 import { hasUnsavedListChanges } from './listCache'
 import { HomeContext } from './home'
 import type { Household, Member } from './types'
-import { needsSecondFactor } from './mfa'
+import { needsSecondFactor, needsSecondFactorSetup } from './mfa'
 
 const OFFLINE = 'Du er offline. Opret forbindelse til internettet for at logge ind.'
 const MEMBER_COLUMNS = 'user_id, household_id, display_name, color, role, figure_sex, birth_year'
@@ -97,6 +97,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const needsCode = needsSecondFactor(session)
+  const needsSetup = needsSecondFactorSetup(session)
 
   const verifyCode = useCallback(async (code: string) => {
     if (!navigator.onLine) return OFFLINE
@@ -130,7 +131,21 @@ export function HomeProvider({ children }: { children: ReactNode }) {
 
   return (
     <HomeContext.Provider
-      value={{ session, ready, me, household, members, setupError, refreshMembers, updateMe, signIn, signOut, needsCode, verifyCode }}
+      value={{
+        session,
+        ready,
+        me,
+        household,
+        members,
+        setupError,
+        refreshMembers,
+        updateMe,
+        signIn,
+        signOut,
+        needsCode,
+        needsSetup,
+        verifyCode,
+      }}
     >
       {children}
     </HomeContext.Provider>

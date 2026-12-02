@@ -9,6 +9,8 @@ export type MemberAction = (
   | { action: 'set_role'; user_id: string; role: 'admin' | 'member' }
   | { action: 'create'; email: string; password: string; display_name: string }
   | { action: 'remove'; user_id: string }
+  /** Two-step login: required (the person must set it up) or off (requirement and their codes removed). */
+  | { action: 'set_mfa'; user_id: string; required: boolean }
 ) & { household_id?: string }
 
 /** Actions on whole families (app owners only). */
@@ -17,7 +19,13 @@ export type FamilyAction =
   | { action: 'create_family'; name: string; display_name: string; email: string; password: string }
   | { action: 'delete_family'; household_id: string; confirm_name: string }
 
-export type AdminAction = MemberAction | FamilyAction
+/**
+ * Any member, on their own account: after setting up two-step login themselves, they lock it on, so only an admin
+ * can turn it off again (app_metadata, which the person can't change).
+ */
+export type SelfAction = { action: 'mfa_lock_self' }
+
+export type AdminAction = MemberAction | FamilyAction | SelfAction
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/
@@ -37,6 +45,7 @@ export function parseAction(body: unknown): AdminAction | { error: string } {
   // Optional on member actions: which family (default: the caller's own).
   if (b.household_id !== undefined && !(typeof b.household_id === 'string' && UUID.test(b.household_id)))
     return { error: 'Ukendt familie.' }
+  if (b.action === 'mfa_lock_self') return { action: 'mfa_lock_self' }
   const member = parseMemberAction(b, id, email)
   if (member === null) return parseFamilyAction(b, email)
   if ('error' in member) return member
@@ -85,10 +94,15 @@ function parseMemberAction(b: Record<string, unknown>, id: string | null, email:
       return { action: 'create', email, password: b.password, display_name: b.display_name.trim() }
     case 'remove':
       return id ? { action: 'remove', user_id: id } : { error: 'Ukendt person.' }
+    case 'set_mfa':
+      if (!id) return { error: 'Ukendt person.' }
+      return typeof b.required === 'boolean' ? { action: 'set_mfa', user_id: id, required: b.required } : { error: 'Ugyldig forespørgsel.' }
     default:
       return null
   }
 }
+
+export const isSelfAction = (a: AdminAction): a is SelfAction => a.action === 'mfa_lock_self'
 
 export const isFamilyAction = (a: AdminAction): a is FamilyAction =>
   a.action === 'families' || a.action === 'create_family' || a.action === 'delete_family'
@@ -102,6 +116,8 @@ export function scope(
   caller: { mine: string | null; isAdmin: boolean; isOwner: boolean },
 ): { household: string | null; crossFamily: boolean } | { error: string } {
   const NO = { error: 'Kun administratoren kan det.' }
+  // Your own account, in your own family: every member.
+  if (isSelfAction(a)) return caller.mine ? { household: caller.mine, crossFamily: false } : NO
   if (isFamilyAction(a)) {
     if (!caller.isOwner) return NO
     if (a.action === 'delete_family' && a.household_id === caller.mine) return { error: 'Du kan ikke slette din egen familie.' }
@@ -130,6 +146,38 @@ export function blocked(a: MemberAction, actorId: string, admins: string[], owne
   if (a.action === 'set_role' && a.role === 'member' && admins.includes(a.user_id) && admins.length <= 1)
     return 'Familien skal have mindst én administrator.'
   return null
+}
+
+/** The `aal` claim of a token that auth.getUser has already accepted (null if unreadable). */
+export function tokenAal(token: string): string | null {
+  try {
+    const part = token.split('.')[1] ?? ''
+    const base64 = part
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(part.length / 4) * 4, '=')
+    const aal = (JSON.parse(atob(base64)) as { aal?: unknown }).aal
+    return typeof aal === 'string' ? aal : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A caller with two-step login on must have entered the code (aal2) before any admin action: otherwise a stolen
+ * password alone could turn the code off or reset other people's passwords. Locking your own on is always allowed.
+ */
+export function needsCodeFirst(a: AdminAction, factors: { status: string }[] | undefined, aal: string | null): boolean {
+  if (isSelfAction(a)) return false
+  return (factors ?? []).some((f) => f.status === 'verified') && aal !== 'aal2'
+}
+
+/** A person's two-step login as the admin list shows it: on (a verified code), pending (required, not set up yet) or off. */
+export function mfaStatus(
+  user: { app_metadata?: Record<string, unknown>; factors?: { status: string }[] } | null,
+): 'on' | 'pending' | 'off' {
+  if (user?.factors?.some((f) => f.status === 'verified')) return 'on'
+  return user?.app_metadata?.mfa_required === true ? 'pending' : 'off'
 }
 
 /** Browsers allowed to call the function: the app, its branch previews and local development. */

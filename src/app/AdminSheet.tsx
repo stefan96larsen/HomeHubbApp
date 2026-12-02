@@ -4,6 +4,8 @@ import { Avatar, Button, Field, Icon, Sheet, Toggle } from '../ui'
 import { generatePassword, lastSeen } from './admin'
 import { useAdmin, type Person } from './useAdmin'
 
+const MFA_LABEL: Record<Person['mfa'], string> = { on: 'Til', pending: 'Venter på opsætning', off: 'Fra' }
+
 type View = { kind: 'list' } | { kind: 'person'; id: string } | { kind: 'add' }
 type Admin = ReturnType<typeof useAdmin>
 /** A person in the sheet; `loading` while only the family list is known (no e-mail or last login yet). */
@@ -60,6 +62,7 @@ export function AdminSheet({
           role: m.role ?? p?.role ?? 'member',
           email: p?.email ?? null,
           last_sign_in_at: p?.last_sign_in_at ?? null,
+          mfa: p?.mfa ?? 'off',
           loading: !p && !error,
         }
       })
@@ -122,6 +125,7 @@ export function AdminSheet({
                 </b>
                 <span className="muted small">{p.loading ? 'Henter…' : (p.email ?? 'Ingen e-mail')}</span>
                 {!p.loading && <span className="muted tiny">Sidst logget ind: {lastSeen(p.last_sign_in_at, new Date())}</span>}
+                {!p.loading && <span className="muted tiny">Totrinsbekræftelse: {MFA_LABEL[p.mfa]}</span>}
               </span>
               {p.role === 'admin' && <span className="app-admin-badge">Admin</span>}
               <Icon name="chevron-right" size={16} />
@@ -258,6 +262,32 @@ function PersonSheet({
               .then((r) => report(r, on ? 'Er nu administrator' : 'Er ikke længere administrator'))
           }
         />
+
+        {!person.loading && (
+          <Toggle
+            label="Totrinsbekræftelse"
+            hint={
+              person.mfa === 'on'
+                ? 'Slået til. Slår du det fra, slettes koden, og der logges ind med kun adgangskode.'
+                : person.mfa === 'pending'
+                  ? `Kræves. ${isMe ? 'Du' : person.display_name} bliver bedt om at sætte det op ved næste åbning.`
+                  : `Kræv en kode fra Adgangskoder ved login. ${isMe ? 'Du' : person.display_name} bliver bedt om at sætte det op.`
+            }
+            checked={person.mfa !== 'off'}
+            onChange={(on) => {
+              if (
+                !on &&
+                !window.confirm(
+                  `Slå totrinsbekræftelse fra for ${person.display_name}? Koden slettes, og der logges ind med kun adgangskode.`,
+                )
+              )
+                return
+              void admin
+                .setMfa(person.user_id, on)
+                .then((r) => report(r, on ? 'Totrinsbekræftelse kræves nu' : 'Totrinsbekræftelse er slået fra'))
+            }}
+          />
+        )}
 
         {status && (
           <p className={status.error ? 'error small' : 'muted small'} role="status">
