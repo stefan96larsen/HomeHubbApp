@@ -5,37 +5,62 @@ import { generatePassword, lastSeen } from './admin'
 import { useAdmin, type Person } from './useAdmin'
 
 type View = { kind: 'list' } | { kind: 'person'; id: string } | { kind: 'add' }
+type Admin = ReturnType<typeof useAdmin>
+/** A person in the sheet; `loading` while only the family list is known (no e-mail or last login yet). */
+type Row = Person & { loading?: boolean }
 
 /**
- * Settings → Administrér familien (admins only): names, e-mail, passwords, roles, add/remove.
- * With `family` (app owners, from Settings → Familier) the same sheet manages another family; `extra` adds
+ * Settings → Familie (admins only): names, e-mail, passwords, roles, add/remove.
+ * Settings passes its own `admin` (fetched when Settings opens) and opens straight at a person (`start`) or at
+ * "Tilføj person"; the sheet then closes from there instead of going back to the list. Until the admin function
+ * answers, your own family is shown from the family list already on the phone, so nothing waits on the network.
+ * With `family` (app owners, from Settings → Alle familier) the same sheet manages another family; `extra` adds
  * content under the list there (e.g. "Slet familie").
  */
 export function AdminSheet({
   meId,
   family,
+  admin: given,
+  start,
   extra,
   onChanged,
   onClose,
 }: {
   meId: string
   family?: { id: string; name: string }
+  admin?: Admin
+  start?: Exclude<View, { kind: 'list' }>
   extra?: ReactNode
   onChanged: () => void
   onClose: () => void
 }) {
-  const admin = useAdmin(family?.id)
+  const own = useAdmin(family?.id)
+  const admin = given ?? own
   // The admin function's list has no figure fields: take each person's figure from the family list.
   const { members } = useHome()
-  const [view, setView] = useState<View>({ kind: 'list' })
+  const [view, setView] = useState<View>(start ?? { kind: 'list' })
   const [error, setError] = useState<string | null>(null)
   const { load } = admin
+  const back = start ? onClose : () => setView({ kind: 'list' })
 
   useEffect(() => {
     void load().then(setError)
   }, [load])
 
-  const person = view.kind === 'person' ? admin.people?.find((p) => p.user_id === view.id) : undefined
+  const people: Row[] | null =
+    admin.people ??
+    (family
+      ? null
+      : members.map((m) => ({
+          user_id: m.user_id,
+          display_name: m.display_name,
+          color: m.color,
+          role: m.role ?? 'member',
+          email: null,
+          last_sign_in_at: null,
+          loading: true,
+        })))
+  const person = view.kind === 'person' ? people?.find((p) => p.user_id === view.id) : undefined
 
   if (view.kind === 'person' && person) {
     return (
@@ -47,7 +72,7 @@ export function AdminSheet({
         canRename={!family && (person.user_id === meId || members.find((m) => m.user_id === meId)?.role === 'admin')}
         admin={admin}
         onChanged={onChanged}
-        onBack={() => setView({ kind: 'list' })}
+        onBack={back}
       />
     )
   }
@@ -58,9 +83,9 @@ export function AdminSheet({
         admin={admin}
         onDone={() => {
           onChanged()
-          setView({ kind: 'list' })
+          back()
         }}
-        onBack={() => setView({ kind: 'list' })}
+        onBack={back}
       />
     )
   }
@@ -80,9 +105,9 @@ export function AdminSheet({
       }
     >
       {error && <p className="error small">{error}</p>}
-      {!admin.people && !error && <p className="muted small">Henter…</p>}
+      {!people && !error && <p className="muted small">Henter…</p>}
       <ul className="app-admin-list">
-        {admin.people?.map((p) => (
+        {people?.map((p) => (
           <li key={p.user_id}>
             <button type="button" className="app-admin-row" onClick={() => setView({ kind: 'person', id: p.user_id })}>
               <Avatar member={{ ...members.find((m) => m.user_id === p.user_id), ...p }} size="lg" decorative />
@@ -91,8 +116,8 @@ export function AdminSheet({
                   {p.display_name}
                   {p.user_id === meId && <span className="muted small"> (dig)</span>}
                 </b>
-                <span className="muted small">{p.email ?? 'Ingen e-mail'}</span>
-                <span className="muted tiny">Sidst logget ind: {lastSeen(p.last_sign_in_at, new Date())}</span>
+                <span className="muted small">{p.loading ? 'Henter…' : (p.email ?? 'Ingen e-mail')}</span>
+                {!p.loading && <span className="muted tiny">Sidst logget ind: {lastSeen(p.last_sign_in_at, new Date())}</span>}
               </span>
               {p.role === 'admin' && <span className="app-admin-badge">Admin</span>}
               <Icon name="chevron-right" size={16} />
@@ -106,8 +131,6 @@ export function AdminSheet({
   )
 }
 
-type Admin = ReturnType<typeof useAdmin>
-
 function PersonSheet({
   person,
   isMe,
@@ -116,7 +139,7 @@ function PersonSheet({
   onChanged,
   onBack,
 }: {
-  person: Person
+  person: Row
   isMe: boolean
   canRename: boolean
   admin: Admin
@@ -124,7 +147,9 @@ function PersonSheet({
   onBack: () => void
 }) {
   const [name, setName] = useState(person.display_name)
-  const [email, setEmail] = useState(person.email ?? '')
+  // Only while typing; otherwise the saved e-mail (it may arrive a moment after the sheet opens).
+  const [emailDraft, setEmail] = useState<string | null>(null)
+  const email = emailDraft ?? person.email ?? ''
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null)
@@ -154,7 +179,10 @@ function PersonSheet({
           className="app-admin-pair"
           onSubmit={(e) => {
             e.preventDefault()
-            void admin.setEmail(person.user_id, email).then((r) => report(r, 'E-mailen er skiftet. Brug den nye ved næste login.'))
+            void admin.setEmail(person.user_id, email).then((r) => {
+              report(r, 'E-mailen er skiftet. Brug den nye ved næste login.')
+              if (!('error' in r)) setEmail(null)
+            })
           }}
         >
           <Field
@@ -163,9 +191,14 @@ function PersonSheet({
             inputMode="email"
             autoComplete="off"
             value={email}
+            placeholder={person.loading ? 'Henter…' : undefined}
+            disabled={person.loading}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <Button type="submit" disabled={admin.busy || !email.trim() || email.trim().toLowerCase() === (person.email ?? '')}>
+          <Button
+            type="submit"
+            disabled={admin.busy || person.loading || !email.trim() || email.trim().toLowerCase() === (person.email ?? '')}
+          >
             Gem e-mail
           </Button>
         </form>

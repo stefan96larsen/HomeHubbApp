@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePageActive } from './pageActive'
+import { lockScroll } from './scrollLock'
 
 interface Props {
   title: string
@@ -71,6 +72,9 @@ function SheetLayer({
     setClosing(true)
     window.setTimeout(() => onCloseRef.current(), OUT_MS)
   }, [])
+
+  // The page behind must not scroll while the sheet is open (also when the sheet's own content is too short to scroll).
+  useEffect(() => lockScroll(), [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
