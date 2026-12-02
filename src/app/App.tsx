@@ -13,8 +13,7 @@ export function App() {
   const [dir, setDir] = useState<1 | -1 | null>(null)
   const goTo = useCallback((index: number, to: 1 | -1) => {
     setDir(to)
-    setModuleId(MODULES[index].id)
-    window.scrollTo(0, 0)
+    setModuleId(MODULES[index].id) // SwipePages puts each page back where it was scrolled to
   }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
 
@@ -51,7 +50,6 @@ export function App() {
     0,
     MODULES.findIndex((m) => m.id === moduleId),
   )
-  const active = MODULES[activeIndex]
 
   return (
     <div className="app-shell">
@@ -82,11 +80,15 @@ export function App() {
       {settingsOpen ? (
         <SettingsPage key={me?.user_id ?? 'me'} householdId={household.id} onBack={() => setSettingsOpen(false)} />
       ) : (
-        <SwipePages index={activeIndex} count={MODULES.length} onChange={goTo} dir={dir}>
-          <PullToRefresh onRefresh={requestRefresh}>
-            <active.Page key={household.id} householdId={household.id} />
-          </PullToRefresh>
-        </SwipePages>
+        <PullToRefresh onRefresh={requestRefresh}>
+          {/* Every page stays mounted, so swiping shows the neighbour at once (no reload while switching). */}
+          <SwipePages
+            pages={MODULES.map((m) => ({ key: `${m.id}:${household.id}`, node: <m.Page householdId={household.id} /> }))}
+            index={activeIndex}
+            onChange={goTo}
+            dir={dir}
+          />
+        </PullToRefresh>
       )}
     </div>
   )

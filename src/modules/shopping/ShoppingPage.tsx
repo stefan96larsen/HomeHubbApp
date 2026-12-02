@@ -3,7 +3,7 @@ import { useHome } from '../../core/home'
 import { load, save } from '../../core/storage'
 import type { ModuleProps } from '../../core/module'
 import type { ShoppingItem } from '../../core/types'
-import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Notice, Toast, Toaster, celebrate } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Notice, PageBar, Toast, Toaster, celebrate } from '../../ui'
 import { nameKey } from '../../core/amount'
 import { AddBar } from './AddBar'
 import { AmountSheet } from './AmountSheet'
@@ -395,16 +395,18 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         )}
       </main>
 
-      <AddBar
-        categories={shop.categories}
-        history={shop.history}
-        favorites={shop.favorites}
-        items={visible}
-        onAdd={requestAdd}
-        onAddMany={addMany}
-        onForget={(k) => void shop.forgetSuggestion(k)}
-        onOpenFavorites={() => setFavoritesOpen(true)}
-      />
+      <PageBar>
+        <AddBar
+          categories={shop.categories}
+          history={shop.history}
+          favorites={shop.favorites}
+          items={visible}
+          onAdd={requestAdd}
+          onAddMany={addMany}
+          onForget={(k) => void shop.forgetSuggestion(k)}
+          onOpenFavorites={() => setFavoritesOpen(true)}
+        />
+      </PageBar>
 
       {undo.pending ? (
         <Toast message={undo.pending.label} actionLabel="Fortryd" onAction={undo.undo} />

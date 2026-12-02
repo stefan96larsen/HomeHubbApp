@@ -37,6 +37,9 @@ export const ItemRow = memo(function ItemRow({ item, adder, checked, onToggle, o
       className={`shopping-item${checked ? ' is-checked' : ''}${popping ? ' is-popping' : ''}`}
       actionLabel="Slet"
       onSwipe={() => onDelete(item)}
+      // Sideways swipes switch pages; hold a finger on the row to delete it (or "…" → Slet).
+      swipe={false}
+      hold
     >
       <div className="shopping-item__row">
         <button type="button" className="shopping-item__main" onClick={() => onToggle(item)} aria-pressed={checked}>

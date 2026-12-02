@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ModuleProps } from '../../core/module'
-import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Segmented, Toast } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, PageBar, Segmented, Toast } from '../../ui'
 import { ArchiveSheet } from './ArchiveSheet'
 import { ALL_CARDS, NO_CARD, defaultCardId, filterByCard, validFilter, type CardFilter } from './cards'
 import { CardSheet } from './CardSheet'
@@ -351,15 +351,17 @@ export function SpendingPage({ householdId }: ModuleProps) {
         </section>
       </main>
 
-      <div className="spending-scanbar">
-        <IconButton label="Vælg billeder" disabled={!online} onClick={() => libraryRef.current?.click()}>
-          <Icon name="image" size={22} />
-        </IconButton>
-        <Button variant="primary" wide disabled={!online} onClick={() => cameraRef.current?.click()}>
-          <Icon name="camera" size={20} />
-          {online ? 'Scan kvittering' : 'Kræver internet'}
-        </Button>
-      </div>
+      <PageBar>
+        <div className="spending-scanbar">
+          <IconButton label="Vælg billeder" disabled={!online} onClick={() => libraryRef.current?.click()}>
+            <Icon name="image" size={22} />
+          </IconButton>
+          <Button variant="primary" wide disabled={!online} onClick={() => cameraRef.current?.click()}>
+            <Icon name="camera" size={20} />
+            {online ? 'Scan kvittering' : 'Kræver internet'}
+          </Button>
+        </div>
+      </PageBar>
       <input
         ref={cameraRef}
         className="spending-file"
