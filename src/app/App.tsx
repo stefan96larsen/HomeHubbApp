@@ -7,6 +7,7 @@ import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
 import { SetupPage } from './SetupPage'
+import { useLockOwnSecondFactor } from './useMfa'
 
 export function App() {
   const { ready, session, household, me, setupError, signOut, needsCode, needsSetup } = useHome()
@@ -18,8 +19,9 @@ export function App() {
     setModuleId(MODULES[index].id) // SwipePages puts each page back where it was scrolled to
   }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
-  /** Set-up needs the internet: offline, "Fortsæt for nu" opens the app until it restarts. */
-  const [setupLater, setSetupLater] = useState(false)
+  /** Set-up needs the internet: offline, "Fortsæt for nu" opens the app for that account until the app restarts. */
+  const [setupLaterFor, setSetupLaterFor] = useState<string | null>(null)
+  useLockOwnSecondFactor(session)
   const householdId = household?.id
   // Built once per family, so switching pages doesn't re-render every page.
   const pages = useMemo<SwipePage[]>(
@@ -35,7 +37,7 @@ export function App() {
     )
   if (!session) return <LoginPage />
   if (needsCode) return <CodePage />
-  if (needsSetup && !setupLater) return <SetupPage onLater={() => setSetupLater(true)} />
+  if (needsSetup && setupLaterFor !== session.user.id) return <SetupPage onLater={() => setSetupLaterFor(session.user.id)} />
 
   if (setupError && !household) {
     return (

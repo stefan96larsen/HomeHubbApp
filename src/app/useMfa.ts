@@ -94,7 +94,7 @@ export function useMfa(userId: string | undefined) {
         }
         if (error) return { error: FAILED }
         setSetup(null)
-        // Lock it on; if that fails (no signal), useLockOwnSecondFactor tries again the next time Settings opens.
+        // Lock it on; if that fails (no signal), useLockOwnSecondFactor in the app shell keeps trying.
         // Either way fetch the account, so the phone sees the code as set up and the set-up screen goes away.
         if (!(await lockOwn())) await supabase.auth.refreshSession()
         return { ok: true }
@@ -108,10 +108,28 @@ export function useMfa(userId: string | undefined) {
   return { busy, setup, start, confirm }
 }
 
-/** Settings: someone with a code that isn't locked on yet (an earlier lock failed) gets it locked now. */
+/**
+ * App shell: someone with a code that isn't locked on yet (the lock after set-up failed, e.g. no signal) gets it
+ * locked now, and again whenever the connection comes back or the app returns to the front, until it holds.
+ */
 export function useLockOwnSecondFactor(session: Session | null) {
   const pending = hasSecondFactor(session) && !mfaRequired(session)
   useEffect(() => {
-    if (pending && navigator.onLine) void lockOwn()
+    if (!pending) return
+    let running = false
+    const tryLock = () => {
+      if (running || !navigator.onLine || document.visibilityState !== 'visible') return
+      running = true
+      void lockOwn().finally(() => {
+        running = false
+      })
+    }
+    tryLock()
+    window.addEventListener('online', tryLock)
+    document.addEventListener('visibilitychange', tryLock)
+    return () => {
+      window.removeEventListener('online', tryLock)
+      document.removeEventListener('visibilitychange', tryLock)
+    }
   }, [pending])
 }

@@ -11,7 +11,6 @@ import { ColorSheet } from './ColorSheet'
 import { FamiliesSheet } from './FamiliesSheet'
 import { FigureSheet } from './FigureSheet'
 import { MfaSheet } from './MfaSheet'
-import { useLockOwnSecondFactor } from './useMfa'
 import { MODULES } from './modules'
 import { NameSheet } from './NameSheet'
 import { useAdmin } from './useAdmin'
@@ -42,7 +41,6 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
   const closer = (which: Open) => () => setOpen((o) => (o === which ? null : o))
   const isOwner = useIsOwner(me?.user_id)
   const mfaOn = hasSecondFactor(session)
-  useLockOwnSecondFactor(session)
   const [signOutError, setSignOutError] = useState<string | null>(null)
   const isAdmin = me?.role === 'admin'
   const [theme, setThemeState] = useState<Theme>(getTheme)

@@ -294,6 +294,15 @@ async function lockOwnMfa(actor: string, household: string): Promise<Out> {
     await log.failed()
     return fail('Kunne ikke gemme. Prøv igen.', 502)
   }
+  // An admin may have turned it off meanwhile (set_mfa off deletes the codes before clearing the flag). If the codes
+  // are gone now, that happened before our write landed, so undo it: the admin's "off" wins.
+  const { data: after, error: afterErr } = await admin.auth.admin.getUserById(actor)
+  if (afterErr || !after.user || mfaStatus(after.user) !== 'on') {
+    const { error: undoErr } = await admin.auth.admin.updateUserById(actor, { app_metadata: { mfa_required: false } })
+    if (undoErr) console.error('undo of self-lock failed', actor, undoErr.message)
+    await log.failed()
+    return fail('Totrinsbekræftelse er lige blevet slået fra af en administrator.', 409)
+  }
   return ok()
 }
 
