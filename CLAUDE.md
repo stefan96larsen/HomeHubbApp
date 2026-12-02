@@ -73,6 +73,11 @@ doesn't show.
   Changing either side of this handshake (the audit-first order in `admin-users` or the trigger) breaks "Tilføj person".
   This is defence in depth, **not** enough on its own: keep public sign-ups off (authorization is by e-mail, so with
   sign-ups on, someone could register an invited/just-logged e-mail first).
+- **Two-step login (TOTP, test phase):** Settings → Sikkerhed shows only to app owners (and to anyone who has it on, so
+  they can turn it off). The code lives in the iPhone's Passwords app (otpauth link) and iOS autofills it.
+  `needsSecondFactor()` (`src/core/mfa.ts`) shows only the code screen while a session is `aal1` with a verified factor;
+  it reads the stored session, so there is no network call or flash. **UI only so far:** no RLS requires `aal2` yet.
+  Lost phone: delete the factor in the dashboard (Authentication → Users) or `delete from auth.mfa_factors where user_id = …`.
 - **Several families (0025):** `public.app_owners` (SQL only) may manage every family through `admin-users`, but sees
   only names, people and logins of other families; their data stays member-only. Owner actions are logged in
   `public.owner_log` (survives a deleted family). `admin_create_household` / `admin_delete_household` are server-key only.
@@ -138,5 +143,5 @@ doesn't show.
       without a family. Fix (migration, needs approval): `admin_delete_household` locks the household row and returns
       the deleted members' ids, so a concurrent member insert is either included or fails its foreign key.
 - Follow-ups: "Mest købt" counts receipt lines, not units; self-service password change for members;
-  `meals_save_dish` update-only flag so a stale editor can't recreate a dish deleted elsewhere; optional TOTP MFA
-  (required for admins) once more families join.
+  `meals_save_dish` update-only flag so a stale editor can't recreate a dish deleted elsewhere; two-step login for everyone, then
+  restrictive RLS that requires `aal2` for people who turned it on (and admins); migration needs approval.

@@ -2,12 +2,13 @@ import { useCallback, useMemo, useState } from 'react'
 import { useHome } from '../core/home'
 import { requestRefresh } from '../core/refresh'
 import { Avatar, Button, Icon, PageNav, PullToRefresh, SwipePages, Toaster, type SwipePage } from '../ui'
+import { CodePage } from './CodePage'
 import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
 
 export function App() {
-  const { ready, session, household, me, setupError, signOut } = useHome()
+  const { ready, session, household, me, setupError, signOut, needsCode } = useHome()
   const [moduleId, setModuleId] = useState(MODULES[0].id)
   /** Which way the last page change went (1 = next), so the new page and title slide in from that side. */
   const [dir, setDir] = useState<1 | -1 | null>(null)
@@ -30,6 +31,7 @@ export function App() {
       </div>
     )
   if (!session) return <LoginPage />
+  if (needsCode) return <CodePage />
 
   if (setupError && !household) {
     return (

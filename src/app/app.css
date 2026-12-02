@@ -213,6 +213,18 @@
   justify-content: flex-end;
 }
 
+.app-mfa {
+  display: grid;
+  gap: 0.75rem;
+  line-height: 1.45;
+}
+.app-mfa__qr {
+  justify-self: center;
+  padding: 0.5rem;
+  border-radius: 12px;
+  background: var(--on-color); /* a QR code needs a light background to scan, in both themes */
+  line-height: 0;
+}
 .app-install {
   margin: 0;
   padding-left: 1.3rem;
