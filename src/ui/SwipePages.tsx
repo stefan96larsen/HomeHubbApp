@@ -5,6 +5,8 @@ export const PAGE_EDGE = 24
 /** Swipe further than this share of the width, or flick faster than FLICK (px/ms), to switch. */
 const COMMIT = 0.25
 const FLICK = 0.4
+/** A flick only counts if the finger was still moving this recently (ms) when it let go. */
+const FLICK_RECENT = 80
 /** The finger must move this far (px) before it is decided whether it is a sideways swipe or a scroll. */
 const SLOP = 10
 /** How long the old page takes to slide away (ms); the new one slides in by CSS (`.ui-swipepages__page`). */
@@ -119,19 +121,23 @@ export function SwipePages({ index, count, onChange, dir, children }: Props) {
       }
       if (!s || s.axis !== 'x') return
       const width = window.innerWidth
-      const flick = Math.abs(last.v) > FLICK && Math.sign(last.v) === Math.sign(dx)
+      // A quick start followed by a hold is not a flick: the last speed sample must be fresh.
+      const flick = e.timeStamp - last.t < FLICK_RECENT && Math.abs(last.v) > FLICK && Math.sign(last.v) === Math.sign(dx)
       // A cancelled touch (call, system gesture) never switches.
       if (e.type !== 'touchend' || dx === 0 || (Math.abs(dx) < width * COMMIT && !flick)) {
         paint(0, true)
         return
       }
       const d: 1 | -1 = dx < 0 ? 1 : -1
+      const from = state.current.index
       leaving = true
       paint(-d * width, true)
       timer = window.setTimeout(
         () => {
           leaving = false
           const { index: i, count: n, onChange: go } = state.current
+          // A neighbour in the header was tapped meanwhile: that choice wins.
+          if (i !== from) return
           go((i + d + n) % n, d)
         },
         reducedMotion() ? 0 : OUT_MS,
