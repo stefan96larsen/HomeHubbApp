@@ -47,19 +47,22 @@ export function AdminSheet({
     void load().then(setError)
   }, [load])
 
-  const people: Row[] | null =
-    admin.people ??
-    (family
-      ? null
-      : members.map((m) => ({
+  // Your own family: names, colours and roles from the family list (kept live), e-mail and last login added from the
+  // admin function once it answers. Another family (app owners) only has the admin function's list.
+  const people: Row[] | null = family
+    ? admin.people
+    : members.map((m) => {
+        const p = admin.people?.find((x) => x.user_id === m.user_id)
+        return {
           user_id: m.user_id,
           display_name: m.display_name,
           color: m.color,
-          role: m.role ?? 'member',
-          email: null,
-          last_sign_in_at: null,
-          loading: true,
-        })))
+          role: m.role ?? p?.role ?? 'member',
+          email: p?.email ?? null,
+          last_sign_in_at: p?.last_sign_in_at ?? null,
+          loading: !p && !error,
+        }
+      })
   const person = view.kind === 'person' ? people?.find((p) => p.user_id === view.id) : undefined
 
   if (view.kind === 'person' && person) {
@@ -71,6 +74,7 @@ export function AdminSheet({
         // RLS lets you rename yourself, and family admins rename their own family (not another family).
         canRename={!family && (person.user_id === meId || members.find((m) => m.user_id === meId)?.role === 'admin')}
         admin={admin}
+        loadError={error}
         onChanged={onChanged}
         onBack={back}
       />
@@ -136,6 +140,7 @@ function PersonSheet({
   isMe,
   canRename,
   admin,
+  loadError,
   onChanged,
   onBack,
 }: {
@@ -143,11 +148,13 @@ function PersonSheet({
   isMe: boolean
   canRename: boolean
   admin: Admin
+  loadError: string | null
   onChanged: () => void
   onBack: () => void
 }) {
-  const [name, setName] = useState(person.display_name)
-  // Only while typing; otherwise the saved e-mail (it may arrive a moment after the sheet opens).
+  // Drafts only while typing; otherwise the saved values (the name can change elsewhere, the e-mail arrives later).
+  const [nameDraft, setName] = useState<string | null>(null)
+  const name = nameDraft ?? person.display_name
   const [emailDraft, setEmail] = useState<string | null>(null)
   const email = emailDraft ?? person.email ?? ''
   const [password, setPassword] = useState('')
@@ -160,8 +167,9 @@ function PersonSheet({
   }
 
   return (
-    <Sheet title={person.display_name} tall closeLabel="Tilbage" onClose={onBack}>
+    <Sheet title={person.display_name} tall closeLabel="Tilbage" locked={admin.busy} onClose={onBack}>
       <div className="app-admin-form">
+        {loadError && <p className="error small">{loadError}</p>}
         <Field
           label="Navn"
           value={name}
@@ -169,9 +177,12 @@ function PersonSheet({
           readOnly={!canRename}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => {
-            if (!canRename) return
-            if (name.trim() && name.trim() !== person.display_name)
-              void admin.rename(person.user_id, name).then((r) => report(r, 'Navnet er gemt'))
+            if (!canRename || nameDraft === null) return
+            if (!name.trim() || name.trim() === person.display_name) return setName(null)
+            void admin.rename(person.user_id, name).then((r) => {
+              report(r, 'Navnet er gemt')
+              if (!('error' in r)) setName(null)
+            })
           }}
         />
 
@@ -191,7 +202,7 @@ function PersonSheet({
             inputMode="email"
             autoComplete="off"
             value={email}
-            placeholder={person.loading ? 'Henter…' : undefined}
+            placeholder={person.loading ? 'Henter…' : loadError ? 'Kunne ikke hente e-mailen' : undefined}
             disabled={person.loading}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -293,6 +304,7 @@ function AddSheet({ admin, onDone, onBack }: { admin: Admin; onDone: () => void;
     <Sheet
       title="Tilføj person"
       tall
+      locked={admin.busy}
       closeLabel="Annuller"
       onClose={onBack}
       footer={

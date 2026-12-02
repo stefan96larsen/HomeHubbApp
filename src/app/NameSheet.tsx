@@ -23,6 +23,7 @@ export function NameSheet({ onClose }: { onClose: () => void }) {
     <Sheet
       title="Dit navn"
       closeLabel="Annullér"
+      locked={busy}
       onClose={onClose}
       footer={
         <Button variant="primary" wide disabled={busy || !trimmed} onClick={() => void save()}>
