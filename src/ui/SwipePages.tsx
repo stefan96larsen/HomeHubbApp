@@ -21,6 +21,14 @@ interface Props {
   children: ReactNode
 }
 
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+/** A field is being typed in (keyboard up): a swipe must not throw the draft away by leaving the page. */
+function typing(): boolean {
+  const el = document.activeElement
+  return el instanceof HTMLElement && (el.matches('input, textarea, select') || el.isContentEditable)
+}
+
 /** The element itself or an ancestor scrolls sideways (a chip row, a chart): that swipe is its own. */
 function inSideScroller(el: Element | null): boolean {
   for (; el && el !== document.body; el = el.parentElement) {
@@ -32,8 +40,10 @@ function inSideScroller(el: Element | null): boolean {
 /**
  * Swipe left or right anywhere on the page to go to the next or previous page; the list wraps around. The page
  * follows the finger, slides away when the swipe counts and the new page slides in from the side it came from.
- * Left alone: sheets, full-screen layers, fields, sortable lists, rows that swipe themselves (swipe-to-delete) and
- * anything that scrolls sideways, except when the swipe starts at the very edge of the screen (PAGE_EDGE).
+ * The page moves with `left` (position: relative), not a transform: a transform would re-anchor the page's
+ * `position: fixed` bottom bars to the page, so they would slide out of view. Left alone: sheets, full-screen layers, fields, sortable lists, rows that swipe themselves (swipe-to-delete) and
+ * anything that scrolls sideways, except when the swipe starts at the very edge of the screen (PAGE_EDGE); and no
+ * swipe at all while a field has the keyboard up.
  */
 export function SwipePages({ index, count, onChange, dir, children }: Props) {
   const pageRef = useRef<HTMLDivElement>(null)
@@ -54,13 +64,16 @@ export function SwipePages({ index, count, onChange, dir, children }: Props) {
       const el = pageRef.current
       if (!el) return
       el.toggleAttribute('data-settling', settle)
-      el.style.transform = x ? `translate3d(${x}px, 0, 0)` : ''
+      el.style.left = x ? `${x}px` : ''
       el.style.opacity = x ? String(1 - Math.min(0.5, Math.abs(x) / window.innerWidth)) : ''
     }
 
     const onStart = (e: TouchEvent) => {
       start = null
-      if (leaving || state.current.count < 2 || e.touches.length !== 1) return
+      if (leaving) return
+      // A swipe whose touchend never arrived (its element left the page mid-gesture) is put back by the next touch.
+      if (pageRef.current?.style.left) paint(0, true)
+      if (state.current.count < 2 || e.touches.length !== 1 || typing()) return
       const t = e.touches[0]
       const target = e.target instanceof Element ? e.target : null
       if (target?.closest('.ui-sheet, .ui-sheet-backdrop, .ui-full, .ui-sortable, input, textarea, select, [inert]')) return
@@ -80,8 +93,12 @@ export function SwipePages({ index, count, onChange, dir, children }: Props) {
         if (Math.abs(mx) > SLOP && Math.abs(mx) > Math.abs(my) * 1.3) start.axis = 'x'
         else if (Math.abs(my) > SLOP) start.axis = 'y'
         if (start.axis !== 'x') return
+        // Swiped again while the page was still sliding in: stop that, so the page follows the finger at once.
+        pageRef.current?.classList.remove('is-from-next', 'is-from-prev')
       }
       if (start.axis !== 'x') return
+      // Sideways now: the page must not scroll up and down along with it.
+      if (e.cancelable) e.preventDefault()
       const dt = e.timeStamp - last.t
       if (dt > 0) last = { x: t.clientX, t: e.timeStamp, v: (t.clientX - last.x) / dt }
       // Counted from where the swipe was recognised, so the page doesn't jump by the slop.
@@ -111,15 +128,19 @@ export function SwipePages({ index, count, onChange, dir, children }: Props) {
       const d: 1 | -1 = dx < 0 ? 1 : -1
       leaving = true
       paint(-d * width, true)
-      timer = window.setTimeout(() => {
-        leaving = false
-        const { index: i, count: n, onChange: go } = state.current
-        go((i + d + n) % n, d)
-      }, OUT_MS)
+      timer = window.setTimeout(
+        () => {
+          leaving = false
+          const { index: i, count: n, onChange: go } = state.current
+          go((i + d + n) % n, d)
+        },
+        reducedMotion() ? 0 : OUT_MS,
+      )
     }
 
     window.addEventListener('touchstart', onStart, { passive: true })
-    window.addEventListener('touchmove', onMove, { passive: true })
+    // Not passive: once the swipe is sideways, it stops the page from scrolling vertically too.
+    window.addEventListener('touchmove', onMove, { passive: false })
     window.addEventListener('touchend', onEnd)
     window.addEventListener('touchcancel', onEnd)
     return () => {

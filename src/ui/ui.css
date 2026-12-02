@@ -1326,9 +1326,13 @@ body:has(.ui-sheet-backdrop) .ui-toast {
 .ui-swipepages {
   overflow-x: clip; /* a page sliding sideways never makes the screen scroll sideways */
 }
+/* Moved with `left`, never a transform: a transform would carry the page's fixed bottom bars along. */
+.ui-swipepages__page {
+  position: relative;
+}
 .ui-swipepages__page[data-settling] {
   transition:
-    transform 0.18s ease-out,
+    left 0.18s ease-out,
     opacity 0.18s ease-out;
 }
 .ui-swipepages__page.is-from-next {
@@ -1339,13 +1343,13 @@ body:has(.ui-sheet-backdrop) .ui-toast {
 }
 @keyframes ui-page-from-next {
   from {
-    transform: translate3d(32%, 0, 0);
+    left: 32%;
     opacity: 0;
   }
 }
 @keyframes ui-page-from-prev {
   from {
-    transform: translate3d(-32%, 0, 0);
+    left: -32%;
     opacity: 0;
   }
 }

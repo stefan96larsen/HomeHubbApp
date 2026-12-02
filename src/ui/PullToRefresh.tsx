@@ -104,6 +104,15 @@ export function PullToRefresh({ onRefresh, children }: Props) {
         pulling.current = true
         go('pulling')
       }
+      // Turned into a sideways swipe (SwipePages switches page): drop the pull, so one finger never does both.
+      if (Math.abs(dx) > Math.abs(dy)) {
+        start.current = null
+        pulling.current = false
+        distance.current = 0
+        paint(0, true)
+        go('idle')
+        return
+      }
       // Counted from where the pull began, so the toast doesn't jump by the slop.
       distance.current = band(dy - SLOP)
       go(distance.current >= TRIGGER ? 'ready' : 'pulling')
