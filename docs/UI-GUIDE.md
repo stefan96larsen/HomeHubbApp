@@ -7,7 +7,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 ## Principles
 
 1. **One job per screen.** The page shows the list/content; details and secondary tasks open in a **Sheet** from the bottom.
-2. **Thumb zone.** The main action lives at the **bottom** (like the add bar). Top of the screen = large title + context only.
+2. **Thumb zone.** The main action lives at the **bottom** (like the add bar). Top of the screen = the compact page header + context only.
 3. **Compact but tappable.** Every tap target is at least **44 × 44 px** (`--tap`); list rows are ~46 px high. Keep padding tight.
 4. **Instant and physical.** A tap changes the screen immediately (optimistic updates, no spinners); things move
    with short ease-out transitions; sheets can be dragged down to close; nothing jumps or flickers.
@@ -24,7 +24,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 
 ```
 ┌───────────────────────────────┐
-│ Indkøb                  (me)  │  large title (provided by the shell)
+│     ‹ Madplan  Indkøb  Forbrug › (me) │  page header (shell): neighbours, dots; swipe ←/→, wraps
 │ Netto ⌄              12 varer │  context picker (Dropdown) + muted count/sync state
 │                               │
 │ Frugt & grønt                 │  small muted group label, sentence case
@@ -38,34 +38,35 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 
 ## The UI kit (`src/ui`) [CI: use it, don't copy it]
 
-| Need                               | Use                                                                                 |
-| ---------------------------------- | ----------------------------------------------------------------------------------- |
-| Any button with text               | `<Button variant="primary/secondary/ghost/danger" size wide>`                       |
-| Icon-only button                   | `<IconButton label="…"><Icon name="…" /></IconButton>`                              |
-| An icon                            | `<Icon name size filled>` (add new shapes to `Icon.tsx`)                            |
-| Details / secondary task           | `<Sheet title onClose toolbar footer tall locked>`                                  |
-| Something to look at for a while   | `<FullScreen title onClose footer>` (covers the app, e.g. cooking mode)             |
-| A group of settings or content     | `<Card title hint>`                                                                 |
-| Switch context at the top (store…) | `<Dropdown label options value onChange>` (native picker)                           |
-| Pick one of several in a card      | `<Chips>` / `<Segmented>` (2–3 equal options)                                       |
-| On/off setting                     | `<Toggle label hint checked onChange>`                                              |
-| Form input with label              | `<Field>` / `<SelectField>`; inline input: `<TextInput>`                            |
-| Swipe-to-delete list row           | `<SwipeRow onSwipe actionLabel="Slet">`                                             |
-| User-defined order (drag ≡)        | `<SortableList items getKey getLabel renderItem onReorder>`                         |
-| A share of a total (bar)           | `<Meter value label marker>` (`marker` = a reference line, explain it in text)      |
-| A small column chart (tap a bar)   | `<Bars label bars selected onSelect format average averageLabel axis>`              |
-| Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`                                    |
-| A family member                    | `<Avatar member>`                                                                   |
-| The toast mascot                   | `<Mascot kind mood hat size label>` (hat: season's by default, `null` = none)       |
-| Toaster (finished / loading)       | `<Toaster mode="pop" \| "loading">`; confetti: `celebrate()` (skips reduced motion) |
-| Crumbs from a ticked check         | `<Burst />` inside a `position: relative` check                                     |
-| Empty screen with the toast        | `<EmptyState mascot="sover" title extra>` (`extra` = suggestions below)             |
-| The pot (Madplan's "I aften")      | `<Pot size>`                                                                        |
-| A calm notice with the toast       | `<Notice mood title alert>` (no signal, a failed read)                              |
-| Loading with the toaster           | `<Toaster mode="loading" caption="Rister…">`                                        |
-| Nothing to show / loading          | `<EmptyState icon title>`                                                           |
-| Work that takes several seconds    | `<ProgressSteps label steps>` (ticked / current / next steps)                       |
-| Member colour choices              | `MEMBER_COLORS`                                                                     |
+| Need                               | Use                                                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Any button with text               | `<Button variant="primary/secondary/ghost/danger" size wide>`                                                       |
+| Icon-only button                   | `<IconButton label="…"><Icon name="…" /></IconButton>`                                                              |
+| An icon                            | `<Icon name size filled>` (add new shapes to `Icon.tsx`)                                                            |
+| Details / secondary task           | `<Sheet title onClose toolbar footer tall locked>`                                                                  |
+| Swipe between the app's pages      | `<SwipePages>` + `<PageNav>` (shell only; rows that swipe themselves keep their swipe, except from the screen edge) |
+| Something to look at for a while   | `<FullScreen title onClose footer>` (covers the app, e.g. cooking mode)                                             |
+| A group of settings or content     | `<Card title hint>`                                                                                                 |
+| Switch context at the top (store…) | `<Dropdown label options value onChange>` (native picker)                                                           |
+| Pick one of several in a card      | `<Chips>` / `<Segmented>` (2–3 equal options)                                                                       |
+| On/off setting                     | `<Toggle label hint checked onChange>`                                                                              |
+| Form input with label              | `<Field>` / `<SelectField>`; inline input: `<TextInput>`                                                            |
+| Swipe-to-delete list row           | `<SwipeRow onSwipe actionLabel="Slet">`                                                                             |
+| User-defined order (drag ≡)        | `<SortableList items getKey getLabel renderItem onReorder>`                                                         |
+| A share of a total (bar)           | `<Meter value label marker>` (`marker` = a reference line, explain it in text)                                      |
+| A small column chart (tap a bar)   | `<Bars label bars selected onSelect format average averageLabel axis>`                                              |
+| Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`                                                                    |
+| A family member                    | `<Avatar member>`                                                                                                   |
+| The toast mascot                   | `<Mascot kind mood hat size label>` (hat: season's by default, `null` = none)                                       |
+| Toaster (finished / loading)       | `<Toaster mode="pop" \| "loading">`; confetti: `celebrate()` (skips reduced motion)                                 |
+| Crumbs from a ticked check         | `<Burst />` inside a `position: relative` check                                                                     |
+| Empty screen with the toast        | `<EmptyState mascot="sover" title extra>` (`extra` = suggestions below)                                             |
+| The pot (Madplan's "I aften")      | `<Pot size>`                                                                                                        |
+| A calm notice with the toast       | `<Notice mood title alert>` (no signal, a failed read)                                                              |
+| Loading with the toaster           | `<Toaster mode="loading" caption="Rister…">`                                                                        |
+| Nothing to show / loading          | `<EmptyState icon title>`                                                                                           |
+| Work that takes several seconds    | `<ProgressSteps label steps>` (ticked / current / next steps)                                                       |
+| Member colour choices              | `MEMBER_COLORS`                                                                                                     |
 
 Utility classes available everywhere: `muted`, `small`, `tiny`, `error`, `spacer`, `row`, `stack`.
 Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles) so every module gets it, rather than building a one-off.
@@ -74,7 +75,7 @@ Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles
 
 - **Colours only from tokens** (`var(--bg)`, `--surface`, `--surface-2`, `--surface-3`, `--text`, `--muted`, `--line`, `--accent`,
   `--warn`, `--danger`, `--live`, `--chart-bar`, …) defined in `src/ui/tokens.css`. No hex/rgb/named colours anywhere else.
-- **Type sizes from tokens:** `--text-body` (17px), `--text-sub` (15px), `--text-label` (13px); the large title is 34px.
+- **Type sizes from tokens:** `--text-body` (17px), `--text-sub` (15px), `--text-label` (13px), `--text-title` (22px, the page header).
 - **Fonts:** body text in `--font` (SF Pro); titles and big numbers in `--font-display` (SF Pro Rounded, built into iOS, so nothing is downloaded).
 - **Module classes are prefixed** with the module id: `.shopping-item`, `.meals-day`. State classes use `is-*` (`is-checked`, `is-active`).
   Don't style kit classes (`.ui-*`) from a module; wrap the element in a module class instead.

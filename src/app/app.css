@@ -12,29 +12,28 @@
 }
 
 /*
- * Large title, iOS style. Sticky, full width and a solid (opaque) colour with no backdrop-filter on purpose:
- * since iOS 26 a Home Screen app gets a soft system blur under the status bar, and WebKit only swaps it
+ * Compact header: page navigation (PageNav) in the middle, your toast (Settings) on the right; an empty cell on
+ * the left keeps the title centred. Sticky, full width and a solid (opaque) colour with no backdrop-filter on
+ * purpose: since iOS 26 a Home Screen app gets a soft system blur under the status bar, and WebKit only swaps it
  * for a solid fill when the top edge is such a bar (docs/UI-GUIDE.md, "Top edge on iPhone").
  */
 .app-topbar {
   position: sticky;
   top: 0;
   z-index: 5;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding: calc(var(--safe-top) + 0.6rem) var(--page-x) 0.15rem;
+  display: grid;
+  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
+  align-items: center;
+  gap: 0.25rem;
+  padding: calc(var(--safe-top) + 0.25rem) var(--page-x) 0.35rem;
   background-color: var(--bg);
 }
-.app-topbar__titles {
-  min-width: 0;
-}
-.app-topbar h1 {
+.app-topbar__title {
+  text-align: center;
   font-family: var(--font-display);
-  font-size: 34px;
-  line-height: 1.1;
+  font-size: var(--text-title);
   font-weight: 800;
-  letter-spacing: -0.022em;
+  letter-spacing: -0.015em;
 }
 .app-me {
   background: none;

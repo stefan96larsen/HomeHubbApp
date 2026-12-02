@@ -11,9 +11,9 @@ export interface ModuleProps {
 export interface HubModule {
   /** Folder name, also the CSS class prefix (`.<id>-…`). */
   id: string
-  /** Shown as the page title and tab label. */
+  /** Shown as the page title in the header (keep it one short word: neighbours are shown beside it). */
   title: string
-  /** Kit icon name for the tab (src/ui/Icon.tsx), e.g. 'basket'. */
+  /** Kit icon name (src/ui/Icon.tsx), e.g. 'basket'. */
   icon?: string
   /** The module's main screen. */
   Page: ComponentType<ModuleProps>

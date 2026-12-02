@@ -1242,6 +1242,114 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   font-family: inherit;
 }
 
+/* ---------- PageNav + SwipePages (swipe between the app's pages) ---------- */
+.ui-pagenav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.ui-pagenav__side {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-sub);
+  justify-self: start;
+}
+.ui-pagenav__side--next {
+  justify-self: end;
+}
+.ui-pagenav__side span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-pagenav__side .ui-icon {
+  flex: none;
+}
+.ui-pagenav__current {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.4rem 0.15rem;
+}
+.ui-pagenav__title {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.ui-pagenav__title.is-from-next {
+  animation: ui-pagenav-from-next 0.26s var(--ease);
+}
+.ui-pagenav__title.is-from-prev {
+  animation: ui-pagenav-from-prev 0.26s var(--ease);
+}
+.ui-pagenav__dots {
+  display: flex;
+  gap: 5px;
+}
+.ui-pagenav__dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  transition:
+    width 0.25s var(--ease),
+    background-color 0.25s var(--ease);
+}
+.ui-pagenav__dots span.is-active {
+  width: 16px;
+  background: var(--accent);
+}
+@keyframes ui-pagenav-from-next {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@keyframes ui-pagenav-from-prev {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+.ui-swipepages {
+  overflow-x: clip; /* a page sliding sideways never makes the screen scroll sideways */
+}
+.ui-swipepages__page[data-settling] {
+  transition:
+    transform 0.18s ease-out,
+    opacity 0.18s ease-out;
+}
+.ui-swipepages__page.is-from-next {
+  animation: ui-page-from-next 0.28s var(--ease);
+}
+.ui-swipepages__page.is-from-prev {
+  animation: ui-page-from-prev 0.28s var(--ease);
+}
+@keyframes ui-page-from-next {
+  from {
+    transform: translate3d(32%, 0, 0);
+    opacity: 0;
+  }
+}
+@keyframes ui-page-from-prev {
+  from {
+    transform: translate3d(-32%, 0, 0);
+    opacity: 0;
+  }
+}
+
 /* Pull down to refresh: the height and the toast's size/opacity follow the finger (set from PullToRefresh). */
 .ui-ptr__indicator {
   height: 0;

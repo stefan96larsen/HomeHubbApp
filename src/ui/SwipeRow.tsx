@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Icon } from './Icon'
+import { PAGE_EDGE } from './SwipePages'
 
 interface Props {
   children: ReactNode
@@ -59,6 +60,9 @@ export function SwipeRow({ children, onSwipe, actionLabel, className }: Props) {
         style={dx ? { transform: `translate3d(${dx}px, 0, 0)` } : undefined}
         onPointerDown={(e) => {
           if (height !== null || (e.pointerType === 'mouse' && e.button !== 0)) return
+          // On a page, a swipe from the screen's edge switches pages (SwipePages) instead of deleting the row.
+          const edge = e.clientX < PAGE_EDGE || e.clientX > window.innerWidth - PAGE_EDGE
+          if (edge && e.pointerType === 'touch' && !rowRef.current?.closest('.ui-sheet')) return
           start.current = { x: e.clientX, y: e.clientY, axis: null }
           last.current = { x: e.clientX, t: e.timeStamp, v: 0 }
           swiped.current = false
