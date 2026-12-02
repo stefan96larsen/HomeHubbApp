@@ -1,6 +1,6 @@
 import type { Category } from '../../core/types'
 import { addDays, isoDay, type Range } from './periods'
-import { itemHistories, itemReadiness } from './items'
+import { buyDays, itemHistories, itemReadiness } from './items'
 import type { SpendingReceipt } from './types'
 
 /**
@@ -320,7 +320,7 @@ export function readiness(
   const full = fullMonths(receipts, today)
   const months = full.length
   // Category comparison also needs the normal months read as lines (not just totals), like categoryDeltas.
-  const items = itemReadiness(itemHistories(receipts, today))
+  const items = itemReadiness(itemHistories(receipts, today), buyDays(receipts, today))
   const linesRead = months >= 2 && categoryShares(receipts, new Map(), isoDay(full[full.length - 1]), isoDay(monthStart(today))).covered
   return {
     weeks,

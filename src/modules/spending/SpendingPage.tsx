@@ -6,11 +6,11 @@ import { ALL_CARDS, NO_CARD, defaultCardId, filterByCard, validFilter, type Card
 import { CardSheet } from './CardSheet'
 import { CaptureSheet, MAX_PHOTOS } from './CaptureSheet'
 import { scanReceipt } from '../../core/image'
-import { addToList, openListKeys } from '../../core/listCache'
+import { addToList, openListKeys, refreshListCache } from '../../core/listCache'
 import { nameKey } from '../../core/amount'
 import { useHome } from '../../core/home'
 import { CheapestCard, LearningCard, PaceLine, PriceWatchCard, RhythmCard, StoresCard, TrendCard, WeekdaysCard } from './Insights'
-import { cheapest, dueItems, itemHistories, priceChanges, type Due } from './items'
+import { buyDays, cheapest, dueItems, itemHistories, priceChanges, type Due } from './items'
 import { isoDay, periodRange, previousToDate, summarise, totalIn, type PeriodKind } from './periods'
 import { categoryDeltas, monthBars, monthPace, readiness, storeBaskets, storeWindow, weekBars, weekdays } from './stats'
 import { formatKr } from './receipt'
@@ -102,17 +102,29 @@ export function SpendingPage({ householdId }: ModuleProps) {
       learning: readiness(shown, now),
     }
   }, [shown, s.categories, kind, range.start, range.end, todayKey])
-  // Forbrug v2: per item, over the last half year whatever the period (prices and habits need history).
+  // Forbrug v2: per item, over the last half year whatever the period (prices and habits need history),
+  // and from every receipt, whichever card paid: milk bought on the other card was still bought.
   const itemInsights = useMemo(() => {
     const now = new Date(`${todayKey}T12:00:00`)
-    const items = itemHistories(shown, now)
-    return { changes: priceChanges(items, now), cheap: cheapest(items), due: dueItems(items, now) }
-  }, [shown, todayKey])
+    const items = itemHistories(s.receipts, now)
+    return { changes: priceChanges(items, now), cheap: cheapest(items), due: dueItems(buyDays(s.receipts, now), now) }
+  }, [s.receipts, todayKey])
   const [listKeys, setListKeys] = useState(() => openListKeys(householdId))
+  // "På listen" from a fresh list (the offline copy may be days old if Indkøb hasn't been opened).
+  useEffect(() => {
+    if (!navigator.onLine) return
+    let live = true
+    void refreshListCache(householdId).then(() => {
+      if (live) setListKeys(openListKeys(householdId))
+    })
+    return () => {
+      live = false
+    }
+  }, [householdId])
   const [adding, setAdding] = useState<string | null>(null)
   const onList = (d: Due) => listKeys.has(nameKey(d.name))
   const addDue = async (d: Due) => {
-    if (!session) return
+    if (!session || adding) return
     setAdding(d.key)
     const result = await addToList(householdId, session.user.id, d.name, d.category_id)
     setAdding(null)

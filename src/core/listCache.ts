@@ -45,19 +45,29 @@ export async function addToList(
   if (!navigator.onLine) return offline
   const trimmed = name.trim()
   const k = nameKey(trimmed)
-  const open = await supabase.from('shopping_items').select('name').eq('household_id', householdId).eq('checked', false)
-  if (open.error) return navigator.onLine ? { error: 'Kunne ikke nå listen. Prøv igen.' } : offline
-  if (open.data.some((i: { name: string }) => nameKey(i.name) === k)) {
+  const unreachable = () => (navigator.onLine ? { error: 'Kunne ikke nå listen. Prøv igen.' } : offline)
+  const [rows, history] = await Promise.all([
+    supabase.from('shopping_items').select('id, name, checked').eq('household_id', householdId),
+    // The family's own category for this item wins over the receipt's (the list learns it, like in Indkøb).
+    supabase.from('item_history').select('category_id').eq('household_id', householdId).eq('name_key', k).maybeSingle(),
+  ])
+  if (rows.error || history.error) return unreachable()
+  const same = (rows.data as { id: string; name: string; checked: boolean }[]).filter((i) => nameKey(i.name) === k)
+  if (same.some((i) => !i.checked)) {
     await refreshListCache(householdId)
     return 'on-list'
   }
-  const { error } = await supabase.from('shopping_items').insert({
-    id: crypto.randomUUID(),
-    household_id: householdId,
-    name: trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1),
-    category_id: categoryId,
-    added_by: userId,
-  })
+  // Bought earlier and still under "Købt": put that row back, like Indkøb does (an update, never an upsert).
+  const bought = same[0]
+  const { error } = bought
+    ? await supabase.from('shopping_items').update({ checked: false, checked_by: null, checked_at: null }).eq('id', bought.id)
+    : await supabase.from('shopping_items').insert({
+        id: crypto.randomUUID(),
+        household_id: householdId,
+        name: trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1),
+        category_id: history.data ? history.data.category_id : categoryId,
+        added_by: userId,
+      })
   if (error) return navigator.onLine ? { error: 'Kunne ikke tilføje til listen. Prøv igen.' } : offline
   await refreshListCache(householdId)
   return 'added'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cheapest, dueItems, everyText, itemHistories, itemReadiness, priceChanges, unitPrice } from './items'
+import { buyDays, cheapest, dueItems, everyText, itemHistories, itemReadiness, priceChanges, unitPrice } from './items'
 
 const day = (s: string) => new Date(`${s}T10:00:00`)
 const TODAY = day('2026-12-02')
@@ -131,18 +131,32 @@ describe('cheapest', () => {
 describe('dueItems', () => {
   const every4 = ['2026-11-14', '2026-11-18', '2026-11-22', '2026-11-26'].map((d) => receipt(d, 'Netto', line('Mælk', 11)))
   it('says what is due by its usual rhythm', () => {
-    expect(dueItems(itemHistories(every4, TODAY), TODAY)).toEqual([{ key: 'mælk|', name: 'Mælk', category_id: 'c1', every: 4, since: 6 }])
-    expect(dueItems(itemHistories(every4, day('2026-11-28')), day('2026-11-28'))).toEqual([]) // only 2 days since
+    expect(dueItems(buyDays(every4, TODAY), TODAY)).toEqual([{ key: 'mælk', name: 'Mælk', category_id: 'c1', every: 4, since: 6 }])
+    expect(dueItems(buyDays(every4, day('2026-11-28')), day('2026-11-28'))).toEqual([]) // only 2 days since
+  })
+  it('counts every purchase of the item, whatever its unit or a missing weight', () => {
+    const mixed = [
+      receipt('2026-11-14', 'Netto', line('Bananer', 12, 0.6, 'kg')),
+      receipt('2026-11-18', 'Netto', line('Bananer', 12, null, 'kg')), // no weight: no price, still bought
+      receipt('2026-11-22', 'Meny', line('Bananer', 3, 6, 'stk')),
+      receipt('2026-11-26', 'Netto', line('Bananer', 12, 0.6, 'kg')),
+    ]
+    expect(dueItems(buyDays(mixed, TODAY), TODAY).map((d) => [d.name, d.every, d.since])).toEqual([['Bananer', 4, 6]])
   })
   it('stays quiet with too few purchases, or when it was probably given up', () => {
-    expect(dueItems(itemHistories(every4.slice(1), TODAY), TODAY)).toEqual([])
-    expect(dueItems(itemHistories(every4, day('2026-12-20')), day('2026-12-20'))).toEqual([]) // 24 days > 3 × 4
+    expect(dueItems(buyDays(every4.slice(1), TODAY), TODAY)).toEqual([])
+    expect(dueItems(buyDays(every4, day('2026-12-20')), day('2026-12-20'))).toEqual([]) // 24 days > 3 × 4
   })
 })
 
 describe('itemReadiness and everyText', () => {
   it('reports what is ready', () => {
-    expect(itemReadiness(itemHistories([receipt('2026-11-01', 'Netto', line('Mælk', 11))], TODAY))).toEqual({
+    expect(
+      itemReadiness(
+        itemHistories([receipt('2026-11-01', 'Netto', line('Mælk', 11))], TODAY),
+        buyDays([receipt('2026-11-01', 'Netto', line('Mælk', 11))], TODAY),
+      ),
+    ).toEqual({
       prices: false,
       cheapest: false,
       rhythm: false,

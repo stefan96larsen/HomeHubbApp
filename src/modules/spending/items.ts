@@ -197,29 +197,53 @@ export interface Due {
 
 const RHYTHM_MIN_DAYS = 4
 
+/**
+ * The days each item was bought in the last half year, by name only: the rhythm needs no price, so a
+ * line without a weight still counts, and bananas by the kilo and by the piece are one item.
+ */
+export function buyDays(
+  receipts: readonly Receipt[],
+  today: Date,
+): Map<string, { name: string; category_id: string | null; days: string[] }> {
+  const since = isoDay(addDays(today, -WINDOW_DAYS))
+  const by = new Map<string, { name: string; category_id: string | null; days: Set<string> }>()
+  for (const r of receipts) {
+    if (r.bought_on < since) continue
+    for (const l of r.lines) {
+      const name = l.name.trim()
+      if (!name || SKIP.test(name) || l.amount_ore <= 0) continue
+      const k = nameKey(name)
+      const b = by.get(k) ?? { name, category_id: l.category_id, days: new Set<string>() }
+      b.days.add(r.bought_on)
+      if (!b.category_id) b.category_id = l.category_id
+      by.set(k, b)
+    }
+  }
+  return new Map([...by].map(([k, b]) => [k, { name: b.name, category_id: b.category_id, days: [...b.days].sort() }]))
+}
+
 /** Jeres rytme: items bought on ≥ 4 different days whose usual gap has passed; the most overdue first. */
-export function dueItems(items: readonly ItemHistory[], today: Date): Due[] {
+export function dueItems(bought: ReturnType<typeof buyDays>, today: Date): Due[] {
   const now = dayNumber(isoDay(today))
   const out: Due[] = []
-  for (const h of items) {
-    const days = [...new Set(h.purchases.map((p) => p.day))]
+  for (const [key, { name, category_id, days }] of bought) {
     if (days.length < RHYTHM_MIN_DAYS) continue
     const gaps = days.slice(1).map((d, i) => dayNumber(d) - dayNumber(days[i]))
     const every = median(gaps)
     if (every < 2 || every > 60) continue
     const since = now - dayNumber(days[days.length - 1])
     // Overdue by more than three gaps: probably stopped buying it, not forgotten.
-    if (since >= every && since <= every * 3) out.push({ key: h.key, name: h.name, category_id: h.category_id, every, since })
+    if (since >= every && since <= every * 3) out.push({ key, name, category_id, every, since })
   }
   return out.sort((a, b) => b.since / b.every - a.since / a.every).slice(0, 5)
 }
 
 /** For "Toasten lærer jer at kende". */
-export function itemReadiness(items: readonly ItemHistory[]) {
+export function itemReadiness(items: readonly ItemHistory[], bought: ReturnType<typeof buyDays>) {
   return {
     prices: items.some((h) => new Set(h.purchases.map((p) => p.day)).size >= 2),
     cheapest: cheapest(items).items.length > 0,
-    rhythm: items.some((h) => new Set(h.purchases.map((p) => p.day)).size >= RHYTHM_MIN_DAYS),
+    rhythm: [...bought.values()].some((b) => b.days.length >= RHYTHM_MIN_DAYS),
   }
 }
 

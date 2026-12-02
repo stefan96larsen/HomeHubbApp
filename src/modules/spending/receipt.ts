@@ -69,6 +69,7 @@ export function cleanReceipt(read: ReadReceipt, categories: Category[]): CleanRe
       const qty = Number(multi[1])
       if (prev.amount_ore === 0 || Math.abs(prev.amount_ore * qty - amount) <= 2) prev.amount_ore = amount
       prev.quantity = qty
+      prev.unit = null // now a count of packs, not "500 g" (unit prices would be per gram of the pack count)
       continue
     }
     // Discounts belong to the product above them.

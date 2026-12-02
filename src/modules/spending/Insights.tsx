@@ -214,7 +214,7 @@ export function RhythmCard({
             {onList(d) ? (
               <span className="muted small">På listen</span>
             ) : (
-              <Button size="sm" disabled={busy !== null} onClick={() => onAdd(d)} aria-label={`Tilføj ${d.name} til indkøbslisten`}>
+              <Button disabled={busy !== null} onClick={() => onAdd(d)} aria-label={`Tilføj ${d.name} til indkøbslisten`}>
                 {busy === d.key ? 'Tilføjer…' : 'Tilføj'}
               </Button>
             )}
