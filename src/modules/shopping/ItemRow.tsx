@@ -62,10 +62,16 @@ export const ItemRow = memo(function ItemRow({ item, adder, checked, onToggle, o
           </span>
         </button>
         {adder && <Avatar member={adder} faded={checked} hop={popping} />}
-        <button type="button" className="shopping-item__amount" onClick={() => onAmount(item)} aria-label={`Antal ${item.name}: ${amount}`}>
+        <button
+          type="button"
+          className="shopping-item__amount"
+          data-no-hold
+          onClick={() => onAmount(item)}
+          aria-label={`Antal ${item.name}: ${amount}`}
+        >
           {amount}
         </button>
-        <IconButton label={`Rediger ${item.name}`} className="shopping-item__more" onClick={() => onEdit(item)}>
+        <IconButton label={`Rediger ${item.name}`} className="shopping-item__more" data-no-hold onClick={() => onEdit(item)}>
           <Icon name="more" size={18} />
         </IconButton>
       </div>

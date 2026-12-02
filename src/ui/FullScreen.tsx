@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { usePageActive } from './pageActive'
 import { Button } from './Button'
 
 interface Props {
@@ -20,9 +21,13 @@ const HIDE_AFTER_MS = 220
  * A layer that fills the whole screen over the app (no tab bar, nothing behind it showing),
  * for things you look at for a while, like a recipe while cooking. Closes with the button or Escape.
  * Where the browser allows it (iPad, Android, desktop) it also asks for real full screen; on iPhone
- * the Home Screen app already has the whole screen.
+ * the Home Screen app already has the whole screen. Opened from a hidden page (SwipePages), it waits for it.
  */
-export function FullScreen({ title, onClose, children, headerExtra, footer, closeLabel = 'Luk' }: Props) {
+export function FullScreen(props: Props) {
+  return usePageActive() ? <FullScreenLayer {...props} /> : null
+}
+
+function FullScreenLayer({ title, onClose, children, headerExtra, footer, closeLabel = 'Luk' }: Props) {
   const onCloseRef = useRef(onClose)
   useEffect(() => {
     onCloseRef.current = onClose

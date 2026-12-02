@@ -23,16 +23,23 @@ const THRESHOLD = 0.4
 /** A quick flick counts too, even if it is short (px per ms). */
 const FLICK = 0.6
 /** How long (ms) to hold a finger still on a `hold` row to remove it. */
-const HOLD_MS = 550
+const HOLD_MS = 650
+/** A touch this soon (ms) after the page scrolled is stopping the scroll, not holding a row. */
+const AFTER_SCROLL_MS = 400
+
+let lastScroll = 0
+if (typeof window !== 'undefined')
+  window.addEventListener('scroll', () => (lastScroll = performance.now()), { passive: true, capture: true })
 
 /**
  * After a hold has removed a row, the finger's release must not tap whatever slides in under it (the next row).
  * Swallows clicks until shortly after that finger lifts.
  */
-function swallowNextClick() {
+function swallowNextClick(pointerId: number) {
   const block = (e: MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    stop() // only that one click: the next real tap (Fortryd, the next row) goes through
   }
   let done = 0
   const stop = () => {
@@ -41,7 +48,9 @@ function swallowNextClick() {
     window.removeEventListener('pointercancel', later, true)
     window.clearTimeout(done)
   }
-  const later = () => {
+  /** That finger lifted: its click, if any, comes right after. */
+  const later = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return
     window.clearTimeout(done)
     done = window.setTimeout(stop, 400)
   }
@@ -111,12 +120,15 @@ export function SwipeRow({ children, onSwipe, actionLabel, className, swipe = tr
           // On a page, a swipe from the screen's edge switches pages (SwipePages) instead of deleting the row.
           const edge = e.clientX < PAGE_EDGE || e.clientX > window.innerWidth - PAGE_EDGE
           if (swipe && edge && e.pointerType === 'touch' && !rowRef.current?.closest('.ui-sheet')) return
-          if (hold && e.pointerType !== 'mouse') {
+          // Not on the row's own small buttons (amount, ⋯: `data-no-hold`), and not to stop a scroll.
+          const onButton = e.target instanceof Element && e.target.closest('[data-no-hold]')
+          if (hold && e.pointerType !== 'mouse' && !onButton && performance.now() - lastScroll > AFTER_SCROLL_MS) {
+            const pointerId = e.pointerId
             setHolding(true)
             holdTimer.current = window.setTimeout(() => {
               holdTimer.current = 0
               setHolding(false)
-              swallowNextClick() // no tap (tick) on letting go, on this row or the one sliding up under it
+              swallowNextClick(pointerId) // no tap (tick) on letting go, on this row or the one sliding up under it
               remove(false)
             }, HOLD_MS)
           }

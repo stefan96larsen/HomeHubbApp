@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useHome } from '../core/home'
 import { requestRefresh } from '../core/refresh'
-import { Avatar, Button, Icon, PageNav, PullToRefresh, SwipePages, Toaster } from '../ui'
+import { Avatar, Button, Icon, PageNav, PullToRefresh, SwipePages, Toaster, type SwipePage } from '../ui'
 import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
@@ -16,6 +16,12 @@ export function App() {
     setModuleId(MODULES[index].id) // SwipePages puts each page back where it was scrolled to
   }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const householdId = household?.id
+  // Built once per family, so switching pages doesn't re-render every page.
+  const pages = useMemo<SwipePage[]>(
+    () => (householdId ? MODULES.map((m) => ({ key: `${m.id}:${householdId}`, node: <m.Page householdId={householdId} /> })) : []),
+    [householdId],
+  )
 
   if (!ready)
     return (
@@ -81,13 +87,8 @@ export function App() {
         <SettingsPage key={me?.user_id ?? 'me'} householdId={household.id} onBack={() => setSettingsOpen(false)} />
       ) : (
         <PullToRefresh onRefresh={requestRefresh}>
-          {/* Every page stays mounted, so swiping shows the neighbour at once (no reload while switching). */}
-          <SwipePages
-            pages={MODULES.map((m) => ({ key: `${m.id}:${household.id}`, node: <m.Page householdId={household.id} /> }))}
-            index={activeIndex}
-            onChange={goTo}
-            dir={dir}
-          />
+          {/* A page stays mounted once shown, so swiping shows the neighbour at once (no reload while switching). */}
+          <SwipePages pages={pages} index={activeIndex} onChange={goTo} dir={dir} />
         </PullToRefresh>
       )}
     </div>

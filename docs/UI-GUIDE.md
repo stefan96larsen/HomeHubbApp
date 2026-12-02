@@ -12,7 +12,8 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 4. **Instant and physical.** A tap changes the screen immediately (optimistic updates, no spinners); things move
    with short ease-out transitions; sheets can be dragged down to close; nothing jumps or flickers.
 5. **Tap the thing itself.** Tapping a row does the obvious action (tick off); the amount on the right opens the amount picker;
-   swiping a row to the left deletes it (with "Fortryd"); `⋯` opens the details sheet.
+   holding a finger on a row deletes it (with "Fortryd"; in sheets, swiping a row left does); `⋯` opens the details sheet.
+   Sideways swipes on a page switch pages.
 6. **Dark first.** Design in dark mode (the default: warm near-black; "Helt sort" gives pure OLED black per phone), then check light (cream). Never hard-code a colour.
 7. **One accent, used for actions.** The amber `--accent` marks what you act on (check marks, the add button, the chosen amount).
    Everything else is greys. Secondary info in `muted` text.

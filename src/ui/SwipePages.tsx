@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { PageActive } from './pageActive'
 
 /** A swipe that starts this close (px) to the screen's side switches pages even on a row that swipes itself. */
 export const PAGE_EDGE = 24
@@ -77,8 +78,20 @@ function reset(el: HTMLElement | null | undefined) {
 
 type Register = (kind: 'page' | 'bar', i: number, el: HTMLDivElement | null) => void
 
-/** One page and its bar layer. */
-function Frame({ i, active, children, register }: { i: number; active: boolean; children: ReactNode; register: Register }) {
+/** One page and its bar layer; nothing until the page is first shown or peeked at. */
+function Frame({
+  i,
+  active,
+  mounted,
+  children,
+  register,
+}: {
+  i: number
+  active: boolean
+  mounted: boolean
+  children: ReactNode
+  register: Register
+}) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   const pageRef = useCallback((el: HTMLDivElement | null) => register('page', i, el), [register, i])
   const setBar = useCallback(
@@ -88,10 +101,13 @@ function Frame({ i, active, children, register }: { i: number; active: boolean; 
     },
     [register, i],
   )
+  if (!mounted) return null
   return (
     <>
       <div ref={pageRef} className={`ui-swipepages__page${active ? ' is-active' : ''}`} inert={!active} aria-hidden={!active || undefined}>
-        <BarSlot.Provider value={slot}>{children}</BarSlot.Provider>
+        <PageActive.Provider value={active}>
+          <BarSlot.Provider value={slot}>{children}</BarSlot.Provider>
+        </PageActive.Provider>
       </div>
       <div ref={setBar} className={`ui-swipepages__bar${active ? ' is-active' : ''}`} inert={!active} aria-hidden={!active || undefined} />
     </>
@@ -100,7 +116,8 @@ function Frame({ i, active, children, register }: { i: number; active: boolean; 
 
 /**
  * The app's pages side by side: swipe left or right anywhere to go to the next or previous page (wrapping around).
- * Every page stays mounted, so the neighbour is already there: it slides in right next to the page under the
+ * A page is mounted the first time it is shown or peeked at (so a page nobody opens loads nothing) and then stays
+ * mounted, so from then on the neighbour is already there: it slides in right next to the page under the
  * finger, at the place it was scrolled to, and the switch itself is instant (no reload, no blank frame). Pages
  * move with transforms (smooth on the GPU); their bottom bars live in a layer beside them (PageBar) and slide along.
  * Left alone: sheets, full-screen layers, fields, sortable lists, rows that swipe themselves (SwipeRow) and anything
@@ -119,10 +136,14 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
   const scrolls = useRef<number[]>([])
   /** The index change came from a finished swipe: it is already in place, no slide-in. */
   const swiped = useRef(false)
-  const state = useRef({ index, count, onChange })
+  /** Pages mounted so far (shown or peeked at). */
+  const [mounted, setMounted] = useState<ReadonlySet<number>>(() => new Set([index]))
+  const mount = useCallback((i: number) => setMounted((m) => (m.has(i) ? m : new Set(m).add(i))), [])
+  if (!mounted.has(index)) setMounted(new Set(mounted).add(index)) // shown (e.g. chosen in the header): keep it
+  const state = useRef({ index, count, onChange, mount })
   useEffect(() => {
-    state.current = { index, count, onChange }
-  }, [index, count, onChange])
+    state.current = { ...state.current, count, onChange }
+  }, [count, onChange])
 
   // Remember the scroll position of the page on screen.
   useEffect(() => {
@@ -137,9 +158,14 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
   // header) slide it in. Before paint, so no frame shows the old position.
   const shown = useRef(index)
   useLayoutEffect(() => {
+    state.current.index = index // before scrolling: that scroll event belongs to the new page
     if (shown.current === index) return
     shown.current = index
     for (const el of [...pageEls.current, ...barEls.current]) reset(el)
+    // A field on the page that just went away keeps the keyboard up (and would block swipes): let it go.
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && focused.closest('.ui-swipepages__page:not(.is-active), .ui-swipepages__bar:not(.is-active)'))
+      focused.blur()
     window.scrollTo(0, scrolls.current[index] ?? 0)
     const fromSwipe = swiped.current
     swiped.current = false
@@ -183,10 +209,14 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
       peekSide = side
       const j = at(side)
       const page = pageEls.current[j]
-      if (page) {
-        page.style.top = `${window.scrollY - (scrolls.current[j] ?? 0)}px`
-        page.setAttribute('data-peek', '')
+      if (!page) {
+        // Never shown yet: mount it now; the next frame of the swipe shows it.
+        peekSide = 0
+        state.current.mount(j)
+        return
       }
+      page.style.top = `${window.scrollY - (scrolls.current[j] ?? 0)}px`
+      page.setAttribute('data-peek', '')
       barEls.current[j]?.setAttribute('data-peek', '')
     }
 
@@ -330,7 +360,7 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
   return (
     <div ref={rootRef} className="ui-swipepages">
       {pages.map((p, i) => (
-        <Frame key={p.key} i={i} active={i === index} register={register}>
+        <Frame key={p.key} i={i} active={i === index} mounted={mounted.has(i)} register={register}>
           {p.node}
         </Frame>
       ))}
