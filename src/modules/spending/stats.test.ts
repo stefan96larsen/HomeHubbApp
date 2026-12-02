@@ -228,6 +228,9 @@ describe('readiness', () => {
       ['Kategorier mod en normal måned', false],
       ['Gennemsnitlig kurv pr. butik', true],
       ['Hvornår I handler', false],
+      ['Prisvagt', false],
+      ['Hvor er det billigst', false],
+      ['Jeres rytme', false],
     ])
   })
   it('waits with categories until the normal months are read as lines', () => {

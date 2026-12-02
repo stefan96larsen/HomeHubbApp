@@ -84,9 +84,13 @@ review agent, Copilot once, merge when green). Tick a phase off here in the PR t
    `Meter marker`. "Normal" = full calendar months that started after the first receipt; pace needs 1,
    category comparison 2 (by share, ≥ 4 receipts in the period, ±15 %); stores need 2 trips (last three
    months, or the year); weekdays need 4 weeks and 12 trips.)
-9. **Forbrug v2** (L) — price watch (unit price per `name_key`, same store first), cheapest store for the
+9. ✅ **Forbrug v2** (L) — price watch (unit price per `name_key`, same store first), cheapest store for the
    regular basket (only items bought in ≥ 2 stores), rhythm from receipts with "Tilføj" to the list
-   (via a `core` helper).
+   (via a `core` helper). (Built: `items.ts` + tests over the last half year; items match by read name +
+   unit (per piece / kg / l). Prisvagt: bought in the last 30 days, ≥ 8 % and ≥ 2 kr off the usual price;
+   Billigst: bought ≥ 3 times in ≥ 2 stores, a store named when it wins most of ≥ 3 items; Rytme: ≥ 4
+   days bought, due once the usual gap (2–60 days) has passed, quiet after three gaps. Price gaps over
+   1.5× are taken as another size under the same name and ignored. `core/listCache.addToList`.)
 10. **Later** — Madplan i kroner (ingredient ↔ receipt-line matching), Easter decoration.
 
 ## Mascot rules (also for future features)

@@ -1,5 +1,6 @@
 import type { Category } from '../../core/types'
 import { addDays, isoDay, type Range } from './periods'
+import { itemHistories, itemReadiness } from './items'
 import type { SpendingReceipt } from './types'
 
 /**
@@ -319,6 +320,7 @@ export function readiness(
   const full = fullMonths(receipts, today)
   const months = full.length
   // Category comparison also needs the normal months read as lines (not just totals), like categoryDeltas.
+  const items = itemReadiness(itemHistories(receipts, today))
   const linesRead = months >= 2 && categoryShares(receipts, new Map(), isoDay(full[full.length - 1]), isoDay(monthStart(today))).covered
   return {
     weeks,
@@ -336,6 +338,9 @@ export function readiness(
         when: 'Når I har handlet samme sted 2 gange',
       },
       { label: 'Hvornår I handler', ready: weekdays(receipts, today) !== null, when: 'Efter ca. 4 uger og 12 ture' },
+      { label: 'Prisvagt', ready: items.prices, when: 'Når I har købt det samme 2 gange' },
+      { label: 'Hvor er det billigst', ready: items.cheapest, when: 'Når I har købt jeres faste varer 2 steder' },
+      { label: 'Jeres rytme', ready: items.rhythm, when: 'Når I har købt det samme 4 gange' },
     ],
   }
 }
