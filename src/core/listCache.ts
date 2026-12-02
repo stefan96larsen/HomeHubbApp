@@ -57,10 +57,14 @@ export async function addToList(
     await refreshListCache(householdId)
     return 'on-list'
   }
-  // Bought earlier and still under "Købt": put that row back, like Indkøb does (an update, never an upsert).
+  // Bought earlier and still under "Købt": put that row back, like Indkøb does (an update, never an upsert),
+  // without the old amount (the suggestion has only a name).
   const bought = same[0]
   const { error } = bought
-    ? await supabase.from('shopping_items').update({ checked: false, checked_by: null, checked_at: null }).eq('id', bought.id)
+    ? await supabase
+        .from('shopping_items')
+        .update({ checked: false, checked_by: null, checked_at: null, quantity: null })
+        .eq('id', bought.id)
     : await supabase.from('shopping_items').insert({
         id: crypto.randomUUID(),
         household_id: householdId,

@@ -6,7 +6,7 @@ import { ALL_CARDS, NO_CARD, defaultCardId, filterByCard, validFilter, type Card
 import { CardSheet } from './CardSheet'
 import { CaptureSheet, MAX_PHOTOS } from './CaptureSheet'
 import { scanReceipt } from '../../core/image'
-import { addToList, openListKeys, refreshListCache } from '../../core/listCache'
+import { addToList } from '../../core/listCache'
 import { nameKey } from '../../core/amount'
 import { useHome } from '../../core/home'
 import { CheapestCard, LearningCard, PaceLine, PriceWatchCard, RhythmCard, StoresCard, TrendCard, WeekdaysCard } from './Insights'
@@ -17,6 +17,7 @@ import { formatKr } from './receipt'
 import { ReceiptRow } from './ReceiptRow'
 import { ReceiptSheet } from './ReceiptSheet'
 import type { PaymentCard, SpendingLine, SpendingReceipt } from './types'
+import { useListKeys } from './useListKeys'
 import { useSpending } from './useSpending'
 
 const PERIODS: { value: PeriodKind; label: string }[] = [
@@ -109,26 +110,15 @@ export function SpendingPage({ householdId }: ModuleProps) {
     const items = itemHistories(s.receipts, now)
     return { changes: priceChanges(items, now), cheap: cheapest(items), due: dueItems(buyDays(s.receipts, now), now) }
   }, [s.receipts, todayKey])
-  const [listKeys, setListKeys] = useState(() => openListKeys(householdId))
-  // "På listen" from a fresh list (the offline copy may be days old if Indkøb hasn't been opened).
-  useEffect(() => {
-    if (!navigator.onLine) return
-    let live = true
-    void refreshListCache(householdId).then(() => {
-      if (live) setListKeys(openListKeys(householdId))
-    })
-    return () => {
-      live = false
-    }
-  }, [householdId])
+  const list = useListKeys(householdId)
   const [adding, setAdding] = useState<string | null>(null)
-  const onList = (d: Due) => listKeys.has(nameKey(d.name))
+  const onList = (d: Due) => list.keys.has(nameKey(d.name))
   const addDue = async (d: Due) => {
     if (!session || adding) return
     setAdding(d.key)
     const result = await addToList(householdId, session.user.id, d.name, d.category_id)
     setAdding(null)
-    setListKeys(openListKeys(householdId))
+    list.reload()
     if (result === 'added') setNotice(`${d.name} er sat på indkøbslisten`)
     else if (result === 'on-list') setNotice(`${d.name} står allerede på listen`)
     else setNotice(result.error)
