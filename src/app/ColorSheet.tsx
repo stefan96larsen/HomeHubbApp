@@ -14,6 +14,8 @@ export function ColorSheet({ onClose }: { onClose: () => void }) {
   const { me, members, updateMe } = useHome()
   const [preview, setPreview] = useState<string | null>(null)
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null)
+  // One save at a time (the grid and the sheet wait), so the last colour you picked is the one that is saved.
+  const [busy, setBusy] = useState(false)
   if (!me) return null
 
   const others = members.filter((m) => m.user_id !== me.user_id)
@@ -26,6 +28,7 @@ export function ColorSheet({ onClose }: { onClose: () => void }) {
   )
 
   const save = (color: string) => {
+    if (busy) return
     const c = color.toLowerCase()
     const by = closeTo(c)
     if (by) {
@@ -36,14 +39,16 @@ export function ColorSheet({ onClose }: { onClose: () => void }) {
     if (c === me.color.toLowerCase()) return
     setPreview(c)
     setStatus(null)
+    setBusy(true)
     void updateMe({ color: c }).then((err) => {
+      setBusy(false)
       setPreview(null)
       setStatus(err ? { text: err, error: true } : { text: 'Gemt', error: false })
     })
   }
 
   return (
-    <Sheet title="Din farve" onClose={onClose}>
+    <Sheet title="Din farve" locked={busy} onClose={onClose}>
       <div className="app-figure">
         <Avatar member={{ ...me, display_name: '', color: preview ?? me.color }} size="xl" decorative />
       </div>
@@ -52,6 +57,7 @@ export function ColorSheet({ onClose }: { onClose: () => void }) {
         options={COLOR_PALETTE}
         value={preview ?? me.color}
         taken={taken}
+        disabled={busy}
         onChange={save}
         onCustom={(color, done) => (done ? save(color) : setPreview(color.toLowerCase()))}
       />

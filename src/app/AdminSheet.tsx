@@ -191,8 +191,8 @@ function PersonSheet({
           onSubmit={(e) => {
             e.preventDefault()
             void admin.setEmail(person.user_id, email).then((r) => {
+              // Keep showing the new address: the refreshed list that would confirm it may have failed.
               report(r, 'E-mailen er skiftet. Brug den nye ved næste login.')
-              if (!('error' in r)) setEmail(null)
             })
           }}
         >

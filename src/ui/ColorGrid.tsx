@@ -11,6 +11,7 @@ export function ColorGrid({
   options,
   value,
   taken,
+  disabled = false,
   onChange,
   onCustom,
 }: {
@@ -19,6 +20,8 @@ export function ColorGrid({
   value: string | undefined
   /** Lower-case colour → the name of whoever uses it. */
   taken: Map<string, string>
+  /** While a choice is being saved. */
+  disabled?: boolean
   onChange: (color: string) => void
   onCustom?: (color: string, done: boolean) => void
 }) {
@@ -60,7 +63,7 @@ export function ColorGrid({
             role="radio"
             aria-checked={active}
             aria-label={by ? `${o.name}, bruges af ${by}` : o.name}
-            disabled={!!by}
+            disabled={disabled || !!by}
             className={`ui-colors__cell${active ? ' is-active' : ''}${by ? ' is-taken' : ''}`}
             onClick={() => onChange(o.color)}
           >
@@ -75,7 +78,7 @@ export function ColorGrid({
           <span className="ui-colors__dot" style={isCustom ? { background: current } : undefined}>
             <Icon name={isCustom ? 'check' : 'plus'} size={18} strokeWidth={2.6} />
           </span>
-          <input ref={input} type="color" defaultValue={current} aria-label="Vælg din egen farve" />
+          <input ref={input} type="color" defaultValue={current} disabled={disabled} aria-label="Vælg din egen farve" />
         </label>
       )}
     </div>

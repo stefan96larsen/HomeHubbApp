@@ -37,7 +37,8 @@ function isInstalled(): boolean {
 export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: () => void }) {
   const { me, members, signOut, session, refreshMembers } = useHome()
   const [open, setOpen] = useState<Open>(null)
-  const close = () => setOpen(null)
+  // Each sheet closes only itself: a save that finishes after its sheet was dismissed must not close the next one.
+  const closer = (which: Open) => () => setOpen((o) => (o === which ? null : o))
   const isOwner = useIsOwner(me?.user_id)
   const mfaOn = hasSecondFactor(session)
   const [signOutError, setSignOutError] = useState<string | null>(null)
@@ -191,12 +192,12 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
           </p>
         )}
       </main>
-      {open === 'name' && <NameSheet onClose={close} />}
-      {open === 'figure' && <FigureSheet onClose={close} />}
-      {open === 'color' && <ColorSheet onClose={close} />}
-      {open === 'mfa' && <MfaSheet onClose={close} />}
+      {open === 'name' && <NameSheet onClose={closer('name')} />}
+      {open === 'figure' && <FigureSheet onClose={closer('figure')} />}
+      {open === 'color' && <ColorSheet onClose={closer('color')} />}
+      {open === 'mfa' && <MfaSheet onClose={closer('mfa')} />}
       {open === 'families' && isOwner && me && (
-        <FamiliesSheet meId={me.user_id} onOwnChanged={() => void refreshMembers()} onClose={close} />
+        <FamiliesSheet meId={me.user_id} onOwnChanged={() => void refreshMembers()} onClose={closer('families')} />
       )}
       {(open === 'add' || person) && isAdmin && me && (
         <AdminSheet
@@ -204,7 +205,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
           admin={admin}
           start={person ? { kind: 'person', id: person } : { kind: 'add' }}
           onChanged={() => void refreshMembers()}
-          onClose={close}
+          onClose={closer(open)}
         />
       )}
     </>
