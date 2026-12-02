@@ -16,6 +16,10 @@ export interface HomeState {
   signIn: (email: string, password: string) => Promise<string | null>
   /** Resolves with a reason when logging out isn't possible right now; null = logged out. */
   signOut: () => Promise<string | null>
+  /** Two-step login is on and this session still needs the 6-digit code (the app shows only the code screen). */
+  needsCode: boolean
+  /** Checks the 6-digit code; an error message, or null when the session is now fully signed in. */
+  verifyCode: (code: string) => Promise<string | null>
 }
 
 export const HomeContext = createContext<HomeState | null>(null)

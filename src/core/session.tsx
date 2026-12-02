@@ -5,7 +5,9 @@ import { clearAll, load, save } from './storage'
 import { hasUnsavedListChanges } from './listCache'
 import { HomeContext } from './home'
 import type { Household, Member } from './types'
+import { needsSecondFactor } from './mfa'
 
+const OFFLINE = 'Du er offline. Opret forbindelse til internettet for at logge ind.'
 const MEMBER_COLUMNS = 'user_id, household_id, display_name, color, role, figure_sex, birth_year'
 
 export function HomeProvider({ children }: { children: ReactNode }) {
@@ -91,7 +93,25 @@ export function HomeProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     if (!error) return null
     if (error.message.toLowerCase().includes('invalid')) return 'Forkert e-mail eller adgangskode.'
-    return navigator.onLine ? error.message : 'Du er offline. Opret forbindelse til internettet for at logge ind.'
+    return navigator.onLine ? error.message : OFFLINE
+  }, [])
+
+  const needsCode = needsSecondFactor(session)
+
+  const verifyCode = useCallback(async (code: string) => {
+    if (!navigator.onLine) return OFFLINE
+    const { data, error } = await supabase.auth.mfa.listFactors()
+    if (error) return 'Kunne ikke tjekke koden. Prøv igen.'
+    const factor = data.totp[0]
+    if (!factor) {
+      // Turned off elsewhere (e.g. removed in Supabase): fetch the fresh account so the code screen goes away.
+      const { error: refreshError } = await supabase.auth.refreshSession()
+      return refreshError ? 'Kunne ikke tjekke koden. Prøv igen.' : null
+    }
+    const res = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.trim() })
+    if (!res.error) return null
+    if (res.error.code === 'mfa_verification_failed') return 'Forkert kode. Prøv igen.'
+    return navigator.onLine ? 'Kunne ikke tjekke koden. Prøv igen.' : OFFLINE
   }, [])
 
   /** Resolves with a message when the user can't be logged out right now (null = logged out). */
@@ -109,7 +129,9 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   }, [household])
 
   return (
-    <HomeContext.Provider value={{ session, ready, me, household, members, setupError, refreshMembers, updateMe, signIn, signOut }}>
+    <HomeContext.Provider
+      value={{ session, ready, me, household, members, setupError, refreshMembers, updateMe, signIn, signOut, needsCode, verifyCode }}
+    >
       {children}
     </HomeContext.Provider>
   )

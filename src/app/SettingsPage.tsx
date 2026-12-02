@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useHome } from '../core/home'
 import type { ModuleProps } from '../core/module'
+import { hasSecondFactor } from '../core/mfa'
 import { getBlack, getTheme, setBlack, setTheme, type Theme } from '../core/theme'
 import { figureFor } from '../core/figure'
 import { setDecor, useDecor } from '../core/holiday'
@@ -9,6 +10,7 @@ import { AdminSheet } from './AdminSheet'
 import { FamiliesSheet } from './FamiliesSheet'
 import { useIsOwner } from './useFamilies'
 import { FigureSheet } from './FigureSheet'
+import { MfaSheet } from './MfaSheet'
 import { MODULES } from './modules'
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -28,6 +30,8 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
   const isOwner = useIsOwner(me?.user_id)
   const [installOpen, setInstallOpen] = useState(false)
   const [figureOpen, setFigureOpen] = useState(false)
+  const [mfaOpen, setMfaOpen] = useState(false)
+  const mfaOn = hasSecondFactor(session)
   const [signOutError, setSignOutError] = useState<string | null>(null)
   const isAdmin = me?.role === 'admin'
   // Only while typing; otherwise the field shows the saved name (it may change from the admin sheet).
@@ -134,6 +138,13 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
           )}
         </Card>
 
+        {/* Two-step login: app owners only while it is being tested; anyone who has it on can still turn it off. */}
+        {(isOwner || mfaOn) && (
+          <Card title="Sikkerhed" flush>
+            <NavRow icon="lock" label="Totrinsbekræftelse" value={mfaOn ? 'Til' : 'Fra'} onClick={() => setMfaOpen(true)} />
+          </Card>
+        )}
+
         {MODULES.map((m) => m.Settings && <m.Settings key={m.id} householdId={householdId} />)}
 
         <Card title="App" flush>
@@ -149,6 +160,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
           </p>
         )}
       </main>
+      {mfaOpen && <MfaSheet onClose={() => setMfaOpen(false)} />}
       {figureOpen && <FigureSheet onClose={() => setFigureOpen(false)} />}
       {installOpen && (
         <Sheet title="Installér på iPhone" onClose={() => setInstallOpen(false)}>
