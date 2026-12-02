@@ -41,6 +41,7 @@ export function FigureSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet
       title="Din figur"
+      locked={busy}
       onClose={onClose}
       closeLabel="Annullér"
       footer={

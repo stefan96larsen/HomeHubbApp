@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from '../core/supabase'
 
@@ -47,12 +47,27 @@ export function useAdmin(householdId?: string) {
     [householdId],
   )
 
-  const load = useCallback(async (): Promise<string | null> => {
+  // Settings fetches the list ahead and the sheet asks again when it opens: one request covers both. After a change
+  // the list is always fetched again; an older answer arriving late never overwrites a newer one.
+  const loading = useRef<Promise<string | null> | null>(null)
+  const seq = useRef({ sent: 0, shown: 0 })
+  const fetchList = useCallback(async (): Promise<string | null> => {
+    const n = ++seq.current.sent
     const res = await call({ action: 'list' })
     if ('error' in res) return res.error as string
-    setPeople((res.people as Person[]) ?? [])
+    if (n > seq.current.shown) {
+      seq.current.shown = n
+      setPeople((res.people as Person[]) ?? [])
+    }
     return null
   }, [call])
+  const load = useCallback(
+    (): Promise<string | null> =>
+      (loading.current ??= fetchList().finally(() => {
+        loading.current = null
+      })),
+    [fetchList],
+  )
 
   const run = useCallback(
     async (body: Record<string, unknown>): Promise<Result> => {
@@ -60,13 +75,13 @@ export function useAdmin(householdId?: string) {
       try {
         const res = await call(body)
         if ('error' in res) return { error: res.error as string }
-        await load()
+        await fetchList()
         return { ok: true }
       } finally {
         setBusy(false)
       }
     },
-    [call, load],
+    [call, fetchList],
   )
 
   const rename = useCallback(async (userId: string, name: string): Promise<Result> => {

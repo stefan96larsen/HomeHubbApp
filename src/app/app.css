@@ -86,23 +86,31 @@
   padding-left: 0;
   margin-bottom: -0.75rem;
 }
-.app-swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem;
-}
-.app-swatch {
-  background: none;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  padding: 2px;
-  min-width: var(--tap);
-  min-height: var(--tap);
+/* Your figure, name and login at the top of Settings (tap the figure to change it). */
+.app-profile {
   display: grid;
-  place-items: center;
+  justify-items: center;
+  gap: 0.1rem;
+  text-align: center;
+  margin-bottom: -0.4rem;
 }
-.app-swatch.is-active {
-  border-color: var(--text);
+.app-profile__figure {
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: 50%;
+  margin-bottom: 0.4rem;
+}
+.app-profile__name {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.app-color-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 .app-figure {
   display: grid;
@@ -134,21 +142,6 @@
   font-family: var(--font-display);
   font-size: 22px;
   font-weight: 800;
-}
-.app-swatch.is-taken {
-  opacity: 0.25;
-}
-.app-members {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 0.6rem;
-}
-.app-members li {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
 }
 
 /* Administrér familien */
@@ -190,9 +183,6 @@
   font-size: 0.72rem;
   font-weight: 600;
 }
-.app-members li .app-admin-badge {
-  margin-left: auto;
-}
 .app-admin-form {
   display: grid;
   gap: 1.1rem;
@@ -227,8 +217,19 @@
 }
 .app-install {
   margin: 0;
-  padding-left: 1.3rem;
+  padding: 0;
+  list-style: none;
   display: grid;
-  gap: 0.5rem;
-  line-height: 1.45;
+  gap: 0.6rem;
+  line-height: 1.4;
+  font-size: var(--text-sub);
+}
+.app-install li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+.app-install svg {
+  flex: none;
+  color: var(--accent);
 }

@@ -590,6 +590,84 @@ p {
   display: grid;
   color: var(--muted);
 }
+/* A NavRow with an avatar (or other picture) instead of an icon, and rows that only show something. */
+.ui-navrow__media {
+  display: grid;
+  flex: none;
+}
+div.ui-navrow {
+  cursor: default;
+}
+div.ui-navrow:active {
+  opacity: 1;
+}
+
+/* ---------- ColorGrid ---------- */
+.ui-colors {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.25rem;
+  justify-items: center;
+}
+.ui-colors__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: none;
+  color: var(--on-color);
+  cursor: pointer;
+}
+.ui-colors__cell.is-active {
+  border-color: var(--text);
+}
+.ui-colors__cell:disabled {
+  cursor: default;
+}
+.ui-colors__dot {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: var(--text-sub);
+  font-weight: 800;
+}
+.ui-colors__dot svg {
+  /* The white check stays visible on the light tones (lime, yellow). */
+  filter: drop-shadow(0 0 1.5px var(--backdrop)) drop-shadow(0 0 1px var(--backdrop));
+}
+.ui-colors__cell.is-taken .ui-colors__dot {
+  /* Fade the colour, keep the initial readable. */
+  box-shadow: inset 0 0 0 18px color-mix(in srgb, var(--surface) 62%, transparent);
+  color: var(--text);
+}
+.ui-colors__custom .ui-colors__dot {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.ui-colors__custom.is-active .ui-colors__dot {
+  color: var(--on-color);
+  box-shadow: none;
+}
+/* The native picker opens from a tap anywhere on the cell. */
+.ui-colors__custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
 .ui-card__hint {
   font-size: var(--text-label);
   color: var(--muted);
@@ -779,6 +857,12 @@ p {
 }
 
 /* ---------- Sheet ---------- */
+/* While a sheet is open, the page behind it stays put (src/ui/scrollLock.ts). */
+html.ui-scroll-locked,
+html.ui-scroll-locked body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 .ui-sheet-backdrop {
   position: fixed;
   inset: 0;

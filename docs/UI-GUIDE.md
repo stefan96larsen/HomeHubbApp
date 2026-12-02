@@ -44,7 +44,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | Any button with text               | `<Button variant="primary/secondary/ghost/danger" size wide>`                                                                               |
 | Icon-only button                   | `<IconButton label="…"><Icon name="…" /></IconButton>`                                                                                      |
 | An icon                            | `<Icon name size filled>` (add new shapes to `Icon.tsx`)                                                                                    |
-| Details / secondary task           | `<Sheet title onClose toolbar footer tall locked>`                                                                                          |
+| Details / secondary task           | `<Sheet title onClose toolbar footer tall locked>` (the page behind can't scroll while it is open)                                          |
 | Swipe between the app's pages      | `<SwipePages>` + `<PageNav>` (shell only; all pages stay mounted; rows that swipe themselves keep their swipe, except from the screen edge) |
 | A page's fixed bottom bar          | `<PageBar>` around it (required on a page: a swipe moves the page with a transform, the bar must stay outside)                              |
 | Something to look at for a while   | `<FullScreen title onClose footer>` (covers the app, e.g. cooking mode)                                                                     |
@@ -68,7 +68,9 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | Loading with the toaster           | `<Toaster mode="loading" caption="Rister…">`                                                                                                |
 | Nothing to show / loading          | `<EmptyState icon title>`                                                                                                                   |
 | Work that takes several seconds    | `<ProgressSteps label steps>` (ticked / current / next steps)                                                                               |
-| Member colour choices              | `MEMBER_COLORS`                                                                                                                             |
+| Pick a colour (palette grid)       | `<ColorGrid label options value taken onChange onCustom>` with `COLOR_PALETTE`; `colorDistance` / `TOO_CLOSE` for look-alikes               |
+| A settings row that opens a sheet  | `<NavRow label value icon/media onClick>` in a `<Card flush>`; no `onClick` = a row that only shows something                               |
+| Member colours for new people      | `MEMBER_COLORS` (same list as the sign-up trigger)                                                                                          |
 
 Utility classes available everywhere: `muted`, `small`, `tiny`, `error`, `spacer`, `row`, `stack`.
 Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles) so every module gets it, rather than building a one-off.
