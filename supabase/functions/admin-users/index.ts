@@ -6,11 +6,27 @@
 // and every target must be a member of the same household. App owners (public.app_owners, 0025)
 // may also act on another family's people and on whole families (list, create, delete); those
 // actions are written to owner_log as well. Passwords are never logged or returned.
+// Two-step login: admins require it or turn it off (set_mfa: off also deletes the person's codes); any member may
+// lock their own on after setting it up (mfa_lock_self). The requirement lives in app_metadata.mfa_required, which
+// only this function can write.
 //
 // Deployed with verify_jwt = false: the token is checked here with auth.getUser (works with both
 // the legacy JWT secret and the new signing keys).
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { allowedOrigin, blocked, confirmsName, isFamilyAction, parseAction, scope, type FamilyAction, type MemberAction } from './rules.ts'
+import {
+  allowedOrigin,
+  blocked,
+  confirmsName,
+  isFamilyAction,
+  isSelfAction,
+  mfaStatus,
+  needsCodeFirst,
+  parseAction,
+  scope,
+  tokenAal,
+  type FamilyAction,
+  type MemberAction,
+} from './rules.ts'
 
 const url = Deno.env.get('SUPABASE_URL')!
 const secretKey =
@@ -152,7 +168,12 @@ async function memberAction(a: MemberAction, actor: string, household: string, c
     const people = await Promise.all(
       family.map(async (m) => {
         const { data } = await admin.auth.admin.getUserById(m.user_id as string)
-        return { ...m, email: data.user?.email ?? null, last_sign_in_at: data.user?.last_sign_in_at ?? null }
+        return {
+          ...m,
+          email: data.user?.email ?? null,
+          last_sign_in_at: data.user?.last_sign_in_at ?? null,
+          mfa: mfaStatus(data.user ?? null),
+        }
       }),
     )
     return ok({ people })
@@ -171,7 +192,7 @@ async function memberAction(a: MemberAction, actor: string, household: string, c
     crossFamily,
     a.action,
     a.user_id,
-    a.action === 'set_email' ? a.email : a.action === 'set_role' ? a.role : null,
+    a.action === 'set_email' ? a.email : a.action === 'set_role' ? a.role : a.action === 'set_mfa' ? (a.required ? 'on' : 'off') : null,
   )
   if (!log) return fail(NO_AUDIT, 502)
 
@@ -205,6 +226,14 @@ async function memberAction(a: MemberAction, actor: string, household: string, c
     return ok()
   }
 
+  if (a.action === 'set_mfa') {
+    if (!(await setMfaRequired(a.user_id, a.required))) {
+      await log.failed()
+      return fail('Kunne ikke ændre totrinsbekræftelse.', 502)
+    }
+    return ok()
+  }
+
   // remove: the account goes; their member row cascades, their items/receipts keep (added_by -> null).
   // Supabase won't delete a user who owns Storage objects: their receipt photos go to an admin of *that* family first
   // (the caller when it is their own family; otherwise one of that family's other admins, falling back to the caller).
@@ -224,6 +253,55 @@ async function memberAction(a: MemberAction, actor: string, household: string, c
       .eq('household_id', household)
       .eq('role', 'admin')
     return fail(count !== null && count <= 1 ? KEEP_ADMIN : 'Kunne ikke fjerne personen.', 502)
+  }
+  return ok()
+}
+
+// --- Two-step login ---------------------------------------------------------------------------------------------
+
+/** Sets app_metadata.mfa_required (only this function can write it). Off also deletes every code they set up. */
+async function setMfaRequired(userId: string, required: boolean): Promise<boolean> {
+  const { data, error } = await admin.auth.admin.getUserById(userId)
+  if (error || !data.user) return false
+  if (!required) {
+    // Codes first: mfa_lock_self needs a verified code, so once they are gone nothing can set the flag back.
+    // If a step fails the flag stays on: the person is asked to set it up again, never locked out.
+    const { data: list, error: listErr } = await admin.auth.admin.mfa.listFactors({ userId })
+    if (listErr) return false
+    for (const factor of list.factors) {
+      const { error: delErr } = await admin.auth.admin.mfa.deleteFactor({ userId, id: factor.id })
+      if (delErr) return false
+    }
+  }
+  const { error: upErr } = await admin.auth.admin.updateUserById(userId, {
+    app_metadata: { ...data.user.app_metadata, mfa_required: required },
+  })
+  return !upErr
+}
+
+/** A member locks their own two-step login on (only after setting it up), so only an admin can turn it off. */
+async function lockOwnMfa(actor: string, household: string): Promise<Out> {
+  const { data, error } = await admin.auth.admin.getUserById(actor)
+  if (error || !data.user) return fail('Kunne ikke hente din konto.', 502)
+  if (mfaStatus(data.user) !== 'on') return fail('Sæt totrinsbekræftelse op først.', 409)
+  if (data.user.app_metadata?.mfa_required === true) return ok()
+  const log = await audit(actor, household, false, 'mfa_lock_self', actor, null)
+  if (!log) return fail(NO_AUDIT, 502)
+  const { error: upErr } = await admin.auth.admin.updateUserById(actor, {
+    app_metadata: { ...data.user.app_metadata, mfa_required: true },
+  })
+  if (upErr) {
+    await log.failed()
+    return fail('Kunne ikke gemme. Prøv igen.', 502)
+  }
+  // An admin may have turned it off meanwhile (set_mfa off deletes the codes before clearing the flag). If the codes
+  // are gone now, that happened before our write landed, so undo it: the admin's "off" wins.
+  const { data: after, error: afterErr } = await admin.auth.admin.getUserById(actor)
+  if (afterErr || !after.user || mfaStatus(after.user) !== 'on') {
+    const { error: undoErr } = await admin.auth.admin.updateUserById(actor, { app_metadata: { mfa_required: false } })
+    if (undoErr) console.error('undo of self-lock failed', actor, undoErr.message)
+    await log.failed()
+    return fail('Totrinsbekræftelse er lige blevet slået fra af en administrator.', 409)
   }
   return ok()
 }
@@ -383,7 +461,6 @@ Deno.serve(async (req) => {
     return reply({ error: 'Kunne ikke hente din rolle. Prøv igen.' }, 502, origin)
   }
   const caller = { mine: (me?.household_id as string | undefined) ?? null, isAdmin: me?.role === 'admin', isOwner: !!ownerRow }
-  if (!caller.isAdmin && !caller.isOwner) return reply({ error: 'Kun administratoren kan det.' }, 403, origin)
 
   const text = await req.text()
   if (text.length > MAX_BODY) return reply({ error: 'For stor forespørgsel.' }, 413, origin)
@@ -395,11 +472,18 @@ Deno.serve(async (req) => {
   }
   const a = parseAction(body)
   if ('error' in a) return reply(a, 400, origin)
+  // Only locking your own two-step login is open to every member; everything else is for admins and app owners.
+  if (!isSelfAction(a) && !caller.isAdmin && !caller.isOwner) return reply({ error: 'Kun administratoren kan det.' }, 403, origin)
+  // auth.getUser accepted this token, so its claims are genuine.
+  if (needsCodeFirst(a, auth.user.factors, tokenAal(token)))
+    return reply({ error: 'Indtast koden fra Adgangskoder først (log ud og ind igen).' }, 403, origin)
   const sc = scope(a, caller)
   if ('error' in sc) return reply(sc, 403, origin)
 
-  const out = isFamilyAction(a)
-    ? await familyAction(a, actor, caller.mine)
-    : await memberAction(a, actor, sc.household as string, sc.crossFamily)
+  const out = isSelfAction(a)
+    ? await lockOwnMfa(actor, sc.household as string)
+    : isFamilyAction(a)
+      ? await familyAction(a, actor, caller.mine)
+      : await memberAction(a, actor, sc.household as string, sc.crossFamily)
   return reply(out.body, out.status, origin)
 })

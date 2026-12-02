@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedOrigin, blocked, confirmsName, parseAction, scope } from './rules'
+import { allowedOrigin, blocked, confirmsName, mfaStatus, needsCodeFirst, parseAction, scope, tokenAal } from './rules'
 
 const ID = '23c4600a-4ec6-4fb2-a431-a79738ec67c7'
 const OTHER = 'dc28a11a-0308-4a43-9f9a-0b08bcbdcdd4'
@@ -126,5 +126,57 @@ describe('several families', () => {
     expect(confirmsName(' familien hansen ', 'Familien Hansen')).toBe(true)
     expect(confirmsName('ÆBLE', 'æble')).toBe(true)
     expect(confirmsName('Familien', 'Familien Hansen')).toBe(false)
+  })
+})
+
+describe('two-step login', () => {
+  it('parses set_mfa and mfa_lock_self', () => {
+    expect(parseAction({ action: 'set_mfa', user_id: ID, required: true })).toEqual({ action: 'set_mfa', user_id: ID, required: true })
+    expect(parseAction({ action: 'set_mfa', user_id: ID, required: 'yes' })).toHaveProperty('error')
+    expect(parseAction({ action: 'set_mfa', user_id: 'x', required: false })).toEqual({ error: 'Ukendt person.' })
+    // Always the caller's own account: a household_id or user_id in the body is ignored.
+    expect(parseAction({ action: 'mfa_lock_self', user_id: ID, household_id: OTHER })).toEqual({ action: 'mfa_lock_self' })
+  })
+  it('lets every member lock their own, but only admins set it for others', () => {
+    const member = { mine: ID, isAdmin: false, isOwner: false }
+    expect(scope({ action: 'mfa_lock_self' }, member)).toEqual({ household: ID, crossFamily: false })
+    expect(scope({ action: 'mfa_lock_self' }, { ...member, mine: null })).toHaveProperty('error')
+    expect(scope({ action: 'set_mfa', user_id: OTHER, required: false }, member)).toHaveProperty('error')
+    expect(scope({ action: 'set_mfa', user_id: OTHER, required: false }, { ...member, isAdmin: true })).toEqual({
+      household: ID,
+      crossFamily: false,
+    })
+  })
+  it("protects an app owner's account from other admins", () => {
+    expect(blocked({ action: 'set_mfa', user_id: OTHER, required: false }, ID, [ID, OTHER], [OTHER])).not.toBeNull()
+    expect(blocked({ action: 'set_mfa', user_id: OTHER, required: false }, OTHER, [ID, OTHER], [OTHER])).toBeNull()
+  })
+  it('reports status from verified factors and the requirement', () => {
+    expect(mfaStatus({ factors: [{ status: 'verified' }] })).toBe('on')
+    expect(mfaStatus({ app_metadata: { mfa_required: true }, factors: [{ status: 'unverified' }] })).toBe('pending')
+    expect(mfaStatus({ app_metadata: { mfa_required: 'true' } })).toBe('off')
+    expect(mfaStatus({ app_metadata: {} })).toBe('off')
+    expect(mfaStatus(null)).toBe('off')
+  })
+})
+
+describe('code before admin actions', () => {
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const tok = (o: object) => `${b64({ alg: 'ES256' })}.${b64(o)}.sig`
+  const verified = [{ status: 'verified' }]
+  it('reads aal from the token', () => {
+    expect(tokenAal(tok({ aal: 'aal2' }))).toBe('aal2')
+    expect(tokenAal(tok({}))).toBeNull()
+    expect(tokenAal('junk')).toBeNull()
+  })
+  it('refuses admin actions on a password-only session when a code is set up', () => {
+    expect(needsCodeFirst({ action: 'set_mfa', user_id: ID, required: false }, verified, 'aal1')).toBe(true)
+    expect(needsCodeFirst({ action: 'list' }, verified, null)).toBe(true)
+    expect(needsCodeFirst({ action: 'set_mfa', user_id: ID, required: false }, verified, 'aal2')).toBe(false)
+  })
+  it('lets people without a code, and locking your own, through', () => {
+    expect(needsCodeFirst({ action: 'list' }, [], 'aal1')).toBe(false)
+    expect(needsCodeFirst({ action: 'list' }, [{ status: 'unverified' }], 'aal1')).toBe(false)
+    expect(needsCodeFirst({ action: 'mfa_lock_self' }, verified, 'aal1')).toBe(false)
   })
 })

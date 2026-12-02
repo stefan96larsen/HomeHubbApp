@@ -1,6 +1,9 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { hasSecondFactor, mfaRequired } from '../core/mfa'
 import { load, save } from '../core/storage'
 import { supabase } from '../core/supabase'
+import { callAdmin } from './useAdmin'
 
 /** A started TOTP set-up: what the Passwords app (or another authenticator) needs, until the first code is entered. */
 export interface MfaSetup {
@@ -22,18 +25,29 @@ const FAILED = 'Det lykkedes ikke. Prøv igen.'
 const KEY = 'mfa-setup'
 
 /**
- * Settings → Totrinsbekræftelse: turn TOTP on (enroll + first code) or off, through Supabase Auth's MFA API.
- * Turning off needs a session that entered the code (aal2), which the code screen guarantees.
+ * Locks the person's own two-step login on (admin-users sets app_metadata.mfa_required), so only an admin can turn
+ * it off, then refreshes the session so the phone sees the lock.
+ */
+async function lockOwn(): Promise<boolean> {
+  const res = await callAdmin({ action: 'mfa_lock_self' })
+  if ('error' in res) return false
+  const { error } = await supabase.auth.refreshSession()
+  return !error
+}
+
+/**
+ * Setting up two-step login (TOTP) through Supabase Auth's MFA API: Settings (by choice) and the set-up screen
+ * (required by an admin). There is no way to turn it off here: only an admin can (admin-users `set_mfa`).
  * An unfinished set-up survives closing the sheet or a reload (the secret already sits in Passwords);
  * "Start forfra" replaces it.
  */
 export function useMfa(userId: string | undefined) {
   const [busy, setBusy] = useState(false)
-  const [stored, setSetupState] = useState<MfaSetup | null>(() => load<MfaSetup | null>(KEY, null))
+  const [stored, setStored] = useState<MfaSetup | null>(() => load<MfaSetup | null>(KEY, null))
   const setup = stored && stored.userId === userId ? stored : null
   const setSetup = useCallback((s: MfaSetup | null) => {
     save(KEY, s)
-    setSetupState(s)
+    setStored(s)
   }, [])
 
   const start = useCallback(async (): Promise<Result> => {
@@ -44,6 +58,11 @@ export function useMfa(userId: string | undefined) {
       setSetup(null) // the old set-up's factor is about to be removed: never show its code again
       const { data, error } = await supabase.auth.mfa.listFactors()
       if (error) return { error: FAILED }
+      // Already set up (the phone's copy of the account is just behind): fetch it, and the screen moves on.
+      if (data.totp.length > 0) {
+        const { error: refreshError } = await supabase.auth.refreshSession()
+        return refreshError ? { error: FAILED } : { ok: true }
+      }
       // A set-up that was never finished blocks a new one with the same name: remove it first.
       for (const f of data.all.filter((f) => f.factor_type === 'totp' && f.status !== 'verified')) {
         const { error: removeError } = await supabase.auth.mfa.unenroll({ factorId: f.id })
@@ -59,7 +78,7 @@ export function useMfa(userId: string | undefined) {
     }
   }, [userId, setSetup])
 
-  /** The first code proves the app has the secret; on success the session becomes aal2 and the factor verified. */
+  /** The first code proves the app has the secret; then the session is aal2, the factor verified, and it is locked on. */
   const confirm = useCallback(
     async (code: string): Promise<Result> => {
       if (!setup) return { error: FAILED }
@@ -71,10 +90,13 @@ export function useMfa(userId: string | undefined) {
         // The set-up is gone on the server (finished or removed elsewhere): start over.
         if (error?.code === 'mfa_factor_not_found') {
           setSetup(null)
-          return { error: 'Opsætningen er udløbet. Tryk Slå til igen.' }
+          return { error: 'Opsætningen er udløbet. Start forfra.' }
         }
         if (error) return { error: FAILED }
         setSetup(null)
+        // Lock it on; if that fails (no signal), useLockOwnSecondFactor in the app shell keeps trying.
+        // Either way fetch the account, so the phone sees the code as set up and the set-up screen goes away.
+        if (!(await lockOwn())) await supabase.auth.refreshSession()
         return { ok: true }
       } finally {
         setBusy(false)
@@ -83,24 +105,31 @@ export function useMfa(userId: string | undefined) {
     [setup, setSetup],
   )
 
-  const turnOff = useCallback(async (): Promise<Result> => {
-    if (!navigator.onLine) return { error: NO_NET }
-    setBusy(true)
-    try {
-      const { data, error } = await supabase.auth.mfa.listFactors()
-      if (error) return { error: FAILED }
-      for (const f of data.totp) {
-        const { error: removeError } = await supabase.auth.mfa.unenroll({ factorId: f.id })
-        if (removeError) return { error: FAILED }
-      }
-      // Fresh token + account, so the stored session no longer lists the factor.
-      const { error: refreshError } = await supabase.auth.refreshSession()
-      if (refreshError) return { error: FAILED }
-      return { ok: true }
-    } finally {
-      setBusy(false)
-    }
-  }, [])
+  return { busy, setup, start, confirm }
+}
 
-  return { busy, setup, setSetup, start, confirm, turnOff }
+/**
+ * App shell: someone with a code that isn't locked on yet (the lock after set-up failed, e.g. no signal) gets it
+ * locked now, and again whenever the connection comes back or the app returns to the front, until it holds.
+ */
+export function useLockOwnSecondFactor(session: Session | null) {
+  const pending = hasSecondFactor(session) && !mfaRequired(session)
+  useEffect(() => {
+    if (!pending) return
+    let running = false
+    const tryLock = () => {
+      if (running || !navigator.onLine || document.visibilityState !== 'visible') return
+      running = true
+      void lockOwn().finally(() => {
+        running = false
+      })
+    }
+    tryLock()
+    window.addEventListener('online', tryLock)
+    document.addEventListener('visibilitychange', tryLock)
+    return () => {
+      window.removeEventListener('online', tryLock)
+      document.removeEventListener('visibilitychange', tryLock)
+    }
+  }, [pending])
 }

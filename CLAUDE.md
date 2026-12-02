@@ -59,7 +59,7 @@ doesn't show.
   `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`).
 - **Only exception: Edge Function `admin-users`** reads the secret key from its own environment. It must keep: token
   checked with `auth.getUser`; caller is `members.role = 'admin'`; every target in the caller's household; household keeps
-  ≥ 1 admin (also DB trigger `members_keep_an_admin`); no self-removal; an app owner's account is changed only by that owner; CORS only app/previews/localhost; every action
+  ≥ 1 admin (also DB trigger `members_keep_an_admin`); no self-removal; an app owner's account is changed only by that owner (also their two-step login); CORS only app/previews/localhost; every action
   written to `admin_log` **before** the change; passwords never logged or returned; a removed member's receipt photos go
   to the admin first (`admin_reassign_photos`, service role only). App owners may act on another family via
   `household_id` (also logged in `owner_log`; photos go to one of that family's admins) and on whole families
@@ -73,11 +73,13 @@ doesn't show.
   Changing either side of this handshake (the audit-first order in `admin-users` or the trigger) breaks "Tilføj person".
   This is defence in depth, **not** enough on its own: keep public sign-ups off (authorization is by e-mail, so with
   sign-ups on, someone could register an invited/just-logged e-mail first).
-- **Two-step login (TOTP, test phase):** Settings → Sikkerhed shows only to app owners (and to anyone who has it on, so
-  they can turn it off). The code lives in the iPhone's Passwords app (otpauth link) and iOS autofills it.
-  `needsSecondFactor()` (`src/core/mfa.ts`) shows only the code screen while a session is `aal1` with a verified factor;
-  it reads the stored session, so there is no network call or flash. **UI only so far:** no RLS requires `aal2` yet.
-  Lost phone: delete the factor in the dashboard (Authentication → Users) or `delete from auth.mfa_factors where user_id = …`.
+- **Two-step login (TOTP):** anyone turns it on in Settings → Sikkerhed; only an admin turns it off (Administrér
+  familien → person → Totrinsbekræftelse, which can also require it). `app_metadata.mfa_required` (written only by
+  `admin-users`: `set_mfa` by admins, `mfa_lock_self` by the person after set-up) is the lock: required + no code ⇒ the
+  app shows only the set-up screen, so removing your own code through the API just asks you to set it up again.
+  `set_mfa` off deletes every factor first, then clears the flag (so `mfa_lock_self` can't re-set it; a failed step leaves the person asked to set it up again, not locked out). Every admin action needs an `aal2` token when the caller has a code (`needsCodeFirst`), so a password alone can't turn it off. Code in
+  `src/core/mfa.ts` (reads the stored session: no network, no flash). The phone sees admin changes at the next token
+  refresh (≤ 1 h). **UI only so far:** no RLS requires `aal2` yet. Lost phone: admin turns it off.
 - **Several families (0025):** `public.app_owners` (SQL only) may manage every family through `admin-users`, but sees
   only names, people and logins of other families; their data stays member-only. Owner actions are logged in
   `public.owner_log` (survives a deleted family). `admin_create_household` / `admin_delete_household` are server-key only.

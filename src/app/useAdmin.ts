@@ -10,6 +10,8 @@ export interface Person {
   role: 'admin' | 'member'
   email: string | null
   last_sign_in_at: string | null
+  /** Two-step login: on (a code is set up), pending (required, not set up yet) or off. */
+  mfa: 'on' | 'pending' | 'off'
 }
 
 type Result = { error: string } | { ok: true }
@@ -103,5 +105,7 @@ export function useAdmin(householdId?: string) {
     setRole: (userId: string, role: 'admin' | 'member') => run({ action: 'set_role', user_id: userId, role }),
     create: (displayName: string, email: string, password: string) => run({ action: 'create', display_name: displayName, email, password }),
     remove: (userId: string) => run({ action: 'remove', user_id: userId }),
+    /** Require two-step login, or turn it off (also deletes the person's codes). */
+    setMfa: (userId: string, required: boolean) => run({ action: 'set_mfa', user_id: userId, required }),
   }
 }
