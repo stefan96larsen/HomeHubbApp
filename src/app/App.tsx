@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useHome } from '../core/home'
 import { requestRefresh } from '../core/refresh'
-import { Avatar, Button, Icon, PageNav, PullToRefresh, SwipePages, Toaster } from '../ui'
+import { Avatar, Button, Icon, PageNav, PullToRefresh, SwipePages, Toaster, type SwipePage } from '../ui'
 import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
@@ -13,10 +13,15 @@ export function App() {
   const [dir, setDir] = useState<1 | -1 | null>(null)
   const goTo = useCallback((index: number, to: 1 | -1) => {
     setDir(to)
-    setModuleId(MODULES[index].id)
-    window.scrollTo(0, 0)
+    setModuleId(MODULES[index].id) // SwipePages puts each page back where it was scrolled to
   }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const householdId = household?.id
+  // Built once per family, so switching pages doesn't re-render every page.
+  const pages = useMemo<SwipePage[]>(
+    () => (householdId ? MODULES.map((m) => ({ key: `${m.id}:${householdId}`, node: <m.Page householdId={householdId} /> })) : []),
+    [householdId],
+  )
 
   if (!ready)
     return (
@@ -51,7 +56,6 @@ export function App() {
     0,
     MODULES.findIndex((m) => m.id === moduleId),
   )
-  const active = MODULES[activeIndex]
 
   return (
     <div className="app-shell">
@@ -82,11 +86,10 @@ export function App() {
       {settingsOpen ? (
         <SettingsPage key={me?.user_id ?? 'me'} householdId={household.id} onBack={() => setSettingsOpen(false)} />
       ) : (
-        <SwipePages index={activeIndex} count={MODULES.length} onChange={goTo} dir={dir}>
-          <PullToRefresh onRefresh={requestRefresh}>
-            <active.Page key={household.id} householdId={household.id} />
-          </PullToRefresh>
-        </SwipePages>
+        <PullToRefresh onRefresh={requestRefresh}>
+          {/* A page stays mounted once shown, so swiping shows the neighbour at once (no reload while switching). */}
+          <SwipePages pages={pages} index={activeIndex} onChange={goTo} dir={dir} />
+        </PullToRefresh>
       )}
     </div>
   )

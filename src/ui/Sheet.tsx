@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { usePageActive } from './pageActive'
 
 interface Props {
   title: string
@@ -27,8 +28,13 @@ const OUT_MS = 220
  * Bottom sheet: the one way to show details or a secondary task over a page.
  * Closes by tapping outside, the close button, Escape, or dragging the top part
  * (handle + title) down — like iOS. Every close slides the sheet away first.
+ * Opened from a page that is hidden (SwipePages), it waits until that page is on screen again.
  */
-export function Sheet({
+export function Sheet(props: Props) {
+  return usePageActive() ? <SheetLayer {...props} /> : null
+}
+
+function SheetLayer({
   title,
   onClose,
   children,

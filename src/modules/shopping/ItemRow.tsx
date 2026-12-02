@@ -37,6 +37,9 @@ export const ItemRow = memo(function ItemRow({ item, adder, checked, onToggle, o
       className={`shopping-item${checked ? ' is-checked' : ''}${popping ? ' is-popping' : ''}`}
       actionLabel="Slet"
       onSwipe={() => onDelete(item)}
+      // Sideways swipes switch pages; hold a finger on the row to delete it (or "…" → Slet).
+      swipe={false}
+      hold
     >
       <div className="shopping-item__row">
         <button type="button" className="shopping-item__main" onClick={() => onToggle(item)} aria-pressed={checked}>
@@ -59,10 +62,16 @@ export const ItemRow = memo(function ItemRow({ item, adder, checked, onToggle, o
           </span>
         </button>
         {adder && <Avatar member={adder} faded={checked} hop={popping} />}
-        <button type="button" className="shopping-item__amount" onClick={() => onAmount(item)} aria-label={`Antal ${item.name}: ${amount}`}>
+        <button
+          type="button"
+          className="shopping-item__amount"
+          data-no-hold
+          onClick={() => onAmount(item)}
+          aria-label={`Antal ${item.name}: ${amount}`}
+        >
           {amount}
         </button>
-        <IconButton label={`Rediger ${item.name}`} className="shopping-item__more" onClick={() => onEdit(item)}>
+        <IconButton label={`Rediger ${item.name}`} className="shopping-item__more" data-no-hold onClick={() => onEdit(item)}>
           <Icon name="more" size={18} />
         </IconButton>
       </div>

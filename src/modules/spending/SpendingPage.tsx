@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ModuleProps } from '../../core/module'
-import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Segmented, Toast } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, PageBar, Segmented, Toast, usePageActive } from '../../ui'
 import { ArchiveSheet } from './ArchiveSheet'
 import { ALL_CARDS, NO_CARD, defaultCardId, filterByCard, validFilter, type CardFilter } from './cards'
 import { CardSheet } from './CardSheet'
@@ -61,19 +61,21 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const [cardSheet, setCardSheet] = useState<PaymentCard | 'new' | null>(null)
   /** The last deleted receipt line, offered back with "Fortryd" for a few seconds. */
   const [deletedLine, setDeletedLine] = useState<SpendingLine | null>(null)
+  // Messages' clocks run only while this page is on screen (SwipePages), so they wait to be read.
+  const active = usePageActive()
   useEffect(() => {
-    if (!deletedLine) return
+    if (!deletedLine || !active) return
     const t = window.setTimeout(() => setDeletedLine(null), 5000)
     return () => window.clearTimeout(t)
-  }, [deletedLine])
+  }, [deletedLine, active])
   const cameraRef = useRef<HTMLInputElement>(null)
   const libraryRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (!notice) return
+    if (!notice || !active) return
     const t = window.setTimeout(() => setNotice(null), 4000)
     return () => window.clearTimeout(t)
-  }, [notice])
+  }, [notice, active])
   const report = (p: Promise<string | null>) => void p.then((err) => err && setNotice(err))
   /** While a receipt is open its errors show inside it (a toast would be hidden behind the sheet). */
   const reportInSheet = (p: Promise<string | null>) =>
@@ -351,15 +353,17 @@ export function SpendingPage({ householdId }: ModuleProps) {
         </section>
       </main>
 
-      <div className="spending-scanbar">
-        <IconButton label="Vælg billeder" disabled={!online} onClick={() => libraryRef.current?.click()}>
-          <Icon name="image" size={22} />
-        </IconButton>
-        <Button variant="primary" wide disabled={!online} onClick={() => cameraRef.current?.click()}>
-          <Icon name="camera" size={20} />
-          {online ? 'Scan kvittering' : 'Kræver internet'}
-        </Button>
-      </div>
+      <PageBar>
+        <div className="spending-scanbar">
+          <IconButton label="Vælg billeder" disabled={!online} onClick={() => libraryRef.current?.click()}>
+            <Icon name="image" size={22} />
+          </IconButton>
+          <Button variant="primary" wide disabled={!online} onClick={() => cameraRef.current?.click()}>
+            <Icon name="camera" size={20} />
+            {online ? 'Scan kvittering' : 'Kræver internet'}
+          </Button>
+        </div>
+      </PageBar>
       <input
         ref={cameraRef}
         className="spending-file"

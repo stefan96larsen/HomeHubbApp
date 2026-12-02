@@ -963,6 +963,21 @@ p {
 .ui-swipe.is-removing {
   transition: height 0.26s var(--ease);
 }
+/* Hold to remove: the row presses in slowly while held (a quick tap shows nothing), then folds away. */
+.ui-swipe--still {
+  -webkit-touch-callout: none;
+}
+.ui-swipe--still .ui-swipe__content {
+  transition: transform 0.15s var(--ease);
+}
+.ui-swipe.is-holding .ui-swipe__content {
+  transform: scale(0.97);
+  transition: transform 0.4s var(--ease) 0.12s;
+}
+.ui-swipe--still.is-removing .ui-swipe__content {
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
 .ui-swipe.is-removing .ui-swipe__content {
   pointer-events: none;
 }
@@ -1323,35 +1338,39 @@ body:has(.ui-sheet-backdrop) .ui-toast {
     opacity: 0;
   }
 }
+/*
+ * Every page stays mounted (SwipePages). The page on screen is in the flow; the others sit on top of it, collapsed and
+ * hidden, until one peeks in during a swipe. Pages are moved with transforms; their bottom bars are in a layer next
+ * to them (PageBar) that is fixed to the bottom edge and slides with its page.
+ */
 .ui-swipepages {
+  position: relative;
   overflow-x: clip; /* a page sliding sideways never makes the screen scroll sideways */
 }
-/* Moved with `left`, never a transform: a transform would carry the page's fixed bottom bars along. */
-.ui-swipepages__page {
-  position: relative;
+.ui-swipepages__page:not(.is-active) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
-.ui-swipepages__page[data-settling] {
-  transition:
-    left 0.18s ease-out,
-    opacity 0.18s ease-out;
+.ui-swipepages__page[data-peek] {
+  height: auto;
+  overflow: visible;
+  visibility: visible;
 }
-.ui-swipepages__page.is-from-next {
-  animation: ui-page-from-next 0.28s var(--ease);
+/* Fixed to the bottom edge: a bar inside stays there even while the layer slides with its page. */
+.ui-swipepages__bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
 }
-.ui-swipepages__page.is-from-prev {
-  animation: ui-page-from-prev 0.28s var(--ease);
-}
-@keyframes ui-page-from-next {
-  from {
-    left: 32%;
-    opacity: 0;
-  }
-}
-@keyframes ui-page-from-prev {
-  from {
-    left: -32%;
-    opacity: 0;
-  }
+.ui-swipepages__bar:not(.is-active):not([data-peek]) {
+  visibility: hidden;
 }
 
 /* Pull down to refresh: the height and the toast's size/opacity follow the finger (set from PullToRefresh). */
