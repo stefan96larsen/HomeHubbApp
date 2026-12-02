@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Bars, Card, Meter, ProgressSteps } from '../../ui'
+import { Bars, Button, Card, Meter, ProgressSteps } from '../../ui'
+import { everyText, type Cheapest, type Due, type PriceChange } from './items'
 import { formatKr } from './receipt'
 import { WEEKDAYS, roughOre, type Bar, type Pace, type Step, type StoreBasket, type Weekdays } from './stats'
 
@@ -129,6 +130,97 @@ export function LearningCard({ weeks, receipts, steps }: { weeks: number; receip
         label="Indsigter"
         steps={steps.map((s) => ({ label: s.label, detail: s.ready ? 'Klar' : s.when, state: s.ready ? 'done' : 'todo' }))}
       />
+    </Card>
+  )
+}
+
+const price = (ore: number, unit: 'kg' | 'l' | null) => `${formatKr(ore)}${unit ? `/${unit}` : ''}`
+
+/** Prisvagt: what moved clearly against its usual price lately. */
+export function PriceWatchCard({ changes }: { changes: PriceChange[] }) {
+  return (
+    <Card title="Prisvagt" hint="Købt den sidste måned, sammenlignet med hvad varen plejer at koste.">
+      <ul className="spending-stores">
+        {changes.slice(0, 4).map((c) => (
+          <li key={`${c.name}|${c.unit ?? ''}`} className="spending-store">
+            <span className="spending-store__name">{c.name}</span>
+            <span className="spending-store__amount">
+              <span className="spending-amount">{price(c.now, c.unit)}</span>
+              <span className="muted small">
+                {c.pct > 0 ? '+' : '−'}
+                {Math.abs(c.pct)} %
+              </span>
+            </span>
+            <span className="spending-store__meter muted small">
+              {c.pct > 0 ? 'Dyrere' : 'Billigere'} end før: {price(c.before, c.unit)}
+              {c.store ? ` i ${c.store}` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+/** Hvor er det billigst: the regular items bought in more than one store. */
+export function CheapestCard({ cheap }: { cheap: Cheapest }) {
+  return (
+    <Card
+      title="Hvor er det billigst"
+      hint={
+        cheap.best
+          ? `${cheap.best.store} er billigst på ${cheap.best.wins} af ${cheap.best.of} af jeres faste varer, I har købt flere steder.`
+          : 'Jeres faste varer, som I har købt mere end ét sted.'
+      }
+    >
+      <ul className="spending-stores">
+        {cheap.items.map((c) => (
+          <li key={`${c.name}|${c.unit ?? ''}`} className="spending-store">
+            <span className="spending-store__name">{c.name}</span>
+            <span className="spending-store__meter muted small">
+              {c.prices.map((p) => `${p.store} ${price(p.ore, c.unit)}`).join(' · ')}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+/** Jeres rytme: what you usually have bought again by now, one tap onto the list. */
+export function RhythmCard({
+  due,
+  onList,
+  busy,
+  onAdd,
+}: {
+  due: Due[]
+  /** nameKey|unit keys already on the list. */
+  onList: (d: Due) => boolean
+  busy: string | null
+  onAdd: (d: Due) => void
+}) {
+  return (
+    <Card title="Jeres rytme" hint="Varer, I plejer at have købt igen nu.">
+      <ul className="spending-stores">
+        {due.map((d) => (
+          <li key={d.key} className="spending-rhythm">
+            <span className="spending-rhythm__text">
+              <span className="spending-store__name">{d.name}</span>
+              <span className="muted small">
+                Køber I {everyText(d.every)} · sidst for {d.since} dage siden
+              </span>
+            </span>
+            {onList(d) ? (
+              <span className="muted small">På listen</span>
+            ) : (
+              <Button disabled={busy !== null} onClick={() => onAdd(d)} aria-label={`Tilføj ${d.name} til indkøbslisten`}>
+                {busy === d.key ? 'Tilføjer…' : 'Tilføj'}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
     </Card>
   )
 }

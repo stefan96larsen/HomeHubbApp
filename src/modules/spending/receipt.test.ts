@@ -62,6 +62,11 @@ describe('cleanReceipt', () => {
     expect(b.lines[0]).toMatchObject({ quantity: 2, amount_ore: 2590 })
   })
 
+  it('makes a multi-buy a count of packs, not of the weight printed above', () => {
+    const out = cleanReceipt(read([line('HAKKET OKSEKØD', 45, 'Hakket oksekød', null, 500, 'g'), line('2 X 45,00', 90)]), categories)
+    expect(out.lines[0]).toMatchObject({ quantity: 2, unit: null, amount_ore: 9000 })
+  })
+
   it('subtracts discounts from the product above', () => {
     const out = cleanReceipt(read([line('KAFFE', 45, 'Kaffe'), line('RABAT', -10)]), categories)
     expect(out.lines).toEqual([expect.objectContaining({ name: 'Kaffe', amount_ore: 3500 })])

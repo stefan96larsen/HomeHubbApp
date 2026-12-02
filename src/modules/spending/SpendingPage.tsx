@@ -6,13 +6,18 @@ import { ALL_CARDS, NO_CARD, defaultCardId, filterByCard, validFilter, type Card
 import { CardSheet } from './CardSheet'
 import { CaptureSheet, MAX_PHOTOS } from './CaptureSheet'
 import { scanReceipt } from '../../core/image'
-import { LearningCard, PaceLine, StoresCard, TrendCard, WeekdaysCard } from './Insights'
+import { addToList } from '../../core/listCache'
+import { nameKey } from '../../core/amount'
+import { useHome } from '../../core/home'
+import { CheapestCard, LearningCard, PaceLine, PriceWatchCard, RhythmCard, StoresCard, TrendCard, WeekdaysCard } from './Insights'
+import { buyDays, cheapest, dueItems, itemHistories, priceChanges, type Due } from './items'
 import { isoDay, periodRange, previousToDate, summarise, totalIn, type PeriodKind } from './periods'
 import { categoryDeltas, monthBars, monthPace, readiness, storeBaskets, storeWindow, weekBars, weekdays } from './stats'
 import { formatKr } from './receipt'
 import { ReceiptRow } from './ReceiptRow'
 import { ReceiptSheet } from './ReceiptSheet'
 import type { PaymentCard, SpendingLine, SpendingReceipt } from './types'
+import { useListKeys } from './useListKeys'
 import { useSpending } from './useSpending'
 
 const PERIODS: { value: PeriodKind; label: string }[] = [
@@ -39,6 +44,7 @@ function useOnline() {
 
 export function SpendingPage({ householdId }: ModuleProps) {
   const s = useSpending(householdId)
+  const { session } = useHome()
   const online = useOnline()
   const [kind, setKind] = useState<PeriodKind>('month')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -97,6 +103,27 @@ export function SpendingPage({ householdId }: ModuleProps) {
       learning: readiness(shown, now),
     }
   }, [shown, s.categories, kind, range.start, range.end, todayKey])
+  // Forbrug v2: per item, over the last half year whatever the period (prices and habits need history),
+  // and from every receipt, whichever card paid: milk bought on the other card was still bought.
+  const itemInsights = useMemo(() => {
+    const now = new Date(`${todayKey}T12:00:00`)
+    const items = itemHistories(s.receipts, now)
+    return { changes: priceChanges(items, now), cheap: cheapest(items), due: dueItems(buyDays(s.receipts, now), now) }
+  }, [s.receipts, todayKey])
+  const list = useListKeys(householdId)
+  const [adding, setAdding] = useState<string | null>(null)
+  const onList = (d: Due) => list.keys.has(nameKey(d.name))
+  const addDue = async (d: Due) => {
+    if (!session || adding) return
+    setAdding(d.key)
+    const result = await addToList(householdId, session.user.id, d.name, d.category_id)
+    setAdding(null)
+    list.reload()
+    if (result === 'added') setNotice(`${d.name} er sat på indkøbslisten`)
+    else if (result === 'on-list') setNotice(`${d.name} står allerede på listen`)
+    else setNotice(result.error)
+  }
+
   const storesPeriod = kind === 'year' ? `i ${today.getFullYear()}` : 'de sidste tre måneder'
   const open = s.receipts.find((r) => r.id === openId) ?? null
 
@@ -256,6 +283,14 @@ export function SpendingPage({ householdId }: ModuleProps) {
             {insights.stores.length > 0 && <StoresCard stores={insights.stores} period={storesPeriod} />}
 
             {insights.days && <WeekdaysCard days={insights.days} />}
+
+            {itemInsights.due.length > 0 && (
+              <RhythmCard due={itemInsights.due} onList={onList} busy={adding} onAdd={(d) => void addDue(d)} />
+            )}
+
+            {itemInsights.changes.length > 0 && <PriceWatchCard changes={itemInsights.changes} />}
+
+            {itemInsights.cheap.items.length > 0 && <CheapestCard cheap={itemInsights.cheap} />}
 
             {summary.topItems.length > 0 && (
               <section className="spending-section">
