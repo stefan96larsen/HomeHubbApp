@@ -4,6 +4,8 @@ import { supabase } from '../core/supabase'
 
 /** A started TOTP set-up: what the Passwords app (or another authenticator) needs, until the first code is entered. */
 export interface MfaSetup {
+  /** Whose set-up it is: another account signed in on this phone never sees it. */
+  userId: string
   factorId: string
   /** otpauth:// link; on iPhone it opens Passwords and adds the code there. */
   uri: string
@@ -25,18 +27,21 @@ const KEY = 'mfa-setup'
  * An unfinished set-up survives closing the sheet or a reload (the secret already sits in Passwords);
  * "Start forfra" replaces it.
  */
-export function useMfa() {
+export function useMfa(userId: string | undefined) {
   const [busy, setBusy] = useState(false)
-  const [setup, setSetupState] = useState<MfaSetup | null>(() => load<MfaSetup | null>(KEY, null))
+  const [stored, setSetupState] = useState<MfaSetup | null>(() => load<MfaSetup | null>(KEY, null))
+  const setup = stored && stored.userId === userId ? stored : null
   const setSetup = useCallback((s: MfaSetup | null) => {
     save(KEY, s)
     setSetupState(s)
   }, [])
 
   const start = useCallback(async (): Promise<Result> => {
+    if (!userId) return { error: FAILED }
     if (!navigator.onLine) return { error: NO_NET }
     setBusy(true)
     try {
+      setSetup(null) // the old set-up's factor is about to be removed: never show its code again
       const { data, error } = await supabase.auth.mfa.listFactors()
       if (error) return { error: FAILED }
       // A set-up that was never finished blocks a new one with the same name: remove it first.
@@ -47,12 +52,12 @@ export function useMfa() {
       const res = await supabase.auth.mfa.enroll({ factorType: 'totp', issuer: 'Homie', friendlyName: 'Homie' })
       if (res.error?.code === 'mfa_totp_enroll_not_enabled') return { error: 'Totrinsbekræftelse er slået fra i Supabase.' }
       if (res.error) return { error: FAILED }
-      setSetup({ factorId: res.data.id, uri: res.data.totp.uri, qr: res.data.totp.qr_code, secret: res.data.totp.secret })
+      setSetup({ userId, factorId: res.data.id, uri: res.data.totp.uri, qr: res.data.totp.qr_code, secret: res.data.totp.secret })
       return { ok: true }
     } finally {
       setBusy(false)
     }
-  }, [setSetup])
+  }, [userId, setSetup])
 
   /** The first code proves the app has the secret; on success the session becomes aal2 and the factor verified. */
   const confirm = useCallback(

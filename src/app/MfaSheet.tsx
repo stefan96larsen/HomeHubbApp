@@ -10,7 +10,7 @@ import { useMfa } from './useMfa'
  */
 export function MfaSheet({ onClose }: { onClose: () => void }) {
   const { session } = useHome()
-  const { busy, setup: saved, start, confirm, turnOff } = useMfa()
+  const { busy, setup: saved, start, confirm, turnOff } = useMfa(session?.user.id)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
