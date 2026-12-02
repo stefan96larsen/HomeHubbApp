@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, isoDay, isoWeek, mondayOf, parseDay } from '../../core/dates'
 import { useHome } from '../../core/home'
 import type { ModuleProps } from '../../core/module'
-import { Button, EmptyState, Icon, IconButton, Pot, Toast } from '../../ui'
+import { Button, EmptyState, Icon, IconButton, Pot, Toast, usePageActive } from '../../ui'
 import { CookingView } from './CookingView'
 import { DaySheet } from './DaySheet'
 import { DishEditorSheet, type EditorSave } from './DishEditorSheet'
@@ -92,12 +92,13 @@ export function MealsPage({ householdId }: ModuleProps) {
   const [busy, setBusy] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-
+  // The message's clock runs only while this page is on screen (SwipePages), so it waits to be read.
+  const active = usePageActive()
   useEffect(() => {
-    if (!notice) return
+    if (!notice || !active) return
     const t = window.setTimeout(() => setNotice(null), 4000)
     return () => window.clearTimeout(t)
-  }, [notice])
+  }, [notice, active])
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => isoDay(addDays(parseDay(monday), i))), [monday])
   const dishById = useMemo(() => new Map(m.dishes.map((d) => [d.id, d])), [m.dishes])

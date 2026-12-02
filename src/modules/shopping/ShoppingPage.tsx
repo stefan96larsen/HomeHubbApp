@@ -3,7 +3,7 @@ import { useHome } from '../../core/home'
 import { load, save } from '../../core/storage'
 import type { ModuleProps } from '../../core/module'
 import type { ShoppingItem } from '../../core/types'
-import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Notice, PageBar, Toast, Toaster, celebrate } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, Notice, PageBar, Toast, Toaster, celebrate, usePageActive } from '../../ui'
 import { nameKey } from '../../core/amount'
 import { AddBar } from './AddBar'
 import { AmountSheet } from './AmountSheet'
@@ -86,14 +86,16 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     return () => timers.forEach((t) => window.clearTimeout(t))
   }, [])
 
+  // Messages' clocks run only while this page is on screen (SwipePages), so they wait to be read.
+  const active = usePageActive()
   useEffect(() => {
-    if (!added) return
+    if (!added || !active) return
     const t = window.setTimeout(() => setAdded(null), 5000)
     return () => window.clearTimeout(t)
-  }, [added])
+  }, [added, active])
 
   // The clock only runs while the notice is actually shown (an undo toast takes precedence).
-  const noticeShown = !!notice && !undo.pending && !added
+  const noticeShown = !!notice && !undo.pending && !added && active
   useEffect(() => {
     if (!noticeShown) return
     const t = window.setTimeout(() => setNotice(null), 3500)

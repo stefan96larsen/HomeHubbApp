@@ -3,6 +3,7 @@ import { SUPABASE_PUBLISHABLE_KEY } from '../../core/config'
 import { load, save } from '../../core/storage'
 import { dataUrlToBlob, shrinkToBlob } from '../../core/image'
 import { onRefresh } from '../../core/refresh'
+import { usePageShown } from '../../ui'
 import { supabase } from '../../core/supabase'
 import type { Category, Store } from '../../core/types'
 import { PHOTO_BUCKET, PHOTO_MAX_SIDE, PHOTO_QUALITY, photoPath, photosExpired, photosToDelete, type StoredPhoto } from './photos'
@@ -175,6 +176,8 @@ export function useSpending(householdId: string) {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [fetchAll])
+  // No realtime here: coming back to Forbrug (it stays mounted between swipes) reads it again.
+  usePageShown(() => void fetchAll())
 
   const settle = useCallback(
     async (error: { message: string } | null): Promise<string | null> => {

@@ -129,8 +129,11 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const pageEls = useRef<(HTMLDivElement | null)[]>([])
   const barEls = useRef<(HTMLDivElement | null)[]>([])
+  /** Set by the gesture: a page that mounts mid-swipe (its first peek) is painted in at once. */
+  const onMounted = useRef<() => void>(() => {})
   const register = useCallback<Register>((kind, i, el) => {
     ;(kind === 'page' ? pageEls : barEls).current[i] = el
+    if (el) onMounted.current()
   }, [])
   /** Where each page was scrolled to when last shown, so it comes back there. */
   const scrolls = useRef<number[]>([])
@@ -250,6 +253,15 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
       }
     }
 
+    // A neighbour mounted for its first peek: show it under the finger now, not at the finger's next move.
+    onMounted.current = () => {
+      if (start?.axis === 'x' && !frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          if (start?.axis === 'x') paint(dx)
+        })
+    }
+
     const onStart = (e: TouchEvent) => {
       start = null
       if (busy) return
@@ -354,6 +366,7 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
       window.removeEventListener('touchcancel', onEnd)
       if (frame) cancelAnimationFrame(frame)
       window.clearTimeout(timer)
+      onMounted.current = () => {}
     }
   }, [])
 
