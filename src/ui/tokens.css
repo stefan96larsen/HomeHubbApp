@@ -74,6 +74,7 @@
   /* Titles and big numbers: SF Pro Rounded, built into every iPhone (no web font, nothing loaded from Google). */
   --font-display:
     ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif;
+  --text-title: 22px; /* page title in the compact header */
   --text-body: 17px;
   --text-sub: 15px;
   --text-label: 13px;

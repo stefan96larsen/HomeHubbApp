@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useHome } from '../core/home'
 import { requestRefresh } from '../core/refresh'
-import { Avatar, Button, Chips, Icon, PullToRefresh, Toaster, isIconName } from '../ui'
+import { Avatar, Button, Icon, PageNav, PullToRefresh, SwipePages, Toaster } from '../ui'
 import { LoginPage } from './LoginPage'
 import { MODULES } from './modules'
 import { SettingsPage } from './SettingsPage'
@@ -9,6 +9,13 @@ import { SettingsPage } from './SettingsPage'
 export function App() {
   const { ready, session, household, me, setupError, signOut } = useHome()
   const [moduleId, setModuleId] = useState(MODULES[0].id)
+  /** Which way the last page change went (1 = next), so the new page and title slide in from that side. */
+  const [dir, setDir] = useState<1 | -1 | null>(null)
+  const goTo = useCallback((index: number, to: 1 | -1) => {
+    setDir(to)
+    setModuleId(MODULES[index].id)
+    window.scrollTo(0, 0)
+  }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   if (!ready)
@@ -40,36 +47,46 @@ export function App() {
     )
   }
 
-  const active = MODULES.find((m) => m.id === moduleId) ?? MODULES[0]
+  const activeIndex = Math.max(
+    0,
+    MODULES.findIndex((m) => m.id === moduleId),
+  )
+  const active = MODULES[activeIndex]
 
   return (
     <div className="app-shell">
       <header className="app-topbar">
-        <div className="app-topbar__titles">
-          <h1>{settingsOpen ? 'Indstillinger' : active.title}</h1>
-        </div>
-        {!settingsOpen && (
-          <button type="button" className="app-me" onClick={() => setSettingsOpen(true)} aria-label="Indstillinger">
+        <span aria-hidden="true" />
+        {settingsOpen ? (
+          <h1 className="app-topbar__title">Indstillinger</h1>
+        ) : (
+          <PageNav titles={MODULES.map((m) => m.title)} index={activeIndex} onChange={goTo} dir={dir} />
+        )}
+        {settingsOpen ? (
+          <span aria-hidden="true" />
+        ) : (
+          <button
+            type="button"
+            className="app-me"
+            onClick={() => {
+              setDir(null) // coming back from Settings: no slide
+              setSettingsOpen(true)
+            }}
+            aria-label="Indstillinger"
+          >
             {me ? <Avatar member={me} size="lg" /> : <Icon name="more" />}
           </button>
         )}
       </header>
 
-      {!settingsOpen && MODULES.length > 1 && (
-        <Chips
-          label="Sektion"
-          value={active.id}
-          onChange={setModuleId}
-          options={MODULES.map((m) => ({ value: m.id, label: m.title, icon: isIconName(m.icon) ? m.icon : undefined }))}
-        />
-      )}
-
       {settingsOpen ? (
         <SettingsPage key={me?.user_id ?? 'me'} householdId={household.id} onBack={() => setSettingsOpen(false)} />
       ) : (
-        <PullToRefresh onRefresh={requestRefresh}>
-          <active.Page key={household.id} householdId={household.id} />
-        </PullToRefresh>
+        <SwipePages index={activeIndex} count={MODULES.length} onChange={goTo} dir={dir}>
+          <PullToRefresh onRefresh={requestRefresh}>
+            <active.Page key={household.id} householdId={household.id} />
+          </PullToRefresh>
+        </SwipePages>
       )}
     </div>
   )
