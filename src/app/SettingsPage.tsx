@@ -106,12 +106,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
               }}
             />
           )}
-          <Toggle
-            label="Højtidspynt"
-            hint="Nissehue på toasterne i december og en hilsen til jul og nytår. Kun på denne telefon."
-            checked={decor}
-            onChange={setDecor}
-          />
+          <Toggle label="Højtidspynt" hint="Nissehue på toasterne i december. Kun på denne telefon." checked={decor} onChange={setDecor} />
         </Card>
 
         <Card title="Familie" hint={isAdmin ? undefined : 'Spørg administratoren, hvis noget skal ændres.'}>

@@ -13,6 +13,9 @@ interface Props {
   closeLabel?: string
 }
 
+/** The layer fades in over 0.2 s (`.ui-full`); what is behind is hidden once it is fully covered. */
+const HIDE_AFTER_MS = 220
+
 /**
  * A layer that fills the whole screen over the app (no tab bar, nothing behind it showing),
  * for things you look at for a while, like a recipe while cooking. Closes with the button or Escape.
@@ -49,6 +52,19 @@ export function FullScreen({ title, onClose, children, headerExtra, footer, clos
     }
     root?.focus()
 
+    // …and, once the fade-in has covered it, hidden too. On iPhone, inert alone isn't enough: the scroll area of a
+    // sheet underneath (and its drag-to-close strip) kept taking the finger, so swiping moved the sheet behind
+    // instead of the recipe. Hidden layers keep their scroll position and come back as they were.
+    const hidden: { el: HTMLElement; visibility: string }[] = []
+    const hideTimer = window.setTimeout(() => {
+      for (const el of Array.from(document.body.children)) {
+        if (el instanceof HTMLElement && el !== root && el.inert) {
+          hidden.push({ el, visibility: el.style.visibility })
+          el.style.visibility = 'hidden'
+        }
+      }
+    }, HIDE_AFTER_MS)
+
     // The page behind must not scroll along.
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -67,7 +83,9 @@ export function FullScreen({ title, onClose, children, headerExtra, footer, clos
     }
     return () => {
       closed = true
+      window.clearTimeout(hideTimer)
       window.removeEventListener('keydown', onKey, true)
+      hidden.forEach(({ el, visibility }) => (el.style.visibility = visibility))
       madeInert.forEach((el) => (el.inert = false))
       document.body.style.overflow = overflow
       if (entered && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
