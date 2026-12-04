@@ -110,7 +110,9 @@ doesn't show.
   `(card_id, household_id)`, `on delete set null (card_id)`.
 - Meals change only through RPCs `meals_save_dish` (old 4-arg version kept for older phones) and `meals_apply` (one
   transaction, per-household lock, compare-and-set against what the phone read; `40001` = re-read and retry). Meal
-  changes are blocked while the shopping queue has unsaved changes. Ticking off a row clears `meal_tag` / `from_meal`
+  changes are blocked while the shopping queue has unsaved changes. Planning a dish puts **nothing** on the list; the
+  family picks what they're missing in the day sheet (`setListItems`, re-plans the row with new contributions). "On the
+  list" = live contributions only (`liveKeys`: unbought row, same tag and name), never the raw contribution list. Ticking off a row clears `meal_tag` / `from_meal`
   (trigger), so old plans can't touch it. `removeDish()` never touches bought rows or amounts the family added.
 - **Offers are paused:** tables and `private.offers_tick()` kept; fetching runs in the DB via pg_net (Edge Functions get
   401 from tjek). Re-enable: `select cron.schedule('fetch-offers', '*/5 5 * * 1,4', 'select private.offers_tick()');`
@@ -150,6 +152,8 @@ doesn't show.
 - [ ] `delete_family` race (PR #29 review): a person added to the family in the same moment can survive as an account
       without a family. Fix (migration, needs approval): `admin_delete_household` locks the household row and returns
       the deleted members' ids, so a concurrent member insert is either included or fails its foreign key.
-- Follow-ups: "Mest købt" counts receipt lines, not units; self-service password change for members;
-  `meals_save_dish` update-only flag so a stale editor can't recreate a dish deleted elsewhere; two-step login for everyone, then
-  restrictive RLS that requires `aal2` for people who turned it on (and admins); migration needs approval.
+- Follow-ups: `setListItems` re-inserts the plan row, so `meals_apply` bumps `use_count` on every list change (picker
+  order drifts); fix with a `plan_update` op (migration, needs approval). "Mest købt" counts receipt lines, not units;
+  self-service password change for members; `meals_save_dish` update-only flag so a stale editor can't recreate a dish
+  deleted elsewhere; two-step login for everyone, then restrictive RLS that requires `aal2` for people who turned it on
+  (and admins); migration needs approval.

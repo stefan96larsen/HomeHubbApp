@@ -344,7 +344,24 @@ span.meals-home {
 }
 .meals-cook__ingredient-text {
   min-width: 0;
+  display: grid;
   overflow-wrap: anywhere;
+}
+/* What to do with it before cooking ("Hak løg og hvidløg fint"), under the ingredient. */
+.meals-cook__prep {
+  font-size: var(--text-sub);
+  line-height: 1.35;
+  color: var(--accent);
+}
+.meals-cook__ingredient.is-done .meals-cook__prep {
+  color: var(--muted);
+}
+/* "Hold skærmen tændt": a small switch in the top bar instead of a card in the recipe. */
+.meals-awake__label {
+  font-size: var(--text-sub);
+}
+.meals-awake:not(.is-on) {
+  color: var(--muted);
 }
 .meals-cook__ingredient.is-done .meals-cook__ingredient-text {
   color: var(--muted);
@@ -430,19 +447,23 @@ span.meals-home {
 }
 
 /* ---------- "I aften" ---------- */
+/* Pot and text side by side, the button under them at full width: a long name ("Hokkaidosuppe")
+   gets the whole row instead of being broken mid-word next to the button. */
 .meals-tonight {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
+  gap: 0.6rem 0.75rem;
   margin: 0.25rem 0 0.75rem;
   padding: 0.75rem 0.9rem;
   border-radius: var(--radius);
   background: var(--surface);
 }
 .meals-tonight__text {
-  flex: 1;
   min-width: 0;
+}
+.meals-tonight__action {
+  grid-column: 1 / -1;
 }
 .meals-tonight__label {
   color: var(--muted);
@@ -454,5 +475,83 @@ span.meals-home {
   font-size: 20px;
   font-weight: 800;
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; /* only a word wider than the whole card is broken */
+  hyphens: auto;
+  text-wrap: balance;
+}
+
+/* ---------- what's on the shopping list ---------- */
+.meals-day__onlist,
+.meals-onlist {
+  display: grid;
+  color: var(--accent);
+}
+.meals-list-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+  padding: 0.2rem 0.2rem 0.2rem 0.9rem;
+  min-height: 52px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-sub);
+}
+.meals-list-status.is-on {
+  color: var(--text);
+}
+.meals-list-status__icon {
+  display: grid;
+}
+.meals-list-status.is-on .meals-list-status__icon {
+  color: var(--accent);
+}
+.meals-list-status__remove:not(:disabled) {
+  color: var(--danger);
+}
+.meals-pick-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+.meals-pick {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: var(--tap);
+  padding: 0.55rem 0.1rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.meals-pick.is-on {
+  color: var(--text);
+}
+.meals-pick b {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.meals-pick:not(.is-on) b {
+  color: var(--muted);
+}
+.meals-pick__tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+  color: var(--accent-ink);
+}
+.meals-pick.is-on .meals-pick__tick {
+  border-color: var(--accent);
+  background: var(--accent);
 }

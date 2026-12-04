@@ -5,6 +5,8 @@ import {
   combineQuantity,
   countAware,
   diffList,
+  liveKeys,
+  reselect,
   removeDish,
   removeFromNote,
   subtractQuantity,
@@ -221,5 +223,51 @@ describe('audit fixes (30 Nov 2026)', () => {
   })
   it('adds "1.5 l" and "1,5 l"', () => {
     expect(combineQuantity('1.5 l', '1,5 l')).toBe('3 l')
+  })
+})
+
+describe('liveKeys', () => {
+  const c = (id: string, key: string, tag = 't'): Contribution => ({ id, tag, key, quantity: null, labels: [] })
+  it('counts only rows that are unbought, untouched and still carry the plan tag', () => {
+    const rows = [
+      { id: 'a', name: 'Løg', meal_tag: 't' },
+      { id: 'b', name: 'Fløde', meal_tag: 'other' }, // bought and re-added since: a new meal life
+      { id: 'c', name: 'Parmesan', meal_tag: 't' }, // renamed from "ost"
+    ]
+    // 'd' (mælk) was bought: not in the unbought list any more.
+    expect(liveKeys([c('a', 'løg'), c('b', 'fløde'), c('c', 'ost'), c('d', 'mælk'), c('a', 'løg')], rows)).toEqual(['løg'])
+  })
+})
+
+describe('reselect', () => {
+  let n = 0
+  const id = () => `new${++n}`
+  it('leaves kept rows as the family left them, takes back deselected ones and adds new ones', () => {
+    const list: ListRow[] = [
+      { id: 'ris', name: 'Ris', quantity: '250 g', note: 'Lasagne', from_meal: true, meal_tag: 't1' }, // reduced by hand from 500 g
+      { id: 'løg', name: 'Løg', quantity: '2', note: 'Lasagne', from_meal: true, meal_tag: 't2' },
+    ]
+    const mine: Contribution[] = [
+      { id: 'ris', tag: 't1', key: 'ris', quantity: '500 g', labels: ['Lasagne'] },
+      { id: 'løg', tag: 't2', key: 'løg', quantity: '2', labels: ['Lasagne'] },
+    ]
+    const recipe = [
+      { name: 'Ris', quantity: '500 g', note: null },
+      { name: 'Løg', quantity: '2', note: null },
+      { name: 'Mælk', quantity: '1 l', note: null },
+    ]
+    const res = reselect(list, mine, [], recipe, new Set(['ris', 'mælk']), 'Lasagne', id)
+    expect(res.list.map((r) => [r.name, r.quantity])).toEqual([
+      ['Ris', '250 g'],
+      ['Mælk', '1 l'],
+    ])
+    expect(res.contributions.map((c) => c.key)).toEqual(['ris', 'mælk'])
+  })
+
+  it('adds a bought ingredient again only when it is selected again', () => {
+    const mine: Contribution[] = [{ id: 'gone', tag: 't1', key: 'ris', quantity: '500 g', labels: ['Lasagne'] }]
+    const recipe = [{ name: 'Ris', quantity: '500 g', note: null }]
+    expect(reselect([], mine, [], recipe, new Set(), 'Lasagne', id).list).toEqual([])
+    expect(reselect([], mine, [], recipe, new Set(['ris']), 'Lasagne', id).list.map((r) => r.name)).toEqual(['Ris'])
   })
 })
