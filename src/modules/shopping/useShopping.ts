@@ -7,7 +7,7 @@ import { nameKey, normaliseAmount } from '../../core/amount'
 import { ITEM_COLUMNS, itemsCacheKey, queueCacheKey } from '../../core/listCache'
 import { onRefresh } from '../../core/refresh'
 import { nextSortOrder, renumber, sortFavorites } from './favorites'
-import { applyOps, upsertById, type Op } from './queue'
+import { applyOps, upsertById, withoutMissingRef, type Op } from './queue'
 
 /**
  * Offline-first shopping list.
@@ -136,9 +136,11 @@ export function useShopping(householdId: string | null, userId: string | null) {
         while (queueRef.current.length > 0 && aliveRef.current) {
           let op = queueRef.current[0]
           let error = await send(op)
-          // A category deleted on another phone meanwhile: keep the item, without the category.
-          if (error?.code === '23503' && op.kind !== 'delete' && hasCategory(op)) {
-            op = withoutCategory(op)
+          // A category or store deleted on another phone meanwhile: keep the item, without it (both may be gone).
+          for (let tries = 0; error?.code === '23503' && tries < 2; tries++) {
+            const stripped = withoutMissingRef(op, error.message ?? '')
+            if (!stripped) break
+            op = stripped
             error = await send(op)
           }
           if (error && isRetryable(error)) {
@@ -311,6 +313,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
         quantity,
         note,
         category_id: input.category_id,
+        store_id: null,
         added_by: userId,
         checked: false,
         checked_by: null,
@@ -346,7 +349,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
   )
 
   const updateItem = useCallback(
-    (id: string, patch: Pick<Partial<ShoppingItem>, 'name' | 'quantity' | 'note' | 'category_id'>) => {
+    (id: string, patch: Pick<Partial<ShoppingItem>, 'name' | 'quantity' | 'note' | 'category_id' | 'store_id'>) => {
       enqueue({ kind: 'update', id, patch })
     },
     [enqueue],
@@ -516,12 +519,4 @@ async function send(op: Op): Promise<SendError> {
     return (await supabase.from('shopping_items').update(patch).eq('id', op.id)).error
   }
   return (await supabase.from('shopping_items').delete().in('id', op.ids)).error
-}
-
-const hasCategory = (op: Op) => (op.kind === 'insert' && op.item.category_id !== null) || (op.kind === 'update' && !!op.patch.category_id)
-
-function withoutCategory(op: Op): Op {
-  if (op.kind === 'insert') return { ...op, item: { ...op.item, category_id: null } }
-  if (op.kind === 'update') return { ...op, patch: { ...op.patch, category_id: null } }
-  return op
 }

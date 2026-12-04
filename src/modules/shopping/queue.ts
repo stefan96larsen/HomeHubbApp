@@ -26,3 +26,14 @@ export function upsertById(list: ShoppingItem[], row: ShoppingItem): ShoppingIte
   next[idx] = row
   return next
 }
+
+/**
+ * A queued change refused with 23503 (a category or store deleted on another phone meanwhile):
+ * the same change without the reference the error names, so the item is kept. null = nothing to drop.
+ */
+export function withoutMissingRef(op: Op, message: string): Op | null {
+  if (op.kind === 'delete') return null
+  const field = message.includes('shopping_items_store_fk') ? 'store_id' : 'category_id'
+  if (op.kind === 'insert') return op.item[field] ? { ...op, item: { ...op.item, [field]: null } } : null
+  return op.patch[field] ? { ...op, patch: { ...op.patch, [field]: null } } : null
+}

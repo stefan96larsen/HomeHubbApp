@@ -8,7 +8,7 @@ import { supabase } from './supabase'
  * queue of changes not yet saved is stored under its own key and untouched.
  */
 export const ITEM_COLUMNS =
-  'id, household_id, name, quantity, note, category_id, added_by, checked, checked_by, checked_at, created_at, updated_at'
+  'id, household_id, name, quantity, note, category_id, store_id, added_by, checked, checked_by, checked_at, created_at, updated_at'
 
 export const itemsCacheKey = (householdId: string) => `items:${householdId}`
 export const queueCacheKey = (householdId: string) => `queue:${householdId}`

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ShoppingItem } from '../../core/types'
-import { applyOps, upsertById, type Op } from './queue'
+import { applyOps, upsertById, withoutMissingRef, type Op } from './queue'
 
 const item = (id: string, name: string, extra: Partial<ShoppingItem> = {}): ShoppingItem => ({
   id,
@@ -61,5 +61,26 @@ describe('upsertById (realtime events)', () => {
     const list = [item('1', 'Milk')]
     expect(upsertById(list, item('1', 'Oat milk'))[0].name).toBe('Oat milk')
     expect(upsertById(list, item('2', 'Bread'))).toHaveLength(2)
+  })
+})
+
+describe('withoutMissingRef (category or store deleted while offline)', () => {
+  const storeErr = 'insert or update on table "shopping_items" violates foreign key constraint "shopping_items_store_fk"'
+  const catErr = 'insert or update on table "shopping_items" violates foreign key constraint "shopping_items_category_id_fkey"'
+
+  it('drops only the store the error names, keeping the category', () => {
+    const op: Op = { kind: 'insert', item: item('1', 'Milk', { category_id: 'c', store_id: 's' }) }
+    const out = withoutMissingRef(op, storeErr)
+    expect(out?.kind === 'insert' && out.item).toMatchObject({ category_id: 'c', store_id: null })
+  })
+
+  it('drops the category from an update', () => {
+    const op: Op = { kind: 'update', id: '1', patch: { category_id: 'c', store_id: 's' } }
+    expect(withoutMissingRef(op, catErr)).toEqual({ kind: 'update', id: '1', patch: { category_id: null, store_id: 's' } })
+  })
+
+  it('gives up when there is nothing to drop', () => {
+    expect(withoutMissingRef({ kind: 'update', id: '1', patch: { checked: true } }, storeErr)).toBeNull()
+    expect(withoutMissingRef({ kind: 'delete', ids: ['1'] }, catErr)).toBeNull()
   })
 })

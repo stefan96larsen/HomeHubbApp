@@ -151,6 +151,24 @@
   font-size: var(--text-label);
   color: var(--muted);
 }
+/* The item's store, shown in "Alle butikker" (where the rows of every store are mixed). */
+.shopping-item__store {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  vertical-align: bottom;
+}
+/* Items for other stores, left out of this store's view: say so, never hide them silently. */
+.shopping-elsewhere {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0 0 0 1rem;
+  color: var(--muted);
+  font-size: var(--text-label);
+}
 .shopping-item__name {
   transition: color 0.2s;
 }
@@ -406,6 +424,14 @@
   display: grid;
   grid-template-columns: 1fr 1.4fr;
   gap: 0.6rem;
+}
+.shopping-edit__group {
+  display: grid;
+  gap: 0.3rem;
+}
+.shopping-edit__label {
+  font-size: var(--text-label);
+  color: var(--muted);
 }
 
 /* ---------- settings cards ---------- */

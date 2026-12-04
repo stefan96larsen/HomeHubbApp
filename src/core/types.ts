@@ -31,6 +31,8 @@ export interface ShoppingItem {
   quantity: string | null
   note: string | null
   category_id: string | null
+  /** The store it is bought in (migration 0027); null = any store. Missing in old caches. */
+  store_id?: string | null
   added_by: string | null
   checked: boolean
   checked_by: string | null
