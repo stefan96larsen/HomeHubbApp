@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyTodoOps, cleanTodoName, splitTodos, upsertTodo, type TodoItem } from './todo'
+import { applyTodoOps, cleanTodoName, cleanTodoNote, daysUntil, dueText, splitTodos, upsertTodo, type TodoItem } from './todo'
 
 const item = (id: string, over: Partial<TodoItem> = {}): TodoItem => ({
   id,
@@ -81,5 +81,60 @@ describe('splitTodos', () => {
     ])
     expect(open.map((i) => i.id)).toEqual(['new', 'old'])
     expect(done.map((i) => i.id)).toEqual(['done2', 'done1'])
+  })
+})
+
+describe('splitTodos with deadlines', () => {
+  it('puts the nearest deadline first, then tasks without one (newest first)', () => {
+    const { open } = splitTodos([
+      item('nodate-old', { created_at: '2026-12-01T10:00:00Z' }),
+      item('later', { due_on: '2026-12-20' }),
+      item('nodate-new', { created_at: '2026-12-04T11:00:00Z' }),
+      item('soon', { due_on: '2026-12-05' }),
+      item('late', { due_on: '2026-11-30' }),
+    ])
+    expect(open.map((i) => i.id)).toEqual(['late', 'soon', 'later', 'nodate-new', 'nodate-old'])
+  })
+
+  it('treats a task from an old cache (no due_on field) as having no deadline', () => {
+    const { due_on: _, ...old } = item('old')
+    const { open } = splitTodos([old, item('dated', { due_on: '2027-01-01' })])
+    expect(open.map((i) => i.id)).toEqual(['dated', 'old'])
+  })
+})
+
+describe('daysUntil', () => {
+  it('counts whole calendar days, also across the change to and from summer time', () => {
+    expect(daysUntil('2026-12-04', '2026-12-04')).toBe(0)
+    expect(daysUntil('2026-12-05', '2026-12-04')).toBe(1)
+    expect(daysUntil('2026-12-01', '2026-12-04')).toBe(-3)
+    expect(daysUntil('2027-03-29', '2027-03-27')).toBe(2)
+    expect(daysUntil('2027-10-31', '2027-10-30')).toBe(1)
+    expect(daysUntil('2027-01-01', '2026-12-31')).toBe(1)
+  })
+})
+
+describe('dueText', () => {
+  const today = '2026-12-04'
+  it('says today, tomorrow, days, weeks and months left', () => {
+    expect(dueText('2026-12-04', today)).toEqual({ text: 'I dag', tone: 'soon' })
+    expect(dueText('2026-12-05', today)).toEqual({ text: 'I morgen', tone: 'soon' })
+    expect(dueText('2026-12-06', today)).toEqual({ text: '2 dage igen', tone: 'later' })
+    expect(dueText('2026-12-17', today).text).toBe('13 dage igen')
+    expect(dueText('2026-12-18', today).text).toBe('2 uger igen')
+    expect(dueText('2027-01-31', today).text).toBe('8 uger igen')
+    expect(dueText('2027-02-02', today).text).toBe('2 måneder igen')
+  })
+  it('says how late an overdue task is', () => {
+    expect(dueText('2026-12-03', today)).toEqual({ text: '1 dag over tid', tone: 'late' })
+    expect(dueText('2026-11-30', today)).toEqual({ text: '4 dage over tid', tone: 'late' })
+  })
+})
+
+describe('cleanTodoNote', () => {
+  it('trims, keeps line breaks and gives null for blank', () => {
+    expect(cleanTodoNote('  Ring først\nKoden er 12 ')).toBe('Ring først\nKoden er 12')
+    expect(cleanTodoNote(' \n ')).toBeNull()
+    expect(cleanTodoNote('a'.repeat(1200))).toHaveLength(1000)
   })
 })

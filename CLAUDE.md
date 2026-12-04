@@ -106,9 +106,11 @@ doesn't show.
   set = personal, only that person (not even the other adult). A fælles income's `member_id` = who pays it in, shown on
   their own page as "Til fælleskontoen". `owner_id`/`household_id`/`created_by` can't be updated (column grant). Month
   math in `src/core/economy.ts` (tested).
-- **Opgaver (0027):** `todo_items` = one shared list per household (name, done); every member, children too. Kept
-  simple on purpose (owner, 4 Dec): no dates, people or repeats until missed. Offline queue in `useTodo.ts` (ids made
-  on the phone; a resent insert's `23505` counts as saved; updates as `update`).
+- **Opgaver (0027, 0028):** `todo_items` = one shared list per household (name, done, optional `note`, `due_on` date
+  and `assignee_id`); every member, children too. The assignee must be in the same household (insert/update policies,
+  like `economy_items.member_id`). Open tasks sort by deadline (nearest first), then newest; the row shows the days
+  left (`dueText`, tested). No repeats yet. Offline queue in `useTodo.ts` (ids made on the phone; a resent insert's
+  `23505` counts as saved; updates as `update`, only the changed fields).
 - Amounts in øre. A receipt's total wins over its lines. `spending_receipts.card_id` → `payment_cards` via composite FK
   `(card_id, household_id)`, `on delete set null (card_id)`.
 - Meals change only through RPCs `meals_save_dish` (old 4-arg version kept for older phones) and `meals_apply` (one

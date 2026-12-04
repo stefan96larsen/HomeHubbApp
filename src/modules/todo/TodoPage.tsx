@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isoDay } from '../../core/dates'
 import { useHome } from '../../core/home'
 import type { ModuleProps } from '../../core/module'
 import { useUndoDelete } from '../../core/undoDelete'
@@ -10,6 +11,26 @@ import { useTodo } from './useTodo'
 
 /** A ticked task stays in place this long (showing its check) before it moves to "Klaret". */
 const SETTLE_MS = 650
+
+/** Today ("YYYY-MM-DD"), read again whenever the page comes back on screen, so the days left don't go stale overnight. */
+function useToday(active: boolean): string {
+  const [today, setToday] = useState(() => isoDay(new Date()))
+  useEffect(() => {
+    if (!active) return
+    const check = () => setToday(isoDay(new Date()))
+    check()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    const t = window.setInterval(check, 60_000)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.clearInterval(t)
+    }
+  }, [active])
+  return today
+}
 
 /** Opgaver: the family's shared to-do list for the home. Write a task at the bottom, tap it when it's done. */
 export function TodoPage({ householdId }: ModuleProps) {
@@ -95,8 +116,19 @@ export function TodoPage({ householdId }: ModuleProps) {
   }
 
   const authorOf = (item: TodoItem) => members.find((m) => m.user_id === item.created_by)?.display_name ?? null
+  const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members])
+  const today = useToday(active)
   const row = (item: TodoItem) => (
-    <TodoRow key={item.id} item={item} done={item.done} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete} />
+    <TodoRow
+      key={item.id}
+      item={item}
+      done={item.done}
+      assignee={(item.assignee_id && memberById.get(item.assignee_id)) || null}
+      today={today}
+      onToggle={onToggle}
+      onEdit={onEdit}
+      onDelete={onDelete}
+    />
   )
 
   return (
@@ -193,13 +225,14 @@ export function TodoPage({ householdId }: ModuleProps) {
         <TodoSheet
           item={editing}
           author={authorOf(editing)}
+          members={members}
           onClose={() => setEditing(null)}
           onDelete={() => {
             onDelete(editing)
             setEditing(null)
           }}
-          onSave={(name) => {
-            if (name.trim() !== editing.name) todo.rename(editing.id, name)
+          onSave={(changes) => {
+            todo.edit(editing, changes)
             setEditing(null)
           }}
         />

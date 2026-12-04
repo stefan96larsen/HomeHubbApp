@@ -3,9 +3,9 @@ import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { onRefresh } from '../../core/refresh'
 import { load, save } from '../../core/storage'
 import { isRetryable, supabase } from '../../core/supabase'
-import { applyTodoOps, cleanTodoName, upsertTodo, type TodoItem, type TodoOp, type TodoPatch } from './todo'
+import { applyTodoOps, cleanTodoName, cleanTodoNote, upsertTodo, type TodoItem, type TodoOp, type TodoPatch } from './todo'
 
-const COLUMNS = 'id, household_id, name, done, done_at, created_by, created_at, updated_at'
+const COLUMNS = 'id, household_id, name, note, due_on, assignee_id, done, done_at, created_by, created_at, updated_at'
 /** After a passing error (weak signal, an expired login) the waiting changes are tried again this much later (first time). */
 const RETRY_MS = 2000
 
@@ -15,8 +15,8 @@ type SendError = { code?: string; message?: string } | null
 async function send(op: TodoOp): Promise<SendError> {
   try {
     if (op.kind === 'insert') {
-      const { id, household_id, name, done, done_at } = op.item
-      const { error } = await supabase.from('todo_items').insert({ id, household_id, name, done, done_at })
+      const { id, household_id, name, note = null, due_on = null, assignee_id = null, done, done_at } = op.item
+      const { error } = await supabase.from('todo_items').insert({ id, household_id, name, note, due_on, assignee_id, done, done_at })
       // Sent before, but the answer got lost: the task is already saved (its id is made on this phone).
       return error?.code === '23505' ? null : error
     }
@@ -217,6 +217,9 @@ export function useTodo(householdId: string, userId: string | null) {
           id: crypto.randomUUID(),
           household_id: householdId,
           name,
+          note: null,
+          due_on: null,
+          assignee_id: null,
           done: false,
           done_at: null,
           created_by: userId,
@@ -237,10 +240,17 @@ export function useTodo(householdId: string, userId: string | null) {
     [enqueue],
   )
 
-  const rename = useCallback(
-    (id: string, raw: string) => {
-      const name = cleanTodoName(raw)
-      if (name) enqueue({ kind: 'update', id, patch: { name } })
+  /** Saves what changed in the task's sheet (only the fields that differ from `item`). */
+  const edit = useCallback(
+    (item: TodoItem, changes: { name: string; note: string; due_on: string | null; assignee_id: string | null }) => {
+      const patch: TodoPatch = {}
+      const name = cleanTodoName(changes.name)
+      if (name && name !== item.name) patch.name = name
+      const note = cleanTodoNote(changes.note)
+      if (note !== (item.note ?? null)) patch.note = note
+      if (changes.due_on !== (item.due_on ?? null)) patch.due_on = changes.due_on
+      if (changes.assignee_id !== (item.assignee_id ?? null)) patch.assignee_id = changes.assignee_id
+      if (Object.keys(patch).length) enqueue({ kind: 'update', id: item.id, patch })
     },
     [enqueue],
   )
@@ -261,7 +271,7 @@ export function useTodo(householdId: string, userId: string | null) {
     pending: queue.length > 0 || flushing,
     add,
     setDone,
-    rename,
+    edit,
     remove,
   }
 }
