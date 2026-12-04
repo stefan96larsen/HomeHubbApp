@@ -2,7 +2,7 @@
 
 Owner's go-ahead 30 Nov 2026. Concepts live on the "Homie – rebrand" design canvas (claude.ai artifact).
 Build **one phase per PR**, in this order; every PR ships on its own (`npm run check`, screenshots, one
-review agent, Copilot once, merge when green). Tick a phase off here in the PR that finishes it.
+review agent before and one on the PR, merge when green). Tick a phase off here in the PR that finishes it.
 
 ## Decisions
 

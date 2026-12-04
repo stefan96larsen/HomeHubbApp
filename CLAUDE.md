@@ -22,8 +22,8 @@ doesn't show.
   when CI + Cloudflare checks are green and review findings are addressed; `main` deploys automatically.
 - **Review loop:** before the PR, run `npm run check` + Playwright screenshots while one fresh review agent reads the diff
   against the guidelines below (real findings only, with a concrete failure scenario); fix in one batch. Open the PR →
-  Copilot reviews once → fix in one commit, reply + resolve threads, merge when green. A second Copilot round only after a
-  large rework or a security/data-loss fix. Previously missed mediums on unchanged code: fix if quick, else follow-up.
+  a second fresh review agent reads the whole PR diff once (Copilot reviews are off, owner 4 Dec) → fix in one commit,
+  merge when green. Another round only after a large rework or a security/data-loss fix. Previously missed mediums on unchanged code: fix if quick, else follow-up.
 - **Message the owner** (don't just log) for: security issues or suspected exposure; data-loss risk; usage above ~70 %
   of a free-tier limit; outages or a broken `main`; anything that costs money; irreversible actions (dropping
   tables/columns, deleting real data, deleting deployed functions).
@@ -141,7 +141,7 @@ doesn't show.
   Secret, because `wrangler deploy` replaces Text variables with those in `wrangler.jsonc`). Rollback: Worker → Deployments → earlier version, or revert on `main`;
   phones update via the service worker.
 - **CI:** Prettier, ESLint `--max-warnings 0`, tsc (app + worker), Vitest, `check-migrations.mjs`,
-  `check-architecture.mjs`, build, `npm audit`, gitleaks. Copilot reviews each PR; `claude-code-review.yml` needs secret
+  `check-architecture.mjs`, build, `npm audit`, gitleaks. Copilot reviews are off (a review agent does it); `claude-code-review.yml` needs secret
   `CLAUDE_CODE_OAUTH_TOKEN` (missing → skipped). No branch protection on the free plan: always branch → PR → green → merge.
 - **Stack:** Node ≥ 22, Vite + React 19 + TypeScript 6, `vite-plugin-pwa`, supabase-js with Realtime.
 - **Local:** `npm run dev` (5173). Screenshot harness `/home/claude/scripts/shots.py <outdir>` against
