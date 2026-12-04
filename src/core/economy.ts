@@ -87,7 +87,7 @@ function lastPayment(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on'>): 
  * Whether a regular post counts in this month's overview: from its first payment's month until the month of its last
  * payment, so a bill cancelled before this month's payment no longer takes money this month.
  */
-function runsIn(item: EconomyItem, ym: YearMonth): boolean {
+export function runsIn(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on'>, ym: YearMonth): boolean {
   if (item.every === 'once') return false
   if (monthIndex(yearMonthOf(item.start_on)) > monthIndex(ym)) return false
   if (!item.end_on) return true

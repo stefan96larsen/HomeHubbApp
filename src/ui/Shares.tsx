@@ -19,3 +19,8 @@ export function Shares({ parts, total }: { parts: { value: number; tone: ShareTo
     </span>
   )
 }
+
+/** A small square in a Shares tone, for the legend next to the bar. */
+export function ShareDot({ tone }: { tone: ShareTone }) {
+  return <span className={`ui-shares__dot ui-shares__part--${tone}`} aria-hidden="true" />
+}

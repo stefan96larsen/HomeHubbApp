@@ -1185,6 +1185,12 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   display: block;
   transition: width 0.3s var(--ease);
 }
+.ui-shares__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
 .ui-shares__part--1 {
   background: var(--chart-bar);
 }

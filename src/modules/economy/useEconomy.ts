@@ -25,6 +25,8 @@ export function useEconomy(householdId: string) {
   const cacheKey = `economy:${householdId}`
   const [items, setItems] = useState<EconomyItem[]>(() => load(cacheKey, []))
   const [loaded, setLoaded] = useState(() => load<EconomyItem[] | null>(cacheKey, null) !== null)
+  /** The last load failed (no signal): with nothing cached, the page says so instead of loading forever. */
+  const [failed, setFailed] = useState(false)
   useEffect(() => save(cacheKey, items), [cacheKey, items])
   /** Bumped by every change made on this phone; a load that started before one is outdated. */
   const changeSeq = useRef(0)
@@ -34,14 +36,18 @@ export function useEconomy(householdId: string) {
     const { data, error } = await supabase.from('economy_items').select(COLUMNS).eq('household_id', householdId).order('start_on')
     if (error) {
       console.warn('Could not load economy posts', error)
+      setFailed(true)
       return
     }
+    setFailed(false)
     if (changeSeq.current !== seq) return
     setItems(data)
     setLoaded(true)
   }, [householdId])
 
   useEffect(() => {
+    // Async fetch: state is only set after the network call resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchAll()
     const onVisible = () => {
       if (document.visibilityState === 'visible') void fetchAll()
@@ -66,20 +72,30 @@ export function useEconomy(householdId: string) {
     [fetchAll],
   )
 
+  /**
+   * `id` is made once per sheet, so tapping Gem again after an answer was lost on the way (the post was saved) finds
+   * it saved instead of saving it twice.
+   */
   const add = useCallback(
-    async (draft: EconomyDraft): Promise<string | null> => {
-      const { error } = await supabase.from('economy_items').insert({ ...draft, household_id: householdId })
-      return settle(error)
+    async (id: string, draft: EconomyDraft): Promise<string | null> => {
+      const { error } = await supabase.from('economy_items').insert({ ...draft, id, household_id: householdId })
+      return settle(error?.code === '23505' ? null : error)
     },
     [householdId, settle],
   )
 
+  /** No row changed means it was deleted on another phone (or you are no longer an adult): say so, don't pretend. */
   const update = useCallback(
     async (id: string, draft: Omit<EconomyDraft, 'owner_id'>): Promise<string | null> => {
-      const { error } = await supabase.from('economy_items').update(draft).eq('id', id)
+      const { data, error } = await supabase.from('economy_items').update(draft).eq('id', id).select('id')
+      if (!error && data.length === 0) {
+        changeSeq.current += 1
+        await fetchAll()
+        return 'Posten findes ikke længere. Den er måske slettet på en anden telefon.'
+      }
       return settle(error)
     },
-    [settle],
+    [fetchAll, settle],
   )
 
   const remove = useCallback(
@@ -90,5 +106,5 @@ export function useEconomy(householdId: string) {
     [settle],
   )
 
-  return { items, loaded, add, update, remove }
+  return { items, loaded, failed, add, update, remove }
 }

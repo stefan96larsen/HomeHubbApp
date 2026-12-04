@@ -56,6 +56,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | Swipe-to-delete list row           | `<SwipeRow onSwipe actionLabel="Slet">` in sheets; on a page use `swipe={false} hold` (hold to delete), so sideways swipes switch pages     |
 | User-defined order (drag ≡)        | `<SortableList items getKey getLabel renderItem onReorder>`                                                                                 |
 | A share of a total (bar)           | `<Meter value label marker>` (`marker` = a reference line, explain it in text)                                                              |
+| Parts of a whole (thick bar)       | `<Shares parts total>` + `<ShareDot tone>` in the legend (tones 1–3 differ in lightness)                                                    |
 | A small column chart (tap a bar)   | `<Bars label bars selected onSelect format average averageLabel axis>`                                                                      |
 | Short message / undo               | `<Toast message actionLabel="Fortryd" onAction>`                                                                                            |
 | A family member                    | `<Avatar member>`                                                                                                                           |

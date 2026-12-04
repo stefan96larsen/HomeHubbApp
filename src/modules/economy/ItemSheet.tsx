@@ -25,13 +25,15 @@ interface Props {
   item?: EconomyItem
   /** The adults, who can pay into the joint account. */
   adults: Member[]
-  onSave: (draft: EconomyDraft) => Promise<string | null>
+  /** `id` is the post's own (editing) or one made for this sheet (a new post), so a second tap can't save it twice. */
+  onSave: (id: string, draft: EconomyDraft) => Promise<string | null>
   onDelete?: () => Promise<string | null>
   onClose: () => void
 }
 
 /** Add or edit a fælles post: an expense or an income, once or regular. */
 export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
+  const [id] = useState(() => item?.id ?? crypto.randomUUID())
   const [kind, setKind] = useState<EconomyKind>(item?.kind ?? 'expense')
   const [regular, setRegular] = useState(item ? item.every !== 'once' : false)
   const [every, setEvery] = useState<Regular>(item && item.every !== 'once' ? item.every : 'month')
@@ -48,6 +50,10 @@ export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
   const ore = parseKr(amount)
   const valid = ore !== null && ore > 0 && name.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
   const months = regular ? EVERY_MONTHS[every] : 1
+  /** A one-off dated in another month counts in that month, not this one: say so before it seems to vanish. */
+  const thisMonth = isoDay(new Date()).slice(0, 7)
+  const otherMonth = !regular && /^\d{4}-\d{2}-\d{2}$/.test(date) && date.slice(0, 7) !== thisMonth
+  const later = date.slice(0, 7) > thisMonth
 
   const save = async () => {
     if (!valid || ore === null) return
@@ -64,7 +70,7 @@ export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
       // Only an income has someone who pays it in (an expense that was an income loses it).
       member_id: kind === 'income' && payer !== NOBODY ? payer : null,
     }
-    const message = await onSave(draft)
+    const message = await onSave(id, draft)
     setBusy(false)
     if (message) setError(message)
     else onClose()
@@ -152,7 +158,7 @@ export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
           <>
             <div className="economy-form__group">
               <span className="economy-form__label">Betales hver</span>
-              <Segmented label="Betales hver" options={EVERY_OPTIONS} value={every} onChange={setEvery} />
+              <Chips label="Betales hver" layout="wrap" options={EVERY_OPTIONS} value={every} onChange={setEvery} />
             </div>
             {ore !== null && ore > 0 && months > 1 && (
               <p className="economy-form__hint">Svarer til {formatKr(Math.round(ore / months), true)} om måneden.</p>
@@ -160,6 +166,13 @@ export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
           </>
         )}
         <Field label={regular ? 'Første betaling' : 'Dato'} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        {otherMonth && (
+          <p className="economy-form__hint">
+            {later
+              ? 'Den tæller med i den måned, den betales, og står under Enkeltposter indtil da.'
+              : 'Datoen er i en tidligere måned, så den tæller ikke med i denne måned.'}
+          </p>
+        )}
         {regular && (
           <Toggle
             label="Beløbet kan ændre sig"
