@@ -39,6 +39,8 @@ export function PageBar({ children }: { children: ReactNode }) {
 export interface SwipePage {
   key: string
   node: ReactNode
+  /** Mounted from the start, even before it is shown and while the pages are hidden (work that must not wait). */
+  keep?: boolean
 }
 
 interface Props {
@@ -48,6 +50,8 @@ interface Props {
   onChange: (index: number, dir: 1 | -1) => void
   /** Which way the last change went; a change that didn't come from a swipe (a tap in the header) slides in from that side. */
   dir: 1 | -1 | null
+  /** Off screen (another area, Hjem or Settings is shown): pages stay mounted but inactive, gestures are left alone. */
+  hidden?: boolean
 }
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -124,7 +128,7 @@ function Frame({
  * that scrolls sideways, except when the swipe starts at the very edge of the screen (PAGE_EDGE); and no swipe at
  * all while a field has the keyboard up.
  */
-export function SwipePages({ pages, index, onChange, dir }: Props) {
+export function SwipePages({ pages, index, onChange, dir, hidden = false }: Props) {
   const count = pages.length
   const rootRef = useRef<HTMLDivElement>(null)
   const pageEls = useRef<(HTMLDivElement | null)[]>([])
@@ -140,17 +144,27 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
   /** The index change came from a finished swipe: it is already in place, no slide-in. */
   const swiped = useRef(false)
   /** Pages mounted so far (shown or peeked at). */
-  const [mounted, setMounted] = useState<ReadonlySet<number>>(() => new Set([index]))
+  const [mounted, setMounted] = useState<ReadonlySet<number>>(() => {
+    const first = new Set(pages.flatMap((p, i) => (p.keep ? [i] : [])))
+    return hidden ? first : first.add(index)
+  })
   const mount = useCallback((i: number) => setMounted((m) => (m.has(i) ? m : new Set(m).add(i))), [])
-  if (!mounted.has(index)) setMounted(new Set(mounted).add(index)) // shown (e.g. chosen in the header): keep it
-  const state = useRef({ index, count, onChange, mount })
+  if (!hidden && !mounted.has(index)) setMounted(new Set(mounted).add(index)) // shown (e.g. chosen in the header): keep it
+  const state = useRef({ index, count, onChange, mount, hidden })
   useEffect(() => {
     state.current = { ...state.current, count, onChange }
   }, [count, onChange])
+  // Coming back on screen: back to where the page was scrolled to. Hidden: ignore scrolls and swipes (they are
+  // another screen's).
+  useLayoutEffect(() => {
+    state.current.hidden = hidden
+    if (!hidden) window.scrollTo(0, scrolls.current[state.current.index] ?? 0)
+  }, [hidden])
 
   // Remember the scroll position of the page on screen.
   useEffect(() => {
     const onScroll = () => {
+      if (state.current.hidden) return
       scrolls.current[state.current.index] = window.scrollY
     }
     window.addEventListener('scroll', onScroll, { passive: true })
@@ -264,7 +278,7 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
 
     const onStart = (e: TouchEvent) => {
       start = null
-      if (busy) return
+      if (busy || state.current.hidden) return
       // A swipe whose touchend never arrived (its element left the page mid-gesture) is put back by the next touch.
       if (peekSide || pageEls.current[state.current.index]?.style.transform) {
         paint(0)
@@ -371,9 +385,9 @@ export function SwipePages({ pages, index, onChange, dir }: Props) {
   }, [])
 
   return (
-    <div ref={rootRef} className="ui-swipepages">
+    <div ref={rootRef} className="ui-swipepages" hidden={hidden}>
       {pages.map((p, i) => (
-        <Frame key={p.key} i={i} active={i === index} mounted={mounted.has(i)} register={register}>
+        <Frame key={p.key} i={i} active={!hidden && i === index} mounted={mounted.has(i)} register={register}>
           {p.node}
         </Frame>
       ))}

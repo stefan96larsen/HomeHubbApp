@@ -44,10 +44,18 @@ export function App() {
   const [setupLaterFor, setSetupLaterFor] = useState<string | null>(null)
   useLockOwnSecondFactor(session)
   const householdId = household?.id
-  // Built once per family and area, so switching pages doesn't re-render every page.
-  const pages = useMemo<SwipePage[]>(
-    () => (householdId ? area.modules.map((m) => ({ key: `${m.id}:${householdId}`, node: <m.Page householdId={householdId} /> })) : []),
-    [householdId, area],
+  // Built once per family, so switching pages doesn't re-render every page.
+  const pagesByArea = useMemo(
+    () =>
+      new Map<string, SwipePage[]>(
+        areas.map((a) => [
+          a.id,
+          householdId
+            ? a.modules.map((m) => ({ key: `${m.id}:${householdId}`, keep: m.keepMounted, node: <m.Page householdId={householdId} /> }))
+            : [],
+        ]),
+      ),
+    [householdId, areas],
   )
   const showHome = homeOpen && areas.length > 1
 
@@ -118,15 +126,24 @@ export function App() {
 
       {settingsOpen ? (
         <SettingsPage key={me?.user_id ?? 'me'} householdId={household.id} onBack={() => setSettingsOpen(false)} />
-      ) : showHome ? (
-        <HomePage areas={areas} onOpen={openArea} />
       ) : (
-        <PullToRefresh onRefresh={requestRefresh}>
-          {/* A page stays mounted once shown, so swiping shows the neighbour at once (no reload while switching).
-              Another area starts afresh: switching areas is rare, keeping every area mounted isn't worth it. */}
-          <SwipePages key={area.id} pages={pages} index={activeIndex} onChange={goTo} dir={dir} />
-        </PullToRefresh>
+        showHome && <HomePage areas={areas} onOpen={openArea} />
       )}
+      <PullToRefresh onRefresh={requestRefresh} disabled={settingsOpen || showHome}>
+        {/* A page stays mounted once shown, so swiping shows the neighbour at once (no reload while switching); so
+            does every area, hidden behind Hjem, Settings or the area on screen (pages marked keepMounted from the
+            start, so Liste sends offline changes wherever the app opens). */}
+        {areas.map((a) => (
+          <SwipePages
+            key={a.id}
+            pages={pagesByArea.get(a.id) ?? []}
+            index={a.id === area.id ? activeIndex : resolvePlace(place, [a]).index}
+            onChange={goTo}
+            dir={dir}
+            hidden={settingsOpen || showHome || a.id !== area.id}
+          />
+        ))}
+      </PullToRefresh>
     </div>
   )
 }

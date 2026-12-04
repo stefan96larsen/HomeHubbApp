@@ -9,5 +9,7 @@ export const shoppingModule: HubModule = {
   title: 'Indkøb',
   icon: 'basket',
   Page: ShoppingPage,
+  // Its hook sends changes made offline and keeps the list live, also while the app is on another page.
+  keepMounted: true,
   Settings: ShoppingSettings,
 }

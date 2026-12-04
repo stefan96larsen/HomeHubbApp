@@ -22,6 +22,8 @@ type Phase = 'idle' | 'pulling' | 'ready' | 'busy' | 'done'
 interface Props {
   onRefresh: () => Promise<void>
   children: ReactNode
+  /** Another screen is on top (Hjem, Settings): pulls are left alone. */
+  disabled?: boolean
 }
 
 /** Finger distance → visible pull: follows the finger closely at first, then ever more slowly up to MAX. */
@@ -34,7 +36,11 @@ const band = (finger: number) => MAX * (1 - Math.exp(-Math.max(0, finger) / STRE
  * a full-screen layer, a sortable list or a field. The pull is painted straight to the DOM once per frame, so it
  * keeps up with the finger without re-rendering the page.
  */
-export function PullToRefresh({ onRefresh, children }: Props) {
+export function PullToRefresh({ onRefresh, children, disabled = false }: Props) {
+  const disabledRef = useRef(disabled)
+  useEffect(() => {
+    disabledRef.current = disabled
+  }, [disabled])
   const [phase, setPhase] = useState<Phase>('idle')
   const indicatorRef = useRef<HTMLDivElement>(null)
   const figureRef = useRef<HTMLSpanElement>(null)
@@ -79,7 +85,7 @@ export function PullToRefresh({ onRefresh, children }: Props) {
     }
 
     const onStart = (e: TouchEvent) => {
-      if (locked.current || window.scrollY > 0 || e.touches.length !== 1) return
+      if (disabledRef.current || locked.current || window.scrollY > 0 || e.touches.length !== 1) return
       if (e.target instanceof Element) {
         // Sheets (panel and backdrop), full-screen layers, sortable lists and fields have their own gestures;
         // anything inert sits behind a layer.
