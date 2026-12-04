@@ -127,7 +127,7 @@ export function App() {
       {settingsOpen ? (
         <SettingsPage key={me?.user_id ?? 'me'} householdId={household.id} onBack={() => setSettingsOpen(false)} />
       ) : (
-        showHome && <HomePage areas={areas} onOpen={openArea} />
+        showHome && <HomePage areas={areas} me={me} onOpen={openArea} />
       )}
       <PullToRefresh onRefresh={requestRefresh} disabled={settingsOpen || showHome}>
         {/* A page stays mounted once shown, so swiping shows the neighbour at once (no reload while switching); so

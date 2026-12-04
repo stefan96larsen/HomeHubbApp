@@ -234,43 +234,95 @@
   color: var(--accent);
 }
 
-/* Hjem: one tile per area (icon and name only), two to a row. */
+/* Hjem: your toast says hello, then one card per area (icon, name, a short line). */
 .app-home-btn {
   color: var(--text);
 }
 .app-home {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.875rem;
-  padding: 1rem var(--page-x) calc(var(--safe-bottom) + 2rem);
+  padding: 0.5rem var(--page-x) calc(var(--safe-bottom) + 2rem);
 }
-.app-home__tile {
-  aspect-ratio: 1;
+.app-home__hero {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  padding: 0.5rem 0 1.5rem;
+  text-align: center;
+}
+.app-home__me {
   border: 0;
-  border-radius: 28px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.875rem;
+  padding: 0;
+  margin-bottom: 0.75rem;
+  background: none;
+  border-radius: 50%;
   cursor: pointer;
 }
+.app-home__hello {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+.app-home__areas {
+  display: grid;
+  gap: 0.75rem;
+}
+.app-home__tile {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 84px;
+  padding: 0.85rem 1rem 0.85rem 0.85rem;
+  border: 0;
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s var(--ease);
+  animation: app-home-in 0.4s var(--ease) both;
+}
+.app-home__tile:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.app-home__tile:nth-child(3) {
+  animation-delay: 0.1s;
+}
+.app-home__tile:nth-child(n + 4) {
+  animation-delay: 0.15s;
+}
 .app-home__tile:active {
+  transform: scale(0.97);
   background: var(--surface-2);
 }
 .app-home__icon {
-  width: 76px;
-  height: 76px;
-  border-radius: 24px;
-  background: var(--surface-2);
+  flex: none;
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  background: var(--accent-soft);
+  color: var(--accent);
   display: grid;
   place-items: center;
 }
+.app-home__text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
 .app-home__name {
+  color: var(--text);
   font-family: var(--font-display);
   font-size: 20px;
   font-weight: 800;
+}
+.app-home__hint {
+  font-size: var(--text-sub);
+}
+@keyframes app-home-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }

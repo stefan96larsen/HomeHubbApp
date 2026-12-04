@@ -26,3 +26,13 @@ export function isoWeek(d: Date): number {
   const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1))
   return Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
 }
+
+/** "God morgen" … "God nat" by the phone's local hour (the Hjem screen's greeting). */
+export function greeting(now: Date): string {
+  const h = now.getHours()
+  if (h >= 5 && h < 10) return 'God morgen'
+  if (h >= 10 && h < 12) return 'God formiddag'
+  if (h >= 12 && h < 17) return 'God eftermiddag'
+  if (h >= 17 && h < 23) return 'God aften'
+  return 'God nat'
+}
