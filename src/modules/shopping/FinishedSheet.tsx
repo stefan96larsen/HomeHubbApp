@@ -1,4 +1,4 @@
-import { Button, Sheet, Toaster } from '../../ui'
+import { CelebrationSheet } from '../../ui'
 
 /** "Alt er i kurven": shown once on the phone that ticked the last item (with confetti over the screen). */
 export function FinishedSheet({
@@ -13,23 +13,14 @@ export function FinishedSheet({
   onClose: () => void
 }) {
   return (
-    <Sheet
+    <CelebrationSheet
       title="Alt er i kurven"
+      heading={`Godt gået${name ? `, ${name}` : ''}`}
+      actionLabel="Ryd købte"
+      onAction={onClear}
       onClose={onClose}
-      closeLabel="Ikke nu"
-      footer={
-        <Button variant="primary" wide onClick={onClear}>
-          Ryd købte
-        </Button>
-      }
     >
-      <div className="shopping-finished">
-        <Toaster mode="pop" />
-        <p className="shopping-finished__title">Godt gået{name ? `, ${name}` : ''}</p>
-        <p className="muted">
-          {count} {count === 1 ? 'vare' : 'varer'} klaret. Ryd de købte, så listen er klar til næste tur.
-        </p>
-      </div>
-    </Sheet>
+      {count} {count === 1 ? 'vare' : 'varer'} klaret. Ryd de købte, så listen er klar til næste tur.
+    </CelebrationSheet>
   )
 }

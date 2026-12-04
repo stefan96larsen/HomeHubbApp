@@ -96,3 +96,11 @@ export function dueText(dueOn: string, today: string): { text: string; tone: Due
   const months = Math.floor(days / 30)
   return { text: `${months} måneder igen`, tone: 'later' }
 }
+
+/** What the toast says when a task is ticked off (one at random, never the same twice in a row). */
+export const CHEERS = ['Godt gået', 'Flot', 'Sejt', 'Super', 'Hurra', 'Godt arbejde', 'Sådan'] as const
+
+export function pickCheer(previous: string | null, random: number = Math.random()): string {
+  const choices = CHEERS.filter((c) => c !== previous)
+  return choices[Math.floor(random * choices.length) % choices.length]
+}

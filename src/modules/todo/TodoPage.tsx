@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isoDay } from '../../core/dates'
 import { useHome } from '../../core/home'
+import { load, save } from '../../core/storage'
 import type { ModuleProps } from '../../core/module'
 import { useUndoDelete } from '../../core/undoDelete'
-import { AddBar, Button, EmptyState, Icon, PageBar, Toast, Toaster, usePageActive } from '../../ui'
-import { splitTodos, type TodoItem } from './todo'
+import { AddBar, Button, CelebrationSheet, EmptyState, Icon, PageBar, Toast, Toaster, celebrate, usePageActive } from '../../ui'
+import { pickCheer, splitTodos, type TodoItem } from './todo'
 import { TodoRow } from './TodoRow'
 import { TodoSheet } from './TodoSheet'
 import { useTodo } from './useTodo'
@@ -39,8 +40,11 @@ export function TodoPage({ householdId }: ModuleProps) {
   const undo = useUndoDelete(todo.remove)
   const [text, setText] = useState('')
   const [editing, setEditing] = useState<TodoItem | null>(null)
-  /** The task just ticked off here, so the toast can offer "Fortryd". */
-  const [ticked, setTicked] = useState<TodoItem | null>(null)
+  /** The task just ticked off here (and the praise said), so the toast can offer "Fortryd". */
+  const [ticked, setTicked] = useState<{ item: TodoItem; cheer: string } | null>(null)
+  const lastCheer = useRef<string | null>(null)
+  /** Every task done, by a tick on this phone: the number done, for "Alt er klaret". */
+  const [finished, setFinished] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -89,22 +93,56 @@ export function TodoPage({ householdId }: ModuleProps) {
     return { open: split.open.map((i) => byId.get(i.id) ?? i), done: split.done }
   }, [visible, settling])
 
+  const colors = useMemo(() => members.map((m) => m.color), [members])
+  // Latest list for the stable tick handler: did this tick finish the list?
+  const visibleRef = useRef(visible)
+  useEffect(() => {
+    visibleRef.current = visible
+  }, [visible])
+  const finishTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(finishTimer.current), [])
+  // Done ids at the last big celebration (kept on the phone): unticking and re-ticking the same task doesn't party again.
+  const celebratedKey = `todo-celebrated:${householdId}`
+  // Something to do again (added here, on another phone, or an undone tick): the sheet no longer fits (render-time reset).
+  const hasOpen = visible.some((i) => !i.done)
+  if (finished !== null && hasOpen) setFinished(null)
+
   const { setDone } = todo
   const onToggle = useCallback(
-    (item: TodoItem) => {
+    (item: TodoItem, from: { x: number; y: number }) => {
       const nowDone = !item.done
       unsettle(item.id)
+      window.clearTimeout(finishTimer.current)
       if (nowDone) {
         setSettling((set) => new Set(set).add(item.id))
         settleTimers.current.set(
           item.id,
           window.setTimeout(() => unsettle(item.id), SETTLE_MS),
         )
-        setTicked(item)
-      } else setTicked((t) => (t?.id === item.id ? null : t))
+        // A little "godt gået" for every task: confetti from the check mark and a word of praise in the toast.
+        celebrate(colors, from, 'small')
+        const cheer = pickCheer(lastCheer.current)
+        lastCheer.current = cheer
+        setTicked({ item, cheer })
+        if (!visibleRef.current.some((i) => !i.done && i.id !== item.id)) {
+          // The last open task: a bigger party, then "Alt er klaret".
+          finishTimer.current = window.setTimeout(() => {
+            // Check again: another phone may have added a task, or this one was unticked or deleted meanwhile.
+            const now = visibleRef.current
+            if (now.some((i) => !i.done) || !now.some((i) => i.id === item.id && i.done)) return
+            const doneIds = now.filter((i) => i.done).map((i) => i.id)
+            const before = new Set(load<string[]>(celebratedKey, []))
+            if (doneIds.every((id) => before.has(id))) return
+            save(celebratedKey, doneIds)
+            celebrate(colors, undefined, 'big')
+            setTicked(null)
+            setFinished(doneIds.length)
+          }, 350)
+        }
+      } else setTicked((t) => (t?.item.id === item.id ? null : t))
       setDone(item.id, nowDone)
     },
-    [setDone, unsettle],
+    [setDone, unsettle, colors, celebratedKey],
   )
   const removeLater = undo.remove
   const onDelete = useCallback((item: TodoItem) => removeLater([item.id], `${item.name} er slettet`), [removeLater])
@@ -115,6 +153,7 @@ export function TodoPage({ householdId }: ModuleProps) {
     inputRef.current?.focus()
   }
 
+  const me = members.find((m) => m.user_id === session?.user.id) ?? null
   const authorOf = (item: TodoItem) => members.find((m) => m.user_id === item.created_by)?.display_name ?? null
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members])
   const today = useToday(active)
@@ -209,16 +248,36 @@ export function TodoPage({ householdId }: ModuleProps) {
         <Toast message={undo.pending.label} actionLabel="Fortryd" onAction={undo.undo} />
       ) : ticked ? (
         <Toast
-          message={`Klaret: ${ticked.name}`}
+          message={`${ticked.cheer}! ${ticked.item.name} er klaret`}
           actionLabel="Fortryd"
           onAction={() => {
-            unsettle(ticked.id)
-            setDone(ticked.id, false)
+            unsettle(ticked.item.id)
+            setDone(ticked.item.id, false)
             setTicked(null)
           }}
         />
       ) : (
         notice && <Toast message={notice} />
+      )}
+
+      {finished !== null && (
+        <CelebrationSheet
+          title="Alt er klaret"
+          heading={`Godt gået${me ? `, ${me.display_name}` : ''}`}
+          actionLabel="Ryd klarede"
+          onClose={() => setFinished(null)}
+          onAction={() => {
+            const doneNow = visibleRef.current.filter((i) => i.done)
+            setFinished(null)
+            if (doneNow.length)
+              undo.remove(
+                doneNow.map((i) => i.id),
+                `${doneNow.length} ${doneNow.length === 1 ? 'klaret opgave' : 'klarede opgaver'} er ryddet`,
+              )
+          }}
+        >
+          {finished} {finished === 1 ? 'opgave' : 'opgaver'} klaret. Ryd de klarede, så listen er klar til nye.
+        </CelebrationSheet>
       )}
 
       {editing && (

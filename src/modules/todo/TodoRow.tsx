@@ -1,6 +1,6 @@
-import { memo } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { Member } from '../../core/types'
-import { Avatar, Icon, IconButton, SwipeRow } from '../../ui'
+import { Avatar, Burst, Icon, IconButton, SwipeRow } from '../../ui'
 import { dueText, type TodoItem } from './todo'
 
 interface Props {
@@ -11,7 +11,8 @@ interface Props {
   assignee: Member | null
   /** Today, "YYYY-MM-DD" (the days left are counted from it). */
   today: string
-  onToggle: (item: TodoItem) => void
+  /** `from` = the middle of the check mark on screen (where the confetti starts). */
+  onToggle: (item: TodoItem, from: { x: number; y: number }) => void
   onEdit: (item: TodoItem) => void
   onDelete: (item: TodoItem) => void
 }
@@ -23,14 +24,39 @@ interface Props {
 export const TodoRow = memo(function TodoRow({ item, done, assignee, today, onToggle, onEdit, onDelete }: Props) {
   const due = item.due_on && !done ? dueText(item.due_on, today) : null
   const hasMeta = !!due || !!item.note
+  const checkRef = useRef<HTMLSpanElement>(null)
+  // Crumbs from the check and a hop from the person, only when ticked here and now (not for rows that mount done).
+  const [popping, setPopping] = useState(false)
+  const wasDone = useRef(done)
+  useEffect(() => {
+    if (done && !wasDone.current) {
+      setPopping(true)
+      const t = window.setTimeout(() => setPopping(false), 700)
+      wasDone.current = done
+      return () => window.clearTimeout(t)
+    }
+    if (!done) setPopping(false) // unticked within 700 ms: ready to pop again next time
+    wasDone.current = done
+  }, [done])
+  const toggle = () => {
+    const r = checkRef.current?.getBoundingClientRect()
+    onToggle(item, r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: 0, y: 0 })
+  }
   return (
-    <SwipeRow className={`todo-item${done ? ' is-done' : ''}`} actionLabel="Slet" onSwipe={() => onDelete(item)} swipe={false} hold>
+    <SwipeRow
+      className={`todo-item${done ? ' is-done' : ''}${popping ? ' is-popping' : ''}`}
+      actionLabel="Slet"
+      onSwipe={() => onDelete(item)}
+      swipe={false}
+      hold
+    >
       <div className="todo-item__row">
-        <button type="button" className="todo-item__main" onClick={() => onToggle(item)} aria-pressed={done}>
-          <span className="todo-item__check" aria-hidden="true">
+        <button type="button" className="todo-item__main" onClick={toggle} aria-pressed={done}>
+          <span className="todo-item__check" aria-hidden="true" ref={checkRef}>
             <span className="todo-item__tick">
               <Icon name="check" size={14} strokeWidth={3} />
             </span>
+            {popping && <Burst />}
           </span>
           <span className="todo-item__text">
             <span className="todo-item__name">{item.name}</span>
@@ -50,7 +76,7 @@ export const TodoRow = memo(function TodoRow({ item, done, assignee, today, onTo
               </span>
             )}
           </span>
-          {assignee && <Avatar member={assignee} faded={done} />}
+          {assignee && <Avatar member={assignee} faded={done} hop={popping} />}
         </button>
         <IconButton label={`Rediger ${item.name}`} className="todo-item__more" data-no-hold onClick={() => onEdit(item)}>
           <Icon name="more" size={18} />

@@ -1,11 +1,27 @@
 import { MEMBER_COLORS } from './palette'
 
+/** How much: `small` = a little puff from one spot (one task done), `normal` = one burst, `big` = three bursts. */
+export type ConfettiSize = 'small' | 'normal' | 'big'
+
 /**
- * Confetti in the family's colours, drawn on a short-lived canvas over everything (under 1 s).
+ * Confetti in the family's colours, drawn on a short-lived canvas over everything (about 1 s; `big` a little longer).
  * No library. Does nothing when the phone asks for reduced motion.
  */
-export function celebrate(familyColors: readonly string[] = [], origin?: { x: number; y: number }): void {
+export function celebrate(familyColors: readonly string[] = [], origin?: { x: number; y: number }, size: ConfettiSize = 'normal'): void {
   if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  if (size === 'big') {
+    // Left, right, then the middle: a bigger party than a single burst.
+    const w = window.innerWidth
+    const h = window.innerHeight
+    burst(familyColors, { x: w * 0.2, y: h * 0.45 }, 'normal')
+    window.setTimeout(() => burst(familyColors, { x: w * 0.8, y: h * 0.45 }, 'normal'), 180)
+    window.setTimeout(() => burst(familyColors, { x: w / 2, y: h * 0.35 }, 'big'), 380)
+    return
+  }
+  burst(familyColors, origin, size)
+}
+
+function burst(familyColors: readonly string[], origin: { x: number; y: number } | undefined, size: ConfettiSize): void {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -24,9 +40,10 @@ export function celebrate(familyColors: readonly string[] = [], origin?: { x: nu
   const colors = [...(family.length ? family : MEMBER_COLORS.slice(0, 6)), ...(accent ? [accent] : [])]
   const ox = origin?.x ?? w / 2
   const oy = origin?.y ?? h * 0.35
-  const pieces = Array.from({ length: 70 }, (_, i) => {
-    const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9
-    const speed = 7 + Math.random() * 9
+  const count = size === 'small' ? 22 : size === 'big' ? 110 : 70
+  const pieces = Array.from({ length: count }, (_, i) => {
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * (size === 'small' ? 1.2 : 0.9)
+    const speed = size === 'small' ? 3.5 + Math.random() * 5 : 7 + Math.random() * (size === 'big' ? 11 : 9)
     return {
       x: ox,
       y: oy,
@@ -34,15 +51,15 @@ export function celebrate(familyColors: readonly string[] = [], origin?: { x: nu
       vy: Math.sin(angle) * speed,
       rot: Math.random() * Math.PI,
       spin: (Math.random() - 0.5) * 0.4,
-      w: i % 3 === 2 ? 4 : 8,
-      h: i % 3 === 0 ? 8 : 12,
+      w: (i % 3 === 2 ? 4 : 8) * (size === 'small' ? 0.75 : 1),
+      h: (i % 3 === 0 ? 8 : 12) * (size === 'small' ? 0.75 : 1),
       round: i % 3 === 0,
       color: colors[i % colors.length],
     }
   })
 
   const start = performance.now()
-  const DURATION = 950
+  const DURATION = size === 'small' ? 750 : size === 'big' ? 1300 : 950
   const frame = (now: number) => {
     const t = now - start
     ctx.clearRect(0, 0, w, h)

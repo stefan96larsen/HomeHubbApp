@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { applyTodoOps, cleanTodoName, cleanTodoNote, daysUntil, dueText, splitTodos, upsertTodo, type TodoItem } from './todo'
+import {
+  CHEERS,
+  applyTodoOps,
+  cleanTodoName,
+  cleanTodoNote,
+  daysUntil,
+  dueText,
+  pickCheer,
+  splitTodos,
+  upsertTodo,
+  type TodoItem,
+} from './todo'
 
 const item = (id: string, over: Partial<TodoItem> = {}): TodoItem => ({
   id,
@@ -136,5 +147,15 @@ describe('cleanTodoNote', () => {
     expect(cleanTodoNote('  Ring først\nKoden er 12 ')).toBe('Ring først\nKoden er 12')
     expect(cleanTodoNote(' \n ')).toBeNull()
     expect(cleanTodoNote('a'.repeat(1200))).toHaveLength(1000)
+  })
+})
+
+describe('pickCheer', () => {
+  it('never says the same thing twice in a row', () => {
+    for (const r of [0, 0.3, 0.6, 0.9999]) expect(pickCheer('Godt gået', r)).not.toBe('Godt gået')
+  })
+  it('can say any of them the first time', () => {
+    expect(pickCheer(null, 0)).toBe(CHEERS[0])
+    expect(pickCheer(null, 0.9999)).toBe(CHEERS[CHEERS.length - 1])
   })
 })
