@@ -121,20 +121,6 @@
   background: var(--accent);
   border-color: var(--accent);
 }
-.shopping-item.is-popping .shopping-item__check {
-  animation: shopping-pop 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
-}
-@keyframes shopping-pop {
-  0% {
-    transform: scale(0.6);
-  }
-  55% {
-    transform: scale(1.25);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
 .shopping-item.is-checked .shopping-item__tick {
   transform: scale(1);
 }
@@ -464,20 +450,6 @@
   font-size: var(--text-label);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-}
-
-/* ---------- "Alt er i kurven" (FinishedSheet) ---------- */
-.shopping-finished {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: 0.35rem;
-  padding-bottom: 0.5rem;
-}
-.shopping-finished__title {
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 800;
 }
 
 /* ---------- Progress and the empty list ---------- */

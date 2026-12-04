@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import type { Member, ShoppingItem } from '../../core/types'
-import { Avatar, Burst, Icon, IconButton, SwipeRow } from '../../ui'
+import { Avatar, Burst, Pop, Icon, IconButton, SwipeRow } from '../../ui'
 import { amountLabel } from '../../core/amount'
 
 interface Props {
@@ -46,7 +46,7 @@ export const ItemRow = memo(function ItemRow({
   }, [checked])
   return (
     <SwipeRow
-      className={`shopping-item${checked ? ' is-checked' : ''}${popping ? ' is-popping' : ''}`}
+      className={`shopping-item${checked ? ' is-checked' : ''}`}
       actionLabel="Slet"
       onSwipe={() => onDelete(item)}
       // Sideways swipes switch pages; hold a finger on the row to delete it (or "…" → Slet).
@@ -55,12 +55,14 @@ export const ItemRow = memo(function ItemRow({
     >
       <div className="shopping-item__row">
         <button type="button" className="shopping-item__main" onClick={() => onToggle(item)} aria-pressed={checked}>
-          <span className="shopping-item__check" aria-hidden="true">
-            <span className="shopping-item__tick">
-              <Icon name="check" size={14} strokeWidth={3} />
+          <Pop active={popping}>
+            <span className="shopping-item__check" aria-hidden="true">
+              <span className="shopping-item__tick">
+                <Icon name="check" size={14} strokeWidth={3} />
+              </span>
+              {popping && <Burst />}
             </span>
-            {popping && <Burst />}
-          </span>
+          </Pop>
           <span className="shopping-item__text">
             <span className="shopping-item__name">
               {item.name}

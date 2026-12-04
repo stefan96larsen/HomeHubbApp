@@ -82,6 +82,7 @@
   min-height: 46px;
 }
 .todo-item__check {
+  position: relative; /* the crumbs (Burst) fly out from here */
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -111,10 +112,39 @@
 .todo-item.is-done .todo-item__tick {
   transform: scale(1);
 }
+.todo-item__text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
 .todo-item__name {
   font-size: var(--text-body);
   overflow-wrap: anywhere;
   transition: color 0.2s;
+}
+/* Second line: days left to the deadline, and a mark when there is a description. */
+.todo-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+.todo-item__due,
+.todo-item__note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.todo-item__due {
+  font-variant-numeric: tabular-nums;
+}
+.todo-item__due.is-soon {
+  color: var(--warn);
+}
+.todo-item__due.is-late {
+  color: var(--danger);
 }
 .todo-item.is-done .todo-item__name {
   color: var(--muted);
@@ -123,5 +153,24 @@
 }
 .todo-item__more {
   width: var(--tap);
+  color: var(--muted);
+}
+
+/* ---------- edit sheet ---------- */
+.todo-form__due {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.todo-form__due > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.todo-form__group {
+  display: grid;
+  gap: 0.3rem;
+}
+.todo-form__label {
+  font-size: var(--text-label);
   color: var(--muted);
 }
