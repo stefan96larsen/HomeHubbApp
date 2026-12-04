@@ -1,0 +1,256 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
+import { onRefresh } from '../../core/refresh'
+import { load, save } from '../../core/storage'
+import { isRetryable, supabase } from '../../core/supabase'
+import { applyTodoOps, cleanTodoName, upsertTodo, type TodoItem, type TodoOp, type TodoPatch } from './todo'
+
+const COLUMNS = 'id, household_id, name, done, done_at, created_by, created_at, updated_at'
+/** After a passing error (weak signal, an expired login) the waiting changes are tried again this much later. */
+const RETRY_MS = 5000
+
+type SendError = { code?: string; message?: string } | null
+
+/** Sends one waiting change; resolves with the server's error, if any (a thrown network error counts as one). */
+async function send(op: TodoOp): Promise<SendError> {
+  try {
+    if (op.kind === 'insert') {
+      const { id, household_id, name, done, done_at } = op.item
+      const { error } = await supabase.from('todo_items').insert({ id, household_id, name, done, done_at })
+      // Sent before, but the answer got lost: the task is already saved (its id is made on this phone).
+      return error?.code === '23505' ? null : error
+    }
+    if (op.kind === 'update') return (await supabase.from('todo_items').update(op.patch).eq('id', op.id)).error
+    return (await supabase.from('todo_items').delete().in('id', op.ids)).error
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : 'network' }
+  }
+}
+
+/**
+ * The family's Opgaver list, offline first (like Liste, but simpler).
+ *
+ * serverItems = last known state from the database (kept on the phone)
+ * queue       = changes made here and not saved yet (kept on the phone, so nothing is lost if the app is closed)
+ * items       = serverItems with the queue on top: what the page shows, at once
+ *
+ * The queue is sent in order whenever the phone is online; inserts use ids made on the phone, so sending one
+ * twice saves it once. Changes from the other phones arrive live (realtime) and on resume / pull to refresh.
+ */
+export function useTodo(householdId: string, userId: string | null) {
+  const itemsKey = `todo:${householdId}`
+  const queueKey = `todo-queue:${householdId}`
+  const [serverItems, setServerItems] = useState<TodoItem[]>(() => load(itemsKey, []))
+  const [queue, setQueue] = useState<TodoOp[]>(() => load(queueKey, []))
+  const [loaded, setLoaded] = useState(() => load<TodoItem[] | null>(itemsKey, null) !== null)
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const [flushing, setFlushing] = useState(false)
+  /** Changes the server refused for good (not a network problem): the page tells the user. */
+  const [dropped, setDropped] = useState(0)
+
+  const queueRef = useRef(queue)
+  const aliveRef = useRef(true)
+  const flushingRef = useRef<Promise<void> | null>(null)
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** The latest flush(), for the retry timer (set once flush is made below). */
+  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve())
+  /** Bumped by every change to the server copy (saved here or arriving live): a read that started before one is stale. */
+  const changeSeq = useRef(0)
+
+  // The offline copy is kept only once a read has worked: an unread list must not look like an empty one.
+  useEffect(() => {
+    if (loaded) save(itemsKey, serverItems)
+  }, [itemsKey, serverItems, loaded])
+  useEffect(() => save(queueKey, queue), [queueKey, queue])
+
+  const fetchAll = useCallback(async (): Promise<void> => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const seq = changeSeq.current
+      const { data, error } = await supabase.from('todo_items').select(COLUMNS).eq('household_id', householdId).order('created_at')
+      if (error) {
+        console.warn('Could not load the tasks', error)
+        return
+      }
+      // A change arrived while reading: this answer may be older than it, so read once more instead of showing it.
+      if (changeSeq.current !== seq && attempt === 0) continue
+      setServerItems(data)
+      setLoaded(true)
+      return
+    }
+  }, [householdId])
+
+  /** Sends the waiting changes in order (call flush(), which runs one at a time). */
+  const drain = useCallback(async () => {
+    setFlushing(true)
+    let waiting = false
+    try {
+      // After iOS has frozen the app the login may have expired: getSession() renews it first.
+      await supabase.auth.getSession()
+      while (queueRef.current.length > 0 && aliveRef.current) {
+        const op = queueRef.current[0]
+        const error = await send(op)
+        if (error && isRetryable(error)) {
+          waiting = true
+          break
+        }
+        if (error) {
+          console.warn('Dropped a task change the server refused:', error)
+          setDropped((n) => n + 1)
+        } else {
+          // Into the server copy in the same render as it leaves the queue, so the row never flickers back.
+          changeSeq.current += 1
+          setServerItems((list) => applyTodoOps(list, [op]))
+        }
+        const next = queueRef.current.slice(1)
+        queueRef.current = next
+        setQueue(next)
+      }
+    } finally {
+      setFlushing(false)
+    }
+    if (retryTimer.current) clearTimeout(retryTimer.current)
+    retryTimer.current = null
+    if (!aliveRef.current) return
+    if (waiting) {
+      retryTimer.current = setTimeout(() => {
+        retryTimer.current = null
+        void flushRef.current()
+      }, RETRY_MS)
+    } else await fetchAll()
+  }, [fetchAll])
+
+  const flush = useCallback((): Promise<void> => {
+    if (flushingRef.current) return flushingRef.current
+    if (queueRef.current.length === 0 || !navigator.onLine) return Promise.resolve()
+    const run = drain().finally(() => {
+      flushingRef.current = null
+    })
+    flushingRef.current = run
+    return run
+  }, [drain])
+  useEffect(() => {
+    flushRef.current = flush
+  }, [flush])
+
+  const enqueue = useCallback(
+    (op: TodoOp) => {
+      const next = [...queueRef.current, op]
+      queueRef.current = next
+      setQueue(next)
+      void flush()
+    },
+    [flush],
+  )
+
+  useEffect(() => {
+    aliveRef.current = true
+    void fetchAll().then(() => flush())
+
+    const live = (apply: (list: TodoItem[]) => TodoItem[]) => {
+      changeSeq.current += 1
+      setServerItems(apply)
+    }
+    const channel = supabase
+      .channel(`todo:${householdId}:${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'todo_items', filter: `household_id=eq.${householdId}` }, (p) =>
+        live((list) => upsertTodo(list, p.new as TodoItem)),
+      )
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'todo_items', filter: `household_id=eq.${householdId}` }, (p) =>
+        live((list) => upsertTodo(list, p.new as TodoItem)),
+      )
+      // Realtime can't filter deletes (the old row carries only its id): ids from other families simply match nothing.
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'todo_items' }, (p) => {
+        const id = (p.old as { id?: string }).id
+        if (id) live((list) => list.filter((i) => i.id !== id))
+      })
+      .subscribe((status) => {
+        // After a reconnect events may have been missed: read everything again.
+        if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) void fetchAll()
+      })
+
+    const goOnline = () => {
+      setOnline(true)
+      void flush().then(() => fetchAll())
+    }
+    const goOffline = () => setOnline(false)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void flush().then(() => fetchAll())
+    }
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    document.addEventListener('visibilitychange', onVisible)
+    const offRefresh = onRefresh(() => flush().then(() => fetchAll()))
+    return () => {
+      aliveRef.current = false
+      offRefresh()
+      void supabase.removeChannel(channel)
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+      document.removeEventListener('visibilitychange', onVisible)
+      if (retryTimer.current) clearTimeout(retryTimer.current)
+      retryTimer.current = null
+    }
+  }, [householdId, fetchAll, flush])
+
+  const items = useMemo(() => applyTodoOps(serverItems, queue), [serverItems, queue])
+
+  /** Adds a task at the top of the list. Returns false when there was nothing to add. */
+  const add = useCallback(
+    (raw: string): boolean => {
+      const name = cleanTodoName(raw)
+      if (!name) return false
+      const now = new Date().toISOString()
+      enqueue({
+        kind: 'insert',
+        item: {
+          id: crypto.randomUUID(),
+          household_id: householdId,
+          name,
+          done: false,
+          done_at: null,
+          created_by: userId,
+          created_at: now,
+          updated_at: now,
+        },
+      })
+      return true
+    },
+    [enqueue, householdId, userId],
+  )
+
+  const setDone = useCallback(
+    (id: string, done: boolean) => {
+      const patch: TodoPatch = { done, done_at: done ? new Date().toISOString() : null }
+      enqueue({ kind: 'update', id, patch })
+    },
+    [enqueue],
+  )
+
+  const rename = useCallback(
+    (id: string, raw: string) => {
+      const name = cleanTodoName(raw)
+      if (name) enqueue({ kind: 'update', id, patch: { name } })
+    },
+    [enqueue],
+  )
+
+  const remove = useCallback(
+    (ids: string[]) => {
+      if (ids.length) enqueue({ kind: 'delete', ids })
+    },
+    [enqueue],
+  )
+
+  return {
+    items,
+    loaded,
+    dropped,
+    offline: !online,
+    /** Changes made here that haven't reached the server yet. */
+    pending: queue.length > 0 || flushing,
+    add,
+    setDone,
+    rename,
+    remove,
+  }
+}

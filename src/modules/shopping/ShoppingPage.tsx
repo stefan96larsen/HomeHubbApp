@@ -16,7 +16,7 @@ import { ShoppersNow } from './ShoppersNow'
 import { StoreOrderSheet } from './StoreOrderSheet'
 import { orderCategories } from './order'
 import { useShopping } from './useShopping'
-import { useUndoDelete } from './useUndoDelete'
+import { useUndoDelete } from '../../core/undoDelete'
 import type { ParsedItem } from '../../core/utterance'
 
 interface Section {
