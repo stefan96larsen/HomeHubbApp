@@ -27,7 +27,10 @@ export function useEconomy(householdId: string) {
   const [loaded, setLoaded] = useState(() => load<EconomyItem[] | null>(cacheKey, null) !== null)
   /** The last load failed (no signal): with nothing cached, the page says so instead of loading forever. */
   const [failed, setFailed] = useState(false)
-  useEffect(() => save(cacheKey, items), [cacheKey, items])
+  // Only what the server has confirmed is kept for offline (never the empty start before the first load).
+  useEffect(() => {
+    if (loaded) save(cacheKey, items)
+  }, [cacheKey, items, loaded])
   /** Bumped by every change made on this phone; a load that started before one is outdated. */
   const changeSeq = useRef(0)
 
@@ -61,47 +64,64 @@ export function useEconomy(householdId: string) {
   }, [fetchAll])
   usePageShown(() => void fetchAll())
 
-  /** After a write: on success the list is read again; on failure the message to show. */
+  /**
+   * After a write: the row the server confirmed is shown at once (so a failed reread can't hide a saved change), then
+   * everything is read again. On failure: the message to show.
+   */
   const settle = useCallback(
-    async (error: { message: string } | null): Promise<string | null> => {
+    (error: { message: string } | null, apply: (list: EconomyItem[]) => EconomyItem[]): string | null => {
       changeSeq.current += 1
       if (error) return navigator.onLine ? 'Det blev ikke gemt. Prøv igen.' : OFFLINE
-      await fetchAll()
+      setItems(apply)
+      setLoaded(true)
+      void fetchAll()
       return null
     },
     [fetchAll],
   )
 
-  /**
-   * `id` is made once per sheet, so tapping Gem again after an answer was lost on the way (the post was saved) finds
-   * it saved instead of saving it twice.
-   */
-  const add = useCallback(
-    async (id: string, draft: EconomyDraft): Promise<string | null> => {
-      const { error } = await supabase.from('economy_items').insert({ ...draft, id, household_id: householdId })
-      return settle(error?.code === '23505' ? null : error)
-    },
-    [householdId, settle],
-  )
+  const GONE = 'Posten findes ikke længere. Den er måske slettet på en anden telefon.'
 
-  /** No row changed means it was deleted on another phone (or you are no longer an adult): say so, don't pretend. */
-  const update = useCallback(
+  /** Saves the draft over an existing row; null rows = it is gone (deleted elsewhere, or you're no longer an adult). */
+  const saveOver = useCallback(
     async (id: string, draft: Omit<EconomyDraft, 'owner_id'>): Promise<string | null> => {
-      const { data, error } = await supabase.from('economy_items').update(draft).eq('id', id).select('id')
+      const { data, error } = await supabase.from('economy_items').update(draft).eq('id', id).select(COLUMNS)
       if (!error && data.length === 0) {
         changeSeq.current += 1
         await fetchAll()
-        return 'Posten findes ikke længere. Den er måske slettet på en anden telefon.'
+        return GONE
       }
-      return settle(error)
+      return settle(error, (list) => list.map((it) => (it.id === id && data?.[0] ? data[0] : it)))
     },
     [fetchAll, settle],
   )
 
+  /**
+   * `id` is made once per sheet. If the post was saved but the answer got lost, Gem again finds it there (23505) and
+   * saves the sheet over it, so it is neither saved twice nor left with what was sent the first time.
+   */
+  const add = useCallback(
+    async (id: string, draft: EconomyDraft): Promise<string | null> => {
+      const { data, error } = await supabase
+        .from('economy_items')
+        .insert({ ...draft, id, household_id: householdId })
+        .select(COLUMNS)
+        .single()
+      if (error?.code === '23505') {
+        const { owner_id: _owner, ...rest } = draft
+        return saveOver(id, rest)
+      }
+      return settle(error, (list) => (data ? [...list.filter((it) => it.id !== id), data] : list))
+    },
+    [householdId, saveOver, settle],
+  )
+
+  const update = saveOver
+
   const remove = useCallback(
     async (id: string): Promise<string | null> => {
       const { error } = await supabase.from('economy_items').delete().eq('id', id)
-      return settle(error)
+      return settle(error, (list) => list.filter((it) => it.id !== id))
     },
     [settle],
   )

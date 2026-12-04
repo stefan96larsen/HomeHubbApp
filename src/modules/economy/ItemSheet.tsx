@@ -89,6 +89,7 @@ export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
     <Sheet
       title={item ? 'Ret post' : 'Ny post'}
       closeLabel="Annuller"
+      locked={busy}
       onClose={onClose}
       footer={
         confirming ? (

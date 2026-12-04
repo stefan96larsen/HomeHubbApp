@@ -119,7 +119,7 @@ export function EconomyPage({ householdId }: ModuleProps) {
               return (
                 <NavRow
                   key={it.id}
-                  media={by ? <Avatar member={by} size="sm" decorative /> : undefined}
+                  media={by ? <Avatar member={by} size="sm" /> : undefined}
                   icon={by ? undefined : 'receipt'}
                   label={
                     <span className="economy-row">
