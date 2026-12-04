@@ -11,7 +11,8 @@ import { ColorSheet } from './ColorSheet'
 import { FamiliesSheet } from './FamiliesSheet'
 import { FigureSheet } from './FigureSheet'
 import { MfaSheet } from './MfaSheet'
-import { MODULES } from './modules'
+import { AREAS } from './modules'
+import { visibleAreas } from './place'
 import { NameSheet } from './NameSheet'
 import { useAdmin } from './useAdmin'
 import { useIsOwner } from './useFamilies'
@@ -172,7 +173,9 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
           <Toggle label="Højtidspynt" hint="Nissehue på toasterne i december. Kun på denne telefon." checked={decor} onChange={setDecor} />
         </Card>
 
-        {MODULES.map((m) => m.Settings && <m.Settings key={m.id} householdId={householdId} />)}
+        {visibleAreas(AREAS, me)
+          .flatMap((a) => a.modules)
+          .map((m) => m.Settings && <m.Settings key={m.id} householdId={householdId} />)}
 
         {/* Two-step login: anyone turns it on here; only an admin turns it off (the family list → a person). */}
         <Card title="Konto" flush>

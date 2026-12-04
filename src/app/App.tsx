@@ -1,33 +1,55 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHome } from '../core/home'
 import { requestRefresh } from '../core/refresh'
-import { Avatar, Button, Icon, PageNav, PullToRefresh, SwipePages, Toaster, type SwipePage } from '../ui'
+import { load, save } from '../core/storage'
+import { Avatar, Button, Icon, IconButton, PageNav, PullToRefresh, SwipePages, Toaster, type SwipePage } from '../ui'
 import { CodePage } from './CodePage'
+import { HomePage } from './HomePage'
 import { LoginPage } from './LoginPage'
-import { MODULES } from './modules'
+import { AREAS } from './modules'
+import { moveTo, resolvePlace, visibleAreas } from './place'
 import { SettingsPage } from './SettingsPage'
 import { SetupPage } from './SetupPage'
 import { useLockOwnSecondFactor } from './useMfa'
 
 export function App() {
   const { ready, session, household, me, setupError, signOut, needsCode, needsSetup } = useHome()
-  const [moduleId, setModuleId] = useState(MODULES[0].id)
+  const areas = useMemo(() => visibleAreas(AREAS, me), [me])
+  /** Where the app was left (area + page per area), so it opens there again; stored on the phone. */
+  const [place, setPlace] = useState<unknown>(() => load<unknown>('place', null))
+  const { area, index: activeIndex } = resolvePlace(place, areas)
   /** Which way the last page change went (1 = next), so the new page and title slide in from that side. */
   const [dir, setDir] = useState<1 | -1 | null>(null)
-  const goTo = useCallback((index: number, to: 1 | -1) => {
-    setDir(to)
-    setModuleId(MODULES[index].id) // SwipePages puts each page back where it was scrolled to
-  }, [])
+  const goTo = useCallback(
+    (index: number, to: 1 | -1) => {
+      setDir(to)
+      setPlace((p: unknown) => moveTo(p, area.id, area.modules[index].id)) // SwipePages puts each page back where it was scrolled to
+    },
+    [area],
+  )
+  useEffect(() => {
+    if (place) save('place', place)
+  }, [place])
+  /** Hjem: the area tiles. Only for someone who sees more than one area. */
+  const [homeOpen, setHomeOpen] = useState(false)
+  const openArea = (id: string) => {
+    const next = areas.find((a) => a.id === id)
+    if (!next) return
+    setDir(null)
+    setPlace((p: unknown) => moveTo(p, next.id, next.modules[resolvePlace(p, [next]).index].id))
+    setHomeOpen(false)
+  }
   const [settingsOpen, setSettingsOpen] = useState(false)
   /** Set-up needs the internet: offline, "Fortsæt for nu" opens the app for that account until the app restarts. */
   const [setupLaterFor, setSetupLaterFor] = useState<string | null>(null)
   useLockOwnSecondFactor(session)
   const householdId = household?.id
-  // Built once per family, so switching pages doesn't re-render every page.
+  // Built once per family and area, so switching pages doesn't re-render every page.
   const pages = useMemo<SwipePage[]>(
-    () => (householdId ? MODULES.map((m) => ({ key: `${m.id}:${householdId}`, node: <m.Page householdId={householdId} /> })) : []),
-    [householdId],
+    () => (householdId ? area.modules.map((m) => ({ key: `${m.id}:${householdId}`, node: <m.Page householdId={householdId} /> })) : []),
+    [householdId, area],
   )
+  const showHome = homeOpen && areas.length > 1
 
   if (!ready)
     return (
@@ -60,19 +82,22 @@ export function App() {
     )
   }
 
-  const activeIndex = Math.max(
-    0,
-    MODULES.findIndex((m) => m.id === moduleId),
-  )
-
   return (
     <div className="app-shell">
       <header className="app-topbar">
-        <span aria-hidden="true" />
+        {!settingsOpen && !showHome && areas.length > 1 ? (
+          <IconButton label="Hjem" className="app-home-btn" onClick={() => setHomeOpen(true)}>
+            <Icon name="grid" />
+          </IconButton>
+        ) : (
+          <span aria-hidden="true" />
+        )}
         {settingsOpen ? (
           <h1 className="app-topbar__title">Indstillinger</h1>
+        ) : showHome ? (
+          <h1 className="app-topbar__title">Hjem</h1>
         ) : (
-          <PageNav titles={MODULES.map((m) => m.title)} index={activeIndex} onChange={goTo} dir={dir} />
+          <PageNav titles={area.modules.map((m) => m.title)} index={activeIndex} onChange={goTo} dir={dir} />
         )}
         {settingsOpen ? (
           <span aria-hidden="true" />
@@ -93,10 +118,13 @@ export function App() {
 
       {settingsOpen ? (
         <SettingsPage key={me?.user_id ?? 'me'} householdId={household.id} onBack={() => setSettingsOpen(false)} />
+      ) : showHome ? (
+        <HomePage areas={areas} onOpen={openArea} />
       ) : (
         <PullToRefresh onRefresh={requestRefresh}>
-          {/* A page stays mounted once shown, so swiping shows the neighbour at once (no reload while switching). */}
-          <SwipePages pages={pages} index={activeIndex} onChange={goTo} dir={dir} />
+          {/* A page stays mounted once shown, so swiping shows the neighbour at once (no reload while switching).
+              Another area starts afresh: switching areas is rare, keeping every area mounted isn't worth it. */}
+          <SwipePages key={area.id} pages={pages} index={activeIndex} onChange={goTo} dir={dir} />
         </PullToRefresh>
       )}
     </div>
