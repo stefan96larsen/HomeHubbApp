@@ -1,0 +1,203 @@
+import { useState } from 'react'
+import { isoDay } from '../../core/dates'
+import { EVERY_MONTHS, type EconomyEvery, type EconomyItem, type EconomyKind } from '../../core/economy'
+import { formatKr, krInput, parseKr } from '../../core/money'
+import type { Member } from '../../core/types'
+import { Button, Chips, Field, Segmented, Sheet, Toggle } from '../../ui'
+import type { EconomyDraft } from './useEconomy'
+
+type Regular = Exclude<EconomyEvery, 'once'>
+
+const EVERY_OPTIONS: { value: Regular; label: string }[] = [
+  { value: 'month', label: 'Måned' },
+  { value: 'quarter', label: 'Kvartal' },
+  { value: 'half', label: 'Halvår' },
+  { value: 'year', label: 'År' },
+]
+
+/** Expense categories: few and broad, so the overview stays readable. */
+const CATEGORIES = ['Bolig', 'Bil', 'Barn', 'El og varme', 'Mad', 'Forsikring', 'Abonnement', 'Opsparing', 'Andet'] as const
+
+const NOBODY = 'nobody'
+
+interface Props {
+  /** The post to edit; none = a new one. */
+  item?: EconomyItem
+  /** The adults, who can pay into the joint account. */
+  adults: Member[]
+  onSave: (draft: EconomyDraft) => Promise<string | null>
+  onDelete?: () => Promise<string | null>
+  onClose: () => void
+}
+
+/** Add or edit a fælles post: an expense or an income, once or regular. */
+export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
+  const [kind, setKind] = useState<EconomyKind>(item?.kind ?? 'expense')
+  const [regular, setRegular] = useState(item ? item.every !== 'once' : false)
+  const [every, setEvery] = useState<Regular>(item && item.every !== 'once' ? item.every : 'month')
+  const [amount, setAmount] = useState(item ? krInput(item.amount) : '')
+  const [name, setName] = useState(item?.name ?? '')
+  const [date, setDate] = useState(item?.start_on ?? isoDay(new Date()))
+  const [varies, setVaries] = useState(item?.varies ?? false)
+  const [category, setCategory] = useState<string | null>(item?.category ?? null)
+  const [payer, setPayer] = useState<string>(item?.member_id ?? NOBODY)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
+
+  const ore = parseKr(amount)
+  const valid = ore !== null && ore > 0 && name.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
+  const months = regular ? EVERY_MONTHS[every] : 1
+
+  const save = async () => {
+    if (!valid || ore === null) return
+    setBusy(true)
+    const draft: EconomyDraft = {
+      owner_id: null,
+      kind,
+      name: name.trim(),
+      amount: ore,
+      every: regular ? every : 'once',
+      start_on: date,
+      varies: regular && varies,
+      category: kind === 'expense' ? category : null,
+      // Only an income has someone who pays it in (an expense that was an income loses it).
+      member_id: kind === 'income' && payer !== NOBODY ? payer : null,
+    }
+    const message = await onSave(draft)
+    setBusy(false)
+    if (message) setError(message)
+    else onClose()
+  }
+
+  const remove = async () => {
+    if (!onDelete) return
+    setBusy(true)
+    const message = await onDelete()
+    setBusy(false)
+    if (message) setError(message)
+    else onClose()
+  }
+
+  return (
+    <Sheet
+      title={item ? 'Ret post' : 'Ny post'}
+      closeLabel="Annuller"
+      onClose={onClose}
+      footer={
+        confirming ? (
+          <>
+            <Button onClick={() => setConfirming(false)}>Fortryd</Button>
+            <span className="spacer" />
+            <Button variant="danger" disabled={busy} onClick={() => void remove()}>
+              Slet {name.trim() || 'posten'}
+            </Button>
+          </>
+        ) : (
+          <>
+            {onDelete && (
+              <Button variant="ghost" onClick={() => setConfirming(true)}>
+                Slet
+              </Button>
+            )}
+            <Button variant="primary" wide disabled={!valid || busy} onClick={() => void save()}>
+              {busy ? 'Gemmer…' : 'Gem'}
+            </Button>
+          </>
+        )
+      }
+    >
+      <form
+        className="economy-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <Segmented
+          label="Udgift eller indtægt"
+          options={[
+            { value: 'expense', label: 'Udgift' },
+            { value: 'income', label: 'Indtægt' },
+          ]}
+          value={kind}
+          onChange={setKind}
+        />
+        <Segmented
+          label="Hvor tit"
+          options={[
+            { value: 'once', label: 'Én gang' },
+            { value: 'regular', label: 'Fast' },
+          ]}
+          value={regular ? 'regular' : 'once'}
+          onChange={(v) => setRegular(v === 'regular')}
+        />
+        <Field
+          label="Beløb i kr"
+          inputMode="decimal"
+          placeholder="0"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          autoFocus={!item}
+        />
+        <Field
+          label="Hvad er det"
+          placeholder={kind === 'expense' ? 'Fx husleje' : 'Fx fra Papa'}
+          value={name}
+          maxLength={60}
+          onChange={(e) => setName(e.target.value)}
+        />
+
+        {regular && (
+          <>
+            <div className="economy-form__group">
+              <span className="economy-form__label">Betales hver</span>
+              <Segmented label="Betales hver" options={EVERY_OPTIONS} value={every} onChange={setEvery} />
+            </div>
+            {ore !== null && ore > 0 && months > 1 && (
+              <p className="economy-form__hint">Svarer til {formatKr(Math.round(ore / months), true)} om måneden.</p>
+            )}
+          </>
+        )}
+        <Field label={regular ? 'Første betaling' : 'Dato'} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        {regular && (
+          <Toggle
+            label="Beløbet kan ændre sig"
+            hint="Aconto eller Betalingsservice. Ret beløbet, når regningen kommer."
+            checked={varies}
+            onChange={setVaries}
+          />
+        )}
+
+        {kind === 'expense' ? (
+          <div className="economy-form__group">
+            <span className="economy-form__label">Kategori</span>
+            <Chips
+              label="Kategori"
+              layout="wrap"
+              options={CATEGORIES.map((c) => ({ value: c, label: c }))}
+              value={category}
+              onChange={(c) => setCategory(c === category ? null : c)}
+            />
+          </div>
+        ) : (
+          <div className="economy-form__group">
+            <span className="economy-form__label">Hvem sætter ind</span>
+            <Chips
+              label="Hvem sætter ind"
+              layout="wrap"
+              options={[...adults.map((m) => ({ value: m.user_id, label: m.display_name })), { value: NOBODY, label: 'Ingen af os' }]}
+              value={payer}
+              onChange={setPayer}
+            />
+          </div>
+        )}
+        {error && (
+          <p className="error small" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+    </Sheet>
+  )
+}

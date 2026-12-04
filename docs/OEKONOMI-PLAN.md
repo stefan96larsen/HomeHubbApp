@@ -27,9 +27,9 @@ earn its place. One phase per PR, same review loop as `HOMIE-PLAN.md`.
 
 1. ✅ **Hjem og områder** (#43) (S, no migration) — areas in `src/app/modules.ts`, Hjem screen, Hjem button (only with > 1 area),
    reopen where you were (`homehubb:place`). Visible change today: the app reopens on the last page.
-2. ✅ **Økonomi: data** (M, migration `0026_economy.sql`, applied 4 Dec; RLS checked as admin, member, another family and anon) — `economy_items` + RLS (fælles = adults,
+2. ✅ **Økonomi: data** (#44) (M, migration `0026_economy.sql`, applied 4 Dec; RLS checked as admin, member, another family and anon) — `economy_items` + RLS (fælles = adults,
    personal = owner only) + pure month math with tests (month equivalent, payments in a month, what is left).
-3. **Økonomi: Fælles** (M) — the area tile, the Fælles page (what is left this month, enkeltudgifter, næste regninger),
+3. ✅ **Økonomi: Fælles** (M) — the area tile, the Fælles page (what is left this month, enkeltudgifter, næste regninger),
    the add sheet (Én gang / Fast, Fælles / Kun mig). Rename the shopping page "Indkøb" → "Liste" (the area is Indkøb).
    Move `parseKr`/`formatKr` from Forbrug to `src/core` so both use them.
 4. **Økonomi: Mig** (S) — personal page: salary − til fælleskontoen − own posts.

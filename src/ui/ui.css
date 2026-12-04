@@ -1173,6 +1173,28 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   transition: width 0.3s var(--ease);
 }
 
+.ui-shares {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.ui-shares__part {
+  display: block;
+  transition: width 0.3s var(--ease);
+}
+.ui-shares__part--1 {
+  background: var(--chart-bar);
+}
+.ui-shares__part--2 {
+  background: var(--muted);
+}
+.ui-shares__part--3 {
+  background: var(--text);
+}
+
 .ui-meter-wrap {
   position: relative;
   display: block;
