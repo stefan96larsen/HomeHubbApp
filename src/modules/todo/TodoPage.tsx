@@ -10,6 +10,9 @@ import { TodoRow } from './TodoRow'
 import { TodoSheet } from './TodoSheet'
 import { useTodo } from './useTodo'
 
+/** Finishing the same tasks again within this time (an undo and re-tick) doesn't celebrate twice. */
+const CELEBRATE_AGAIN_MS = 60 * 60 * 1000
+
 /** A ticked task stays in place this long (showing its check) before it moves to "Klaret". */
 const SETTLE_MS = 650
 
@@ -101,7 +104,8 @@ export function TodoPage({ householdId }: ModuleProps) {
   }, [visible])
   const finishTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(finishTimer.current), [])
-  // Done ids at the last big celebration (kept on the phone): unticking and re-ticking the same task doesn't party again.
+  // The last big celebration (done ids and when, kept on the phone): unticking and re-ticking the same tasks soon after
+  // doesn't party again, but finishing the same tasks again later (a chore done every week) does.
   const celebratedKey = `todo-celebrated:${householdId}`
   // Something to do again (added here, on another phone, or an undone tick): the sheet no longer fits (render-time reset).
   const hasOpen = visible.some((i) => !i.done)
@@ -131,9 +135,10 @@ export function TodoPage({ householdId }: ModuleProps) {
             const now = visibleRef.current
             if (now.some((i) => !i.done) || !now.some((i) => i.id === item.id && i.done)) return
             const doneIds = now.filter((i) => i.done).map((i) => i.id)
-            const before = new Set(load<string[]>(celebratedKey, []))
-            if (doneIds.every((id) => before.has(id))) return
-            save(celebratedKey, doneIds)
+            const last = load<{ ids: string[]; at: number } | null>(celebratedKey, null)
+            const before = new Set(last?.ids ?? [])
+            if (last && Date.now() - last.at < CELEBRATE_AGAIN_MS && doneIds.every((id) => before.has(id))) return
+            save(celebratedKey, { ids: doneIds, at: Date.now() })
             celebrate(colors, undefined, 'big')
             // The tick's toast stays (above the sheet): "Fortryd" reopens the task, which closes the sheet again.
             setFinished(doneIds.length)
@@ -157,11 +162,12 @@ export function TodoPage({ householdId }: ModuleProps) {
   const authorOf = (item: TodoItem) => members.find((m) => m.user_id === item.created_by)?.display_name ?? null
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members])
   const today = useToday(active)
-  const row = (item: TodoItem) => (
+  const row = (settled: boolean) => (item: TodoItem) => (
     <TodoRow
       key={item.id}
       item={item}
       done={item.done}
+      settled={settled}
       assignee={(item.assignee_id && memberById.get(item.assignee_id)) || null}
       today={today}
       onToggle={onToggle}
@@ -205,7 +211,7 @@ export function TodoPage({ householdId }: ModuleProps) {
 
         {open.length > 0 && (
           <section className="todo-group">
-            <ul>{open.map(row)}</ul>
+            <ul>{open.map(row(false))}</ul>
           </section>
         )}
 
@@ -226,7 +232,7 @@ export function TodoPage({ householdId }: ModuleProps) {
                 Ryd klarede
               </Button>
             </div>
-            <ul>{done.map(row)}</ul>
+            <ul>{done.map(row(true))}</ul>
           </section>
         )}
       </main>

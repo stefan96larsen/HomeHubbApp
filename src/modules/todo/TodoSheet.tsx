@@ -75,7 +75,9 @@ export function TodoSheet({ item, author, members, onSave, onDelete, onClose }: 
           )}
         </div>
         <div className="todo-form__group">
-          <span className="todo-form__label">Hvem gør det</span>
+          <span className="todo-form__label" aria-hidden="true">
+            Hvem gør det
+          </span>
           <Chips
             label="Hvem gør det"
             layout="wrap"

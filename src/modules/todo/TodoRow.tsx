@@ -9,6 +9,8 @@ interface Props {
   done: boolean
   /** The person it is for, if they are still in the family. */
   assignee: Member | null
+  /** In the "Klaret" group: the deadline is no longer shown (a task just ticked keeps it while it settles, so it doesn't shrink). */
+  settled: boolean
   /** Today, "YYYY-MM-DD" (the days left are counted from it). */
   today: string
   /** `from` = the middle of the check mark on screen (where the confetti starts). */
@@ -21,8 +23,8 @@ interface Props {
  * One task: its name, the days left to its deadline, a mark when it has a description, and the person it is for.
  * Tap to tick it off (or back on), hold a finger on it to delete it, ⋯ to change or delete it.
  */
-export const TodoRow = memo(function TodoRow({ item, done, assignee, today, onToggle, onEdit, onDelete }: Props) {
-  const due = item.due_on && !done ? dueText(item.due_on, today) : null
+export const TodoRow = memo(function TodoRow({ item, done, settled, assignee, today, onToggle, onEdit, onDelete }: Props) {
+  const due = item.due_on && !settled ? dueText(item.due_on, today) : null
   const hasMeta = !!due || !!item.note
   const checkRef = useRef<HTMLSpanElement>(null)
   // Crumbs from the check and a hop from the person, only when ticked here and now (not for rows that mount done).
@@ -59,7 +61,7 @@ export const TodoRow = memo(function TodoRow({ item, done, assignee, today, onTo
             {hasMeta && (
               <span className="todo-item__meta">
                 {due && (
-                  <span className={`todo-item__due is-${due.tone}`}>
+                  <span className={`todo-item__due is-${done ? 'later' : due.tone}`}>
                     <Icon name="calendar" size={13} strokeWidth={2} />
                     {due.text}
                   </span>

@@ -1,7 +1,10 @@
 import { MEMBER_COLORS } from './palette'
 
-/** The small puff's canvas, in CSS pixels (its pieces stay inside it). */
-const BOX = 240
+/**
+ * The small puff's canvas, in CSS pixels, centred on its origin. Its pieces (speed ≤ 6, ≤ 0.4π from straight up,
+ * 650 ms) travel at most ~185 px sideways and ~150 px down, so they fade out before they reach the edge.
+ */
+const BOX = 400
 
 /** How much: `small` = a little puff from one spot (one task done), `normal` = one burst, `big` = three bursts. */
 export type ConfettiSize = 'small' | 'normal' | 'big'
@@ -48,8 +51,8 @@ function burst(familyColors: readonly string[], origin: { x: number; y: number }
   const oy = box ? h / 2 : (origin?.y ?? h * 0.35)
   const count = size === 'small' ? 22 : size === 'big' ? 110 : 70
   const pieces = Array.from({ length: count }, (_, i) => {
-    const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * (size === 'small' ? 1.2 : 0.9)
-    const speed = size === 'small' ? 3.5 + Math.random() * 5 : 7 + Math.random() * (size === 'big' ? 11 : 9)
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * (size === 'small' ? 0.8 : 0.9)
+    const speed = size === 'small' ? 2.5 + Math.random() * 3.5 : 7 + Math.random() * (size === 'big' ? 11 : 9)
     return {
       x: ox,
       y: oy,
@@ -65,7 +68,7 @@ function burst(familyColors: readonly string[], origin: { x: number; y: number }
   })
 
   const start = performance.now()
-  const DURATION = size === 'small' ? 750 : size === 'big' ? 1300 : 950
+  const DURATION = size === 'small' ? 650 : size === 'big' ? 1300 : 950
   const frame = (now: number) => {
     const t = now - start
     ctx.clearRect(0, 0, w, h)
