@@ -8,4 +8,6 @@ export const todoModule: HubModule = {
   title: 'Opgaver',
   icon: 'checklist',
   Page: TodoPage,
+  // Changes made without signal are sent wherever the app opens, not only once Opgaver is shown (like Liste).
+  keepMounted: true,
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useHome } from '../../core/home'
 import type { ModuleProps } from '../../core/module'
 import { useUndoDelete } from '../../core/undoDelete'
-import { Button, EmptyState, Icon, IconButton, PageBar, Toast, Toaster, usePageActive } from '../../ui'
+import { AddBar, Button, EmptyState, Icon, PageBar, Toast, Toaster, usePageActive } from '../../ui'
 import { splitTodos, type TodoItem } from './todo'
 import { TodoRow } from './TodoRow'
 import { TodoSheet } from './TodoSheet'
@@ -161,30 +161,16 @@ export function TodoPage({ householdId }: ModuleProps) {
       </main>
 
       <PageBar>
-        <div className="todo-addbar">
-          <form
-            className="todo-addbar__form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              submit()
-            }}
-          >
-            <input
-              ref={inputRef}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Tilføj opgave"
-              maxLength={120}
-              enterKeyHint="done"
-              autoComplete="off"
-              autoCorrect="on"
-              aria-label="Ny opgave"
-            />
-            <IconButton type="submit" tone="accent" className="todo-addbar__add" label="Tilføj" disabled={!text.trim()}>
-              <Icon name="plus" size={20} strokeWidth={2.4} />
-            </IconButton>
-          </form>
-        </div>
+        <AddBar
+          value={text}
+          onChange={setText}
+          onSubmit={submit}
+          placeholder="Tilføj opgave"
+          label="Ny opgave"
+          canAdd={!!text.trim()}
+          inputRef={inputRef}
+          inputProps={{ maxLength: 120 }}
+        />
       </PageBar>
 
       {undo.pending ? (

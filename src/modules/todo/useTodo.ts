@@ -6,8 +6,8 @@ import { isRetryable, supabase } from '../../core/supabase'
 import { applyTodoOps, cleanTodoName, upsertTodo, type TodoItem, type TodoOp, type TodoPatch } from './todo'
 
 const COLUMNS = 'id, household_id, name, done, done_at, created_by, created_at, updated_at'
-/** After a passing error (weak signal, an expired login) the waiting changes are tried again this much later. */
-const RETRY_MS = 5000
+/** After a passing error (weak signal, an expired login) the waiting changes are tried again this much later (first time). */
+const RETRY_MS = 2000
 
 type SendError = { code?: string; message?: string } | null
 
@@ -51,7 +51,8 @@ export function useTodo(householdId: string, userId: string | null) {
   const queueRef = useRef(queue)
   const aliveRef = useRef(true)
   const flushingRef = useRef<Promise<void> | null>(null)
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Retry after a passing error: backs off 2 s → 30 s, like Liste. */
+  const retryRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; delay: number }>({ timer: null, delay: RETRY_MS })
   /** The latest flush(), for the retry timer (set once flush is made below). */
   const flushRef = useRef<() => Promise<void>>(() => Promise.resolve())
   /** Bumped by every change to the server copy (saved here or arriving live): a read that started before one is stale. */
@@ -64,15 +65,17 @@ export function useTodo(householdId: string, userId: string | null) {
   useEffect(() => save(queueKey, queue), [queueKey, queue])
 
   const fetchAll = useCallback(async (): Promise<void> => {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const seq = changeSeq.current
       const { data, error } = await supabase.from('todo_items').select(COLUMNS).eq('household_id', householdId).order('created_at')
       if (error) {
         console.warn('Could not load the tasks', error)
         return
       }
-      // A change arrived while reading: this answer may be older than it, so read once more instead of showing it.
-      if (changeSeq.current !== seq && attempt === 0) continue
+      // A change arrived while reading (saved here or live from another phone): this answer may be older than it, so
+      // read again instead of showing it. Still changing after three reads: keep what is shown (it has those changes);
+      // the next read (resume, refresh, reconnect) catches up.
+      if (changeSeq.current !== seq) continue
       setServerItems(data)
       setLoaded(true)
       return
@@ -86,37 +89,44 @@ export function useTodo(householdId: string, userId: string | null) {
     try {
       // After iOS has frozen the app the login may have expired: getSession() renews it first.
       await supabase.auth.getSession()
-      while (queueRef.current.length > 0 && aliveRef.current) {
-        const op = queueRef.current[0]
-        const error = await send(op)
-        if (error && isRetryable(error)) {
-          waiting = true
-          break
+      // Changes made while the list is read again below join this same run (callers get this run's promise).
+      for (;;) {
+        while (queueRef.current.length > 0 && aliveRef.current) {
+          const op = queueRef.current[0]
+          const error = await send(op)
+          if (error && isRetryable(error)) {
+            waiting = true
+            break
+          }
+          if (error) {
+            console.warn('Dropped a task change the server refused:', error)
+            setDropped((n) => n + 1)
+          } else {
+            // Into the server copy in the same render as it leaves the queue, so the row never flickers back.
+            changeSeq.current += 1
+            setServerItems((list) => applyTodoOps(list, [op]))
+          }
+          const next = queueRef.current.slice(1)
+          queueRef.current = next
+          setQueue(next)
         }
-        if (error) {
-          console.warn('Dropped a task change the server refused:', error)
-          setDropped((n) => n + 1)
-        } else {
-          // Into the server copy in the same render as it leaves the queue, so the row never flickers back.
-          changeSeq.current += 1
-          setServerItems((list) => applyTodoOps(list, [op]))
-        }
-        const next = queueRef.current.slice(1)
-        queueRef.current = next
-        setQueue(next)
+        if (waiting || !aliveRef.current) break
+        await fetchAll()
+        if (queueRef.current.length === 0) break
       }
     } finally {
       setFlushing(false)
     }
-    if (retryTimer.current) clearTimeout(retryTimer.current)
-    retryTimer.current = null
-    if (!aliveRef.current) return
-    if (waiting) {
-      retryTimer.current = setTimeout(() => {
-        retryTimer.current = null
+    const retry = retryRef.current
+    if (retry.timer) clearTimeout(retry.timer)
+    retry.timer = null
+    if (waiting && aliveRef.current) {
+      retry.timer = setTimeout(() => {
+        retry.timer = null
         void flushRef.current()
-      }, RETRY_MS)
-    } else await fetchAll()
+      }, retry.delay)
+      retry.delay = Math.min(retry.delay * 2, 30_000)
+    } else retry.delay = RETRY_MS
   }, [fetchAll])
 
   const flush = useCallback((): Promise<void> => {
@@ -143,6 +153,7 @@ export function useTodo(householdId: string, userId: string | null) {
   )
 
   useEffect(() => {
+    const retry = retryRef.current
     aliveRef.current = true
     void fetchAll().then(() => flush())
 
@@ -187,8 +198,8 @@ export function useTodo(householdId: string, userId: string | null) {
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
       document.removeEventListener('visibilitychange', onVisible)
-      if (retryTimer.current) clearTimeout(retryTimer.current)
-      retryTimer.current = null
+      if (retry.timer) clearTimeout(retry.timer)
+      retry.timer = null
     }
   }, [householdId, fetchAll, flush])
 
