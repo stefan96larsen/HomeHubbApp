@@ -69,7 +69,7 @@ export function TodoSheet({ item, author, members, onSave, onDelete, onClose }: 
         <div className="todo-form__due">
           <Field label="Deadline" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
           {due && (
-            <Button variant="ghost" size="sm" onClick={() => setDue('')}>
+            <Button variant="ghost" onClick={() => setDue('')}>
               Fjern
             </Button>
           )}

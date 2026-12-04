@@ -205,7 +205,7 @@ export function useTodo(householdId: string, userId: string | null) {
 
   const items = useMemo(() => applyTodoOps(serverItems, queue), [serverItems, queue])
 
-  /** Adds a task at the top of the list. Returns false when there was nothing to add. */
+  /** Adds a task (first among those without a deadline). Returns false when there was nothing to add. */
   const add = useCallback(
     (raw: string): boolean => {
       const name = cleanTodoName(raw)
@@ -249,8 +249,11 @@ export function useTodo(householdId: string, userId: string | null) {
       const note = cleanTodoNote(changes.note)
       if (note !== (item.note ?? null)) patch.note = note
       if (changes.due_on !== (item.due_on ?? null)) patch.due_on = changes.due_on
-      if (changes.assignee_id !== (item.assignee_id ?? null)) patch.assignee_id = changes.assignee_id
       if (Object.keys(patch).length) enqueue({ kind: 'update', id: item.id, patch })
+      // The person is sent on its own: if the server refuses it (they just left the family), the text typed is still saved.
+      if (changes.assignee_id !== (item.assignee_id ?? null)) {
+        enqueue({ kind: 'update', id: item.id, patch: { assignee_id: changes.assignee_id } })
+      }
     },
     [enqueue],
   )
