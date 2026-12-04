@@ -101,6 +101,11 @@ doesn't show.
 
 ## Data invariants (non-obvious; schema in migrations)
 
+- **Økonomi (0026):** `economy_items` = every income/expense, once or regular (`every`, `start_on` = first payment).
+  `owner_id` null = fælles, readable/writable only by the household's admins (= "the adults", `private.is_admin`);
+  set = personal, only that person (not even the other adult). A fælles income's `member_id` = who pays it in, shown on
+  their own page as "Til fælleskontoen". `owner_id`/`household_id`/`created_by` can't be updated (column grant). Month
+  math in `src/core/economy.ts` (tested).
 - Amounts in øre. A receipt's total wins over its lines. `spending_receipts.card_id` → `payment_cards` via composite FK
   `(card_id, household_id)`, `on delete set null (card_id)`.
 - Meals change only through RPCs `meals_save_dish` (old 4-arg version kept for older phones) and `meals_apply` (one
