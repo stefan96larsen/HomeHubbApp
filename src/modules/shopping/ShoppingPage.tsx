@@ -168,9 +168,24 @@ export function ShoppingPage({ householdId }: ModuleProps) {
     if (shop.items.some((i) => undo.hidden.has(i.id) && keys.has(nameKey(i.name)))) undo.commitNow()
   }
 
+  // Adding something already on the list for a store this view leaves out updates that row (like any
+  // duplicate), so say where it is instead of letting the add look like it did nothing.
+  const sayIfElsewhere = (names: string[]) => {
+    for (const name of names) {
+      const k = nameKey(name)
+      const same = listed.filter((i) => nameKey(i.name) === k)
+      const row = same.find((i) => !i.checked) ?? same.find((i) => i.checked) // the row addItem will touch
+      if (row && !inView(row, view, storeIds)) {
+        setNotice(`${row.name} står på listen til ${storeNames.get(row.store_id ?? '') ?? 'en anden butik'}`)
+        return
+      }
+    }
+  }
+
   /** Add one item: typed/spoken amount > remembered default > ask. Returns false when asking. */
   const requestAdd = (name: string, quantity: string | null, note: string | null = null): boolean => {
     finishDeletesOf([name])
+    sayIfElsewhere([name])
     if (quantity) {
       add(name, quantity, note)
       return true
@@ -188,6 +203,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   /** Several items at once: never asks; spoken amount > remembered default > none. */
   const addMany = (list: ParsedItem[]) => {
     finishDeletesOf(list.map((p) => p.name))
+    sayIfElsewhere(list.map((p) => p.name))
     const ids = list.map((p) => add(p.name, p.quantity ?? shop.defaultFor(p.name), p.note)).filter((id): id is string => id !== null)
     // Only new rows count as "tilføjet" (and only they can be undone); the rest were already on the list.
     const updated = list.length - ids.length

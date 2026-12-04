@@ -16,7 +16,7 @@ interface Props {
     quantity: string | null
     note: string | null
     category_id: string | null
-    store_id: string | null
+    store_id?: string | null
   }) => void
   onDelete: () => void
   onClose: () => void
@@ -37,7 +37,10 @@ export function EditSheet({ item, categories, stores, members, isFavorite, onTog
   const [quantity, setQuantity] = useState(item.quantity ?? '')
   const [note, setNote] = useState(item.note ?? '')
   const [categoryId, setCategoryId] = useState(item.category_id ?? '')
-  const [storeId, setStoreId] = useState(() => storeOf(item, new Set(stores.map((s) => s.id))) ?? NO_STORE)
+  // The chip shown at first; store_id is sent only if it changes, so a store this phone doesn't know yet
+  // (old cache, set on another phone meanwhile) is never cleared by editing the note.
+  const [initialStore] = useState(() => storeOf(item, new Set(stores.map((s) => s.id))) ?? NO_STORE)
+  const [storeId, setStoreId] = useState(initialStore)
   const [favorite, setFavorite] = useState(isFavorite)
   const adder = members.find((m) => m.user_id === item.added_by)
 
@@ -68,7 +71,7 @@ export function EditSheet({ item, categories, stores, members, isFavorite, onTog
             quantity: normaliseAmount(quantity),
             note: note.trim() || null,
             category_id: categoryId || null,
-            store_id: storeId === NO_STORE ? null : storeId,
+            ...(storeId !== initialStore ? { store_id: storeId === NO_STORE ? null : storeId } : {}),
           })
         }}
       >
