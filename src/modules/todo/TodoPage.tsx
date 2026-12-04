@@ -135,7 +135,7 @@ export function TodoPage({ householdId }: ModuleProps) {
             if (doneIds.every((id) => before.has(id))) return
             save(celebratedKey, doneIds)
             celebrate(colors, undefined, 'big')
-            setTicked(null)
+            // The tick's toast stays (above the sheet): "Fortryd" reopens the task, which closes the sheet again.
             setFinished(doneIds.length)
           }, 350)
         }

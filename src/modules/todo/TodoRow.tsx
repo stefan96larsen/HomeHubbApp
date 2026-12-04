@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import type { Member } from '../../core/types'
-import { Avatar, Burst, Icon, IconButton, SwipeRow } from '../../ui'
+import { Avatar, Burst, Pop, Icon, IconButton, SwipeRow } from '../../ui'
 import { dueText, type TodoItem } from './todo'
 
 interface Props {
@@ -43,21 +43,17 @@ export const TodoRow = memo(function TodoRow({ item, done, assignee, today, onTo
     onToggle(item, r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: 0, y: 0 })
   }
   return (
-    <SwipeRow
-      className={`todo-item${done ? ' is-done' : ''}${popping ? ' is-popping' : ''}`}
-      actionLabel="Slet"
-      onSwipe={() => onDelete(item)}
-      swipe={false}
-      hold
-    >
+    <SwipeRow className={`todo-item${done ? ' is-done' : ''}`} actionLabel="Slet" onSwipe={() => onDelete(item)} swipe={false} hold>
       <div className="todo-item__row">
         <button type="button" className="todo-item__main" onClick={toggle} aria-pressed={done}>
-          <span className="todo-item__check" aria-hidden="true" ref={checkRef}>
-            <span className="todo-item__tick">
-              <Icon name="check" size={14} strokeWidth={3} />
+          <Pop active={popping}>
+            <span className="todo-item__check" aria-hidden="true" ref={checkRef}>
+              <span className="todo-item__tick">
+                <Icon name="check" size={14} strokeWidth={3} />
+              </span>
+              {popping && <Burst />}
             </span>
-            {popping && <Burst />}
-          </span>
+          </Pop>
           <span className="todo-item__text">
             <span className="todo-item__name">{item.name}</span>
             {hasMeta && (

@@ -1,5 +1,8 @@
 import { MEMBER_COLORS } from './palette'
 
+/** The small puff's canvas, in CSS pixels (its pieces stay inside it). */
+const BOX = 240
+
 /** How much: `small` = a little puff from one spot (one task done), `normal` = one burst, `big` = three bursts. */
 export type ConfettiSize = 'small' | 'normal' | 'big'
 
@@ -26,20 +29,23 @@ function burst(familyColors: readonly string[], origin: { x: number; y: number }
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  const w = window.innerWidth
-  const h = window.innerHeight
+  // A small puff gets a small canvas around its origin (cheap enough for every tick); the others cover the screen.
+  const box = size === 'small' && origin ? { x: origin.x - BOX / 2, y: origin.y - BOX / 2, w: BOX, h: BOX } : null
+  const w = box?.w ?? window.innerWidth
+  const h = box?.h ?? window.innerHeight
   canvas.width = w * dpr
   canvas.height = h * dpr
   canvas.className = 'ui-confetti'
   canvas.setAttribute('aria-hidden', 'true')
+  if (box) Object.assign(canvas.style, { inset: 'auto', left: `${box.x}px`, top: `${box.y}px`, width: `${w}px`, height: `${h}px` })
   document.body.appendChild(canvas)
   ctx.scale(dpr, dpr)
 
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
   const family = familyColors.filter(Boolean)
   const colors = [...(family.length ? family : MEMBER_COLORS.slice(0, 6)), ...(accent ? [accent] : [])]
-  const ox = origin?.x ?? w / 2
-  const oy = origin?.y ?? h * 0.35
+  const ox = box ? w / 2 : (origin?.x ?? w / 2)
+  const oy = box ? h / 2 : (origin?.y ?? h * 0.35)
   const count = size === 'small' ? 22 : size === 'big' ? 110 : 70
   const pieces = Array.from({ length: count }, (_, i) => {
     const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * (size === 'small' ? 1.2 : 0.9)

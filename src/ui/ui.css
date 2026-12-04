@@ -338,6 +338,26 @@ p {
   }
 }
 
+/* ---------- Pop (a check mark just ticked) ---------- */
+.ui-pop {
+  display: inline-grid;
+  flex: none;
+}
+.ui-pop.is-active {
+  animation: ui-pop 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+@keyframes ui-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  55% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 /* ---------- Burst (crumbs from a ticked check) ---------- */
 .ui-burst {
   position: absolute;
@@ -509,12 +529,12 @@ p {
     display: none;
   }
   .ui-avatar--hop,
-  .ui-avatar--wave {
+  .ui-avatar--wave,
+  .ui-pop.is-active {
     animation: none;
   }
 }
 
-/* ---------- Confetti (src/ui/confetti.ts) ---------- */
 /* ---------- CelebrationSheet (a finished list) ---------- */
 .ui-celebration {
   display: grid;
@@ -529,6 +549,7 @@ p {
   font-weight: 800;
 }
 
+/* ---------- Confetti (src/ui/confetti.ts) ---------- */
 .ui-confetti {
   position: fixed;
   inset: 0;
