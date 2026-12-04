@@ -6,7 +6,7 @@ import { supabase } from '../../core/supabase'
 import { usePageShown } from '../../ui'
 
 const COLUMNS =
-  'id, household_id, owner_id, member_id, kind, name, category, amount, every, start_on, end_on, varies, created_by, created_at'
+  'id, household_id, owner_id, member_id, kind, name, category, amount, every, start_on, end_on, varies, created_by, created_at, updated_at'
 
 /** What the sheet saves; the database fills in the rest (household, author, times). */
 export type EconomyDraft = Pick<
@@ -81,15 +81,23 @@ export function useEconomy(householdId: string) {
   )
 
   const GONE = 'Posten findes ikke længere. Den er måske slettet på en anden telefon.'
+  const CHANGED = 'Posten er lige blevet ændret på en anden telefon. Luk og åbn den igen for at se ændringen.'
 
-  /** Saves the draft over an existing row; null rows = it is gone (deleted elsewhere, or you're no longer an adult). */
+  /**
+   * Saves the draft over an existing row, but only over the version the sheet was opened with (`version` =
+   * its updated_at; null = our own post from this sheet). No row changed: it was changed or deleted on another phone
+   * (or you're no longer an adult): the list is read again and the sheet says so, instead of overwriting.
+   */
   const saveOver = useCallback(
-    async (id: string, draft: Omit<EconomyDraft, 'owner_id'>): Promise<string | null> => {
-      const { data, error } = await supabase.from('economy_items').update(draft).eq('id', id).select(COLUMNS)
+    async (id: string, draft: Omit<EconomyDraft, 'owner_id'>, version: string | null): Promise<string | null> => {
+      let query = supabase.from('economy_items').update(draft).eq('id', id)
+      if (version) query = query.eq('updated_at', version)
+      const { data, error } = await query.select(COLUMNS)
       if (!error && data.length === 0) {
         changeSeq.current += 1
+        const { data: still } = await supabase.from('economy_items').select('id').eq('id', id)
         await fetchAll()
-        return GONE
+        return still?.length ? CHANGED : GONE
       }
       return settle(error, (list) => list.map((it) => (it.id === id && data?.[0] ? data[0] : it)))
     },
@@ -109,7 +117,7 @@ export function useEconomy(householdId: string) {
         .single()
       if (error?.code === '23505') {
         const { owner_id: _owner, ...rest } = draft
-        return saveOver(id, rest)
+        return saveOver(id, rest, null)
       }
       return settle(error, (list) => (data ? [...list.filter((it) => it.id !== id), data] : list))
     },

@@ -25,6 +25,8 @@ export interface EconomyItem {
   varies: boolean
   created_by: string | null
   created_at: string
+  /** Changes on every save: an edit only saves over the version it was started from. */
+  updated_at: string
 }
 
 /** How many months one payment covers. */

@@ -221,7 +221,7 @@ export function EconomyPage({ householdId }: ModuleProps) {
           onSave={(id, draft) => {
             if (!sheet.item) return add(id, draft)
             const { owner_id: _owner, ...rest } = draft
-            return update(id, rest)
+            return update(id, rest, sheet.item.updated_at)
           }}
           onDelete={sheet.item ? () => remove(sheet.item!.id) : undefined}
           onClose={() => setSheet(null)}
