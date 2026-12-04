@@ -46,6 +46,7 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 | An icon                            | `<Icon name size filled>` (add new shapes to `Icon.tsx`)                                                                                    |
 | Details / secondary task           | `<Sheet title onClose toolbar footer tall locked>` (the page behind can't scroll while it is open)                                          |
 | Swipe between the app's pages      | `<SwipePages>` + `<PageNav>` (shell only; all pages stay mounted; rows that swipe themselves keep their swipe, except from the screen edge) |
+| Add field at the bottom of a page  | `<AddBar value onChange onSubmit placeholder label canAdd start end above>` inside `<PageBar>`                                              |
 | A page's fixed bottom bar          | `<PageBar>` around it (required on a page: a swipe moves the page with a transform, the bar must stay outside)                              |
 | Something to look at for a while   | `<FullScreen title onClose footer>` (covers the app, e.g. cooking mode)                                                                     |
 | A group of settings or content     | `<Card title hint>`                                                                                                                         |

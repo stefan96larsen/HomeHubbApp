@@ -17,7 +17,7 @@ import { StoreOrderSheet } from './StoreOrderSheet'
 import { orderCategories } from './order'
 import { ALL_STORES, NO_STORE, inView, resolveView } from './storeView'
 import { useShopping } from './useShopping'
-import { useUndoDelete } from './useUndoDelete'
+import { useUndoDelete } from '../../core/undoDelete'
 import type { ParsedItem } from '../../core/utterance'
 
 interface Section {

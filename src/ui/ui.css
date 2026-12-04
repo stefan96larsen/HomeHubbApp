@@ -1623,3 +1623,45 @@ body:has(.ui-sheet-backdrop) .ui-toast {
     animation: none !important;
   }
 }
+
+/* ---------- AddBar: a page's add field in the thumb zone ---------- */
+.ui-addbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0.5rem var(--page-x) calc(0.5rem + var(--safe-bottom));
+  background: linear-gradient(to top, var(--bg) 65%, transparent);
+}
+.ui-addbar__form {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  background: var(--surface);
+  border-radius: 999px;
+  box-shadow: var(--shadow-float);
+  padding: 0.2rem;
+}
+.ui-addbar__form--plain {
+  padding-left: 1rem;
+}
+.ui-addbar__form input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-body); /* >= 16px stops iOS from zooming in */
+  padding: 0.5rem 0.25rem;
+}
+.ui-addbar__form input::placeholder {
+  color: var(--muted);
+}
+.ui-addbar__add {
+  width: var(--tap);
+  height: var(--tap);
+}

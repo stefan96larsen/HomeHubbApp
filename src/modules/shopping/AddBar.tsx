@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Category, Favorite, HistoryEntry, ShoppingItem } from '../../core/types'
-import { Icon, IconButton } from '../../ui'
+import { AddBar as KitAddBar, Icon, IconButton } from '../../ui'
 import { nameKey } from '../../core/amount'
 import { guessCategory } from '../../core/categorize'
 import { parseUtterance, type ParsedItem } from '../../core/utterance'
@@ -82,83 +82,72 @@ export function AddBar({ categories, history, favorites, items, onAdd, onAddMany
   const guessed = query ? catById.get(guessCategory(typedName, categories, history) ?? '') : undefined
 
   return (
-    <div className="shopping-addbar">
-      {many && (
-        <div className="shopping-suggest" aria-live="polite">
-          <p className="shopping-suggest__title">{parsed.length} varer</p>
-          <div className="shopping-suggest__chips">
-            {parsed.map((p) => (
-              <span key={nameKey(p.name)} className="shopping-preview">
-                {p.quantity && <b>{p.quantity}</b>}
-                {p.name}
-                {p.note && <span className="muted"> · {p.note}</span>}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-      {!many && focused && list.length > 0 && (
-        <div className="shopping-suggest" onMouseDown={(e) => e.preventDefault()}>
-          <p className="shopping-suggest__title">{title}</p>
-          <div className={query ? 'shopping-suggest__list' : 'shopping-suggest__chips'}>
-            {list.map((s) => (
-              <span key={s.key} className={query ? 'shopping-suggest__row' : 'shopping-suggest__chip'}>
-                <button
-                  type="button"
-                  className="shopping-suggest__pick"
-                  onClick={() => submit(s.name, single?.quantity ?? null, single?.note ?? null)}
-                >
-                  {!query && (
-                    <span className="shopping-plus">
-                      <Icon name="plus" size={14} strokeWidth={2.2} />
-                    </span>
-                  )}
-                  {s.name}
-                </button>
-                {query && (
-                  <IconButton label={`Glem ${s.name}`} onClick={() => onForget(s.key)}>
-                    <Icon name="close" size={16} />
-                  </IconButton>
-                )}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-      <form
-        className="shopping-addbar__form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          submitAll()
-        }}
-      >
+    <KitAddBar
+      value={text}
+      onChange={setText}
+      onSubmit={submitAll}
+      placeholder="Hvad mangler vi?"
+      label="Tilføj vare"
+      addLabel={many ? `Tilføj ${parsed.length} varer` : 'Tilføj'}
+      canAdd={parsed.length > 0}
+      inputRef={inputRef}
+      inputProps={{
+        onFocus: () => setFocused(true),
+        // Delay hiding so a tap on a suggestion still registers on iOS.
+        onBlur: () => window.setTimeout(() => setFocused(document.activeElement === inputRef.current), 250),
+      }}
+      start={
         <IconButton label="Favoritter" className="shopping-addbar__fav" onClick={onOpenFavorites}>
           <Icon name="star" size={22} />
         </IconButton>
-        <input
-          ref={inputRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onFocus={() => setFocused(true)}
-          // Delay hiding so a tap on a suggestion still registers on iOS.
-          onBlur={() => window.setTimeout(() => setFocused(document.activeElement === inputRef.current), 250)}
-          placeholder="Hvad mangler vi?"
-          enterKeyHint="done"
-          autoComplete="off"
-          autoCorrect="on"
-          aria-label="Tilføj vare"
-        />
-        {guessed && <span className="shopping-addbar__guess">{guessed.name}</span>}
-        <IconButton
-          type="submit"
-          tone="accent"
-          className="shopping-addbar__add"
-          label={many ? `Tilføj ${parsed.length} varer` : 'Tilføj'}
-          disabled={parsed.length === 0}
-        >
-          <Icon name="plus" size={20} strokeWidth={2.4} />
-        </IconButton>
-      </form>
-    </div>
+      }
+      end={guessed && <span className="shopping-addbar__guess">{guessed.name}</span>}
+      above={
+        <>
+          {many && (
+            <div className="shopping-suggest" aria-live="polite">
+              <p className="shopping-suggest__title">{parsed.length} varer</p>
+              <div className="shopping-suggest__chips">
+                {parsed.map((p) => (
+                  <span key={nameKey(p.name)} className="shopping-preview">
+                    {p.quantity && <b>{p.quantity}</b>}
+                    {p.name}
+                    {p.note && <span className="muted"> · {p.note}</span>}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {!many && focused && list.length > 0 && (
+            <div className="shopping-suggest" onMouseDown={(e) => e.preventDefault()}>
+              <p className="shopping-suggest__title">{title}</p>
+              <div className={query ? 'shopping-suggest__list' : 'shopping-suggest__chips'}>
+                {list.map((s) => (
+                  <span key={s.key} className={query ? 'shopping-suggest__row' : 'shopping-suggest__chip'}>
+                    <button
+                      type="button"
+                      className="shopping-suggest__pick"
+                      onClick={() => submit(s.name, single?.quantity ?? null, single?.note ?? null)}
+                    >
+                      {!query && (
+                        <span className="shopping-plus">
+                          <Icon name="plus" size={14} strokeWidth={2.2} />
+                        </span>
+                      )}
+                      {s.name}
+                    </button>
+                    {query && (
+                      <IconButton label={`Glem ${s.name}`} onClick={() => onForget(s.key)}>
+                        <Icon name="close" size={16} />
+                      </IconButton>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      }
+    />
   )
 }

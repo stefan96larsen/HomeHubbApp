@@ -214,41 +214,9 @@
   width: var(--tap);
 }
 
-/* ---------- add bar (thumb zone) ---------- */
-.shopping-addbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 0.5rem var(--page-x) calc(0.5rem + var(--safe-bottom));
-  background: linear-gradient(to top, var(--bg) 65%, transparent);
-}
-.shopping-addbar__form {
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
-  background: var(--surface);
-  border-radius: 999px;
-  box-shadow: var(--shadow-float);
-  padding: 0.2rem;
-}
+/* ---------- add bar (the kit's AddBar; these are its extras) ---------- */
 .shopping-addbar__fav {
   color: var(--accent);
-}
-.shopping-addbar__form input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  font-size: var(--text-body); /* >= 16px stops iOS from zooming in */
-  padding: 0.5rem 0.25rem;
-}
-.shopping-addbar__form input::placeholder {
-  color: var(--muted);
 }
 .shopping-addbar__guess {
   font-size: var(--text-label);
@@ -257,10 +225,6 @@
   max-width: 35%;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.shopping-addbar__add {
-  width: var(--tap);
-  height: var(--tap);
 }
 
 .shopping-suggest {

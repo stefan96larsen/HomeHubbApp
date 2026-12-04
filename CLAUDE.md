@@ -7,8 +7,8 @@ doesn't show.
 
 ## Goal and hard constraints
 
-- Private family hub (all iPhones, Denmark, **Danish UI**) in areas: **Indkøb** (Liste, Forbrug, Madplan) and
-  **Økonomi** (Fælles; only for admins = the adults). Hjem (area tiles) only for someone who sees more than one area; the app reopens where it was left.
+- Private family hub (all iPhones, Denmark, **Danish UI**) in areas: **Indkøb** (Liste, Forbrug, Madplan),
+  **Økonomi** (Fælles; only for admins = the adults) and **Opgaver** (the family's to-do list; everyone). Hjem (area tiles) only for someone who sees more than one area; the app reopens where it was left.
 - **No paid Apple Developer account** → PWA only (Safari → Add to Home Screen). No App Store, TestFlight or sideloading.
 - **Free tier first** (limits below). Then privacy (no tracking, zero-retention AI, nothing sold or used for training),
   then performance (small, fast app).
@@ -106,6 +106,9 @@ doesn't show.
   set = personal, only that person (not even the other adult). A fælles income's `member_id` = who pays it in, shown on
   their own page as "Til fælleskontoen". `owner_id`/`household_id`/`created_by` can't be updated (column grant). Month
   math in `src/core/economy.ts` (tested).
+- **Opgaver (0027):** `todo_items` = one shared list per household (name, done); every member, children too. Kept
+  simple on purpose (owner, 4 Dec): no dates, people or repeats until missed. Offline queue in `useTodo.ts` (ids made
+  on the phone; a resent insert's `23505` counts as saved; updates as `update`).
 - Amounts in øre. A receipt's total wins over its lines. `spending_receipts.card_id` → `payment_cards` via composite FK
   `(card_id, household_id)`, `on delete set null (card_id)`.
 - Meals change only through RPCs `meals_save_dish` (old 4-arg version kept for older phones) and `meals_apply` (one

@@ -1,0 +1,127 @@
+/* Opgaver module. Every class starts with `.todo-`; colours only via tokens (var(--…)). Rows look like Liste's. */
+
+/* ---------- head: offline state + count ---------- */
+.todo-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 calc(var(--page-x) - 0.25rem) 0.25rem;
+  color: var(--muted);
+  font-size: var(--text-sub);
+  min-height: var(--tap);
+}
+.todo-head__offline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding-left: 0.25rem;
+  font-size: var(--text-label);
+}
+.todo-head__count {
+  font-variant-numeric: tabular-nums;
+  padding-right: 0.25rem;
+}
+
+/* ---------- list (inset grouped) ---------- */
+.todo-page {
+  padding: 0 var(--page-x) calc(120px + var(--safe-bottom));
+}
+.todo-group {
+  margin-top: 1rem;
+}
+.todo-group:first-of-type {
+  margin-top: 0.25rem;
+}
+.todo-group__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 0 0.2rem 1rem;
+}
+.todo-group__head h3 {
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--muted);
+}
+.todo-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+/* ---------- row ---------- */
+/* Hairline divider inset to the text, like iOS lists. */
+.todo-item + .todo-item .todo-item__row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 3.1rem;
+  right: 0;
+  border-top: 0.5px solid var(--line);
+}
+.todo-item__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding-right: 0.15rem;
+}
+.todo-item__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 0.55rem 0.4rem 0.55rem 0.9rem;
+  min-height: 46px;
+}
+.todo-item__check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex: none;
+  border: 1.5px solid var(--surface-3);
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+  transition:
+    background 0.2s var(--ease),
+    border-color 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+.todo-item__main:active .todo-item__check {
+  transform: scale(0.88);
+}
+/* The check mark is always rendered and just scales in, so ticking is instant. */
+.todo-item__tick {
+  display: grid;
+  transform: scale(0);
+  transition: transform 0.2s var(--ease);
+}
+.todo-item.is-done .todo-item__check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.todo-item.is-done .todo-item__tick {
+  transform: scale(1);
+}
+.todo-item__name {
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+  transition: color 0.2s;
+}
+.todo-item.is-done .todo-item__name {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--surface-3);
+}
+.todo-item__more {
+  width: var(--tap);
+  color: var(--muted);
+}
