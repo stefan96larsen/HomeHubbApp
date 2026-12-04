@@ -48,7 +48,16 @@ export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
   const [confirming, setConfirming] = useState(false)
 
   const ore = parseKr(amount)
-  const valid = ore !== null && ore > 0 && name.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
+  /**
+   * A regular income (salary on the last banking day, a quarterly benefit) needs no date: the overview counts it per
+   * month and nothing uses its day. It counts from the month it was added in (an edited one keeps an earlier start of its own).
+   */
+  const regularIncome = regular && kind === 'income'
+  const thisMonthStart = `${isoDay(new Date()).slice(0, 7)}-01`
+  // Never later than this month: with no date to change, a future start would keep it out of the total for good.
+  const kept = item && item.every !== 'once' ? item.start_on : thisMonthStart
+  const startOn = regularIncome ? (kept < thisMonthStart ? kept : thisMonthStart) : date
+  const valid = ore !== null && ore > 0 && name.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(startOn)
   const months = regular ? EVERY_MONTHS[every] : 1
   /** A one-off dated in another month counts in that month, not this one: say so before it seems to vanish. */
   const thisMonth = isoDay(new Date()).slice(0, 7)
@@ -64,8 +73,9 @@ export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
       name: name.trim(),
       amount: ore,
       every: regular ? every : 'once',
-      start_on: date,
-      varies: regular && varies,
+      start_on: startOn,
+      // Aconto and Betalingsservice are bills; an income has no such switch.
+      varies: regular && kind === 'expense' && varies,
       category: kind === 'expense' ? category : null,
       // Only an income has someone who pays it in (an expense that was an income loses it).
       member_id: kind === 'income' && payer !== NOBODY ? payer : null,
@@ -158,15 +168,23 @@ export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
         {regular && (
           <>
             <div className="economy-form__group">
-              <span className="economy-form__label">Betales hver</span>
-              <Chips label="Betales hver" layout="wrap" options={EVERY_OPTIONS} value={every} onChange={setEvery} />
+              <span className="economy-form__label">{kind === 'income' ? 'Udbetales hver' : 'Betales hver'}</span>
+              <Chips
+                label={kind === 'income' ? 'Udbetales hver' : 'Betales hver'}
+                layout="wrap"
+                options={EVERY_OPTIONS}
+                value={every}
+                onChange={setEvery}
+              />
             </div>
             {ore !== null && ore > 0 && months > 1 && (
               <p className="economy-form__hint">Svarer til {formatKr(Math.round(ore / months), true)} om måneden.</p>
             )}
           </>
         )}
-        <Field label={regular ? 'Første betaling' : 'Dato'} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        {!regularIncome && (
+          <Field label={regular ? 'Første betaling' : 'Dato'} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        )}
         {otherMonth && (
           <p className="economy-form__hint">
             {later
@@ -174,7 +192,7 @@ export function ItemSheet({ item, adults, onSave, onDelete, onClose }: Props) {
               : 'Datoen er i en tidligere måned, så den tæller ikke med i denne måned.'}
           </p>
         )}
-        {regular && (
+        {regular && kind === 'expense' && (
           <Toggle
             label="Beløbet kan ændre sig"
             hint="Aconto eller Betalingsservice. Ret beløbet, når regningen kommer."
