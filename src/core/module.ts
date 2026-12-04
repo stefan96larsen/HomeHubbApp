@@ -17,6 +17,11 @@ export interface HubModule {
   icon?: string
   /** The module's main screen. */
   Page: ComponentType<ModuleProps>
+  /**
+   * Mounted from app start and kept mounted (hidden) while another page, area, Hjem or Settings is shown: for a page
+   * whose hook does work that must not wait until it is opened (Liste sends its offline queue and stays live).
+   */
+  keepMounted?: boolean
   /** Optional cards rendered on the Settings screen, below the general settings. */
   Settings?: ComponentType<ModuleProps>
 }

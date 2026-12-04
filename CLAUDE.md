@@ -1,13 +1,14 @@
 # Homie (technical name: homehubb) — agent brief
 
 Audience: agents only; there is no README. Read with `docs/ARCHITECTURE.md` (folders, layers, module contract, RLS
-template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Rebrand work: follow `docs/HOMIE-PLAN.md` phase by phase; several families: `docs/FAMILIES-PLAN.md`.
+template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Rebrand work: follow `docs/HOMIE-PLAN.md` phase by phase; several families: `docs/FAMILIES-PLAN.md`; Økonomi and the Hjem screen: `docs/OEKONOMI-PLAN.md`.
 Details live in the code and `supabase/migrations/`; this file holds only decisions, invariants and facts the code
 doesn't show.
 
 ## Goal and hard constraints
 
-- Private family hub (all iPhones, Denmark, **Danish UI**): shopping list, meal plan (Madplan), spending (Forbrug).
+- Private family hub (all iPhones, Denmark, **Danish UI**) in areas: **Indkøb** (shopping list, Forbrug, Madplan) and
+  **Økonomi** (planned). Hjem (area tiles) only for someone who sees more than one area; the app reopens where it was left.
 - **No paid Apple Developer account** → PWA only (Safari → Add to Home Screen). No App Store, TestFlight or sideloading.
 - **Free tier first** (limits below). Then privacy (no tracking, zero-retention AI, nothing sold or used for training),
   then performance (small, fast app).

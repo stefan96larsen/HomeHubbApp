@@ -1,16 +1,40 @@
 import type { HubModule } from '../core/module'
+import type { Member } from '../core/types'
+import type { IconName } from '../ui'
 import { shoppingModule } from '../modules/shopping'
 import { spendingModule } from '../modules/spending'
 import { mealsModule } from '../modules/meals'
 
 /**
- * Every feature of the hub, in page order (swipe left = the next one, wrapping around). Add new modules with
- * `npm run new:module -- <id> "<Title>"` (it registers them here).
- * The header shows the neighbours' names once there is more than one module.
+ * An area of the app (Indkøb, Økonomi …): a tile on the Hjem screen and its own set of swipeable pages.
+ * Hjem (and its button in the header) only exists for someone who can see more than one area.
  */
-export const MODULES: HubModule[] = [
-  shoppingModule,
-  spendingModule,
-  mealsModule,
-  // new modules are inserted above this line
+export interface HubArea {
+  /** Stable id, stored on the phone to reopen the app where it was left. */
+  id: string
+  title: string
+  icon: IconName
+  /** Its pages, in swipe order (wrapping around). */
+  modules: HubModule[]
+  /** Who sees it; missing = everyone in the family. The database must enforce the same rule. */
+  visibleTo?: (me: Member) => boolean
+}
+
+/**
+ * Every area, in the order of the Hjem screen. The first one is for everyone (no `visibleTo`): it is where the app
+ * opens before it knows who you are. Add new modules with `npm run new:module -- <id> "<Title>"` (it
+ * registers them in the first area; move them if they belong elsewhere).
+ */
+export const AREAS: HubArea[] = [
+  {
+    id: 'indkoeb',
+    title: 'Indkøb',
+    icon: 'basket',
+    modules: [
+      shoppingModule,
+      spendingModule,
+      mealsModule,
+      // new modules are inserted above this line
+    ],
+  },
 ]

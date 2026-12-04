@@ -98,8 +98,8 @@ registry = registry.replace(
   `$1import { ${id}Module } from '../modules/${id}'\n`,
 )
 registry = registry.replace(
-  '  // new modules are inserted above this line',
-  `  ${id}Module,\n  // new modules are inserted above this line`,
+  '      // new modules are inserted above this line',
+  `      ${id}Module,\n      // new modules are inserted above this line`,
 )
 writeFileSync(registryPath, registry)
 
