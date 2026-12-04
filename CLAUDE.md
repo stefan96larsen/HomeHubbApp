@@ -7,8 +7,8 @@ doesn't show.
 
 ## Goal and hard constraints
 
-- Private family hub (all iPhones, Denmark, **Danish UI**) in areas: **Indkøb** (shopping list, Forbrug, Madplan) and
-  **Økonomi** (planned). Hjem (area tiles) only for someone who sees more than one area; the app reopens where it was left.
+- Private family hub (all iPhones, Denmark, **Danish UI**) in areas: **Indkøb** (Liste, Forbrug, Madplan) and
+  **Økonomi** (Fælles; only for admins = the adults). Hjem (area tiles) only for someone who sees more than one area; the app reopens where it was left.
 - **No paid Apple Developer account** → PWA only (Safari → Add to Home Screen). No App Store, TestFlight or sideloading.
 - **Free tier first** (limits below). Then privacy (no tracking, zero-retention AI, nothing sold or used for training),
   then performance (small, fast app).

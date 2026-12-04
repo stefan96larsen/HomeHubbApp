@@ -4,6 +4,7 @@ import type { IconName } from '../ui'
 import { shoppingModule } from '../modules/shopping'
 import { spendingModule } from '../modules/spending'
 import { mealsModule } from '../modules/meals'
+import { economyModule } from '../modules/economy'
 
 /**
  * An area of the app (Indkøb, Økonomi …): a tile on the Hjem screen and its own set of swipeable pages.
@@ -36,5 +37,13 @@ export const AREAS: HubArea[] = [
       mealsModule,
       // new modules are inserted above this line
     ],
+  },
+  {
+    id: 'oekonomi',
+    title: 'Økonomi',
+    icon: 'wallet',
+    modules: [economyModule],
+    // The adults; the database enforces the same (economy_items RLS, private.is_admin).
+    visibleTo: (me) => me.role === 'admin',
   },
 ]
