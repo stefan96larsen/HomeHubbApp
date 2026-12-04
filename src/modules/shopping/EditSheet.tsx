@@ -1,15 +1,23 @@
 import { useState } from 'react'
 import { normaliseAmount } from '../../core/amount'
-import type { Category, Member, ShoppingItem } from '../../core/types'
-import { Button, Field, SelectField, Sheet, Toggle } from '../../ui'
+import type { Category, Member, ShoppingItem, Store } from '../../core/types'
+import { Button, Chips, Field, SelectField, Sheet, Toggle } from '../../ui'
+import { NO_STORE, storeOf } from './storeView'
 
 interface Props {
   item: ShoppingItem
   categories: Category[]
+  stores: Store[]
   members: Member[]
   isFavorite: boolean
   onToggleFavorite: (on: boolean) => void
-  onSave: (patch: { name: string; quantity: string | null; note: string | null; category_id: string | null }) => void
+  onSave: (patch: {
+    name: string
+    quantity: string | null
+    note: string | null
+    category_id: string | null
+    store_id: string | null
+  }) => void
   onDelete: () => void
   onClose: () => void
 }
@@ -24,11 +32,12 @@ function timeAgo(iso: string): string {
   return `for ${days} ${days === 1 ? 'dag' : 'dage'} siden`
 }
 
-export function EditSheet({ item, categories, members, isFavorite, onToggleFavorite, onSave, onDelete, onClose }: Props) {
+export function EditSheet({ item, categories, stores, members, isFavorite, onToggleFavorite, onSave, onDelete, onClose }: Props) {
   const [name, setName] = useState(item.name)
   const [quantity, setQuantity] = useState(item.quantity ?? '')
   const [note, setNote] = useState(item.note ?? '')
   const [categoryId, setCategoryId] = useState(item.category_id ?? '')
+  const [storeId, setStoreId] = useState(() => storeOf(item, new Set(stores.map((s) => s.id))) ?? NO_STORE)
   const [favorite, setFavorite] = useState(isFavorite)
   const adder = members.find((m) => m.user_id === item.added_by)
 
@@ -54,7 +63,13 @@ export function EditSheet({ item, categories, members, isFavorite, onToggleFavor
         onSubmit={(e) => {
           e.preventDefault()
           if (!name.trim()) return
-          onSave({ name: name.trim(), quantity: normaliseAmount(quantity), note: note.trim() || null, category_id: categoryId || null })
+          onSave({
+            name: name.trim(),
+            quantity: normaliseAmount(quantity),
+            note: note.trim() || null,
+            category_id: categoryId || null,
+            store_id: storeId === NO_STORE ? null : storeId,
+          })
         }}
       >
         <Field label="Vare" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
@@ -75,6 +90,18 @@ export function EditSheet({ item, categories, members, isFavorite, onToggleFavor
             ))}
           </SelectField>
         </div>
+        {stores.length > 0 && (
+          <div className="shopping-edit__group">
+            <span className="shopping-edit__label">Butik</span>
+            <Chips
+              label="Butik"
+              layout="wrap"
+              options={[...stores.map((s) => ({ value: s.id, label: s.name })), { value: NO_STORE, label: 'Uden butik' }]}
+              value={storeId}
+              onChange={setStoreId}
+            />
+          </div>
+        )}
         <Field label="Note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="fx den økologiske" maxLength={200} />
         <Toggle
           label="Favorit"

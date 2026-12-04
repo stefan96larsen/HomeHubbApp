@@ -15,6 +15,7 @@ import { ItemRow } from './ItemRow'
 import { ShoppersNow } from './ShoppersNow'
 import { StoreOrderSheet } from './StoreOrderSheet'
 import { orderCategories } from './order'
+import { ALL_STORES, NO_STORE, inView, resolveView } from './storeView'
 import { useShopping } from './useShopping'
 import { useUndoDelete } from './useUndoDelete'
 import type { ParsedItem } from '../../core/utterance'
@@ -72,9 +73,13 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const [notice, setNotice] = useState<string | null>(null)
   const [added, setAdded] = useState<AddedBatch | null>(null)
   const [finished, setFinished] = useState<number | null>(null) // items in the basket when the last one was ticked here
+  // The list's view: a store's id (its items + those without a store, in its walking order), "all" or "none".
   const [storeId, setStoreId] = useState<string | null>(() => load(`store:${householdId}`, null))
   useEffect(() => save(`store:${householdId}`, storeId), [householdId, storeId])
-  const store = shop.stores.find((s) => s.id === storeId) ?? shop.stores[0] ?? null
+  const view = resolveView(storeId, shop.stores)
+  const store = shop.stores.find((s) => s.id === view) ?? null
+  const storeIds = useMemo(() => new Set(shop.stores.map((s) => s.id)), [shop.stores])
+  const storeNames = useMemo(() => new Map(shop.stores.map((s) => [s.id, s.name])), [shop.stores])
   const undo = useUndoDelete(shop.deleteItems)
   const showSaving = useDelayedFlag(shop.syncState === 'syncing', SYNC_LABEL_DELAY_MS)
 
@@ -109,7 +114,11 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const report = (p: Promise<string | null>) => void p.then((err) => err && setNotice(err))
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members])
-  const visible = useMemo(() => shop.items.filter((i) => !undo.hidden.has(i.id)), [shop.items, undo.hidden])
+  // Every row on the list (for "already on the list"), and the rows this view shows.
+  const listed = useMemo(() => shop.items.filter((i) => !undo.hidden.has(i.id)), [shop.items, undo.hidden])
+  const visible = useMemo(() => listed.filter((i) => inView(i, view, storeIds)), [listed, view, storeIds])
+  // Items still to buy that this view leaves out (another store's, or any store's in "Uden butik").
+  const elsewhere = useMemo(() => listed.filter((i) => !i.checked && !inView(i, view, storeIds)).length, [listed, view, storeIds])
   const openCounts = useMemo(() => {
     const m = new Map<string, number>()
     for (const i of visible) if (!i.checked && i.category_id) m.set(i.category_id, (m.get(i.category_id) ?? 0) + 1)
@@ -166,7 +175,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       add(name, quantity, note)
       return true
     }
-    const onList = visible.find((i) => !i.checked && nameKey(i.name) === nameKey(name)) ?? null
+    const onList = listed.find((i) => !i.checked && nameKey(i.name) === nameKey(name)) ?? null
     const saved = shop.defaultFor(name)
     if (saved && !onList) {
       add(name, saved, note)
@@ -265,6 +274,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       item={item}
       checked={item.checked}
       adder={item.added_by ? memberById.get(item.added_by) : undefined}
+      storeName={view === ALL_STORES && item.store_id ? storeNames.get(item.store_id) : undefined}
       onToggle={onToggle}
       onAmount={onAmount}
       onEdit={onEdit}
@@ -279,9 +289,13 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         {shop.stores.length > 0 && (
           <Dropdown
             label="Butik"
-            value={store?.id ?? null}
+            value={view}
             onChange={setStoreId}
-            options={shop.stores.map((s) => ({ value: s.id, label: s.name }))}
+            options={[
+              { value: ALL_STORES, label: 'Alle butikker' },
+              ...shop.stores.map((s) => ({ value: s.id, label: s.name })),
+              { value: NO_STORE, label: 'Uden butik' },
+            ]}
           />
         )}
         {store && (
@@ -341,7 +355,16 @@ export function ShoppingPage({ householdId }: ModuleProps) {
           ) : (
             <Toaster mode="loading" caption="Rister listen…" />
           ))}
-        {shop.loaded && sections.length === 0 && bought.length === 0 && (
+        {shop.loaded && sections.length === 0 && bought.length === 0 && elsewhere > 0 && (
+          <EmptyState
+            mascot="sover"
+            title={store ? `Intet at købe i ${store.name}` : 'Alt har en butik'}
+            extra={<Button onClick={() => setStoreId(ALL_STORES)}>Vis alle butikker</Button>}
+          >
+            {elsewhereLabel(elsewhere, !!store)}.
+          </EmptyState>
+        )}
+        {shop.loaded && sections.length === 0 && bought.length === 0 && elsewhere === 0 && (
           <EmptyState
             mascot="sover"
             title="Listen er tom"
@@ -371,6 +394,15 @@ export function ShoppingPage({ householdId }: ModuleProps) {
             <ul>{s.items.map(renderRow)}</ul>
           </section>
         ))}
+
+        {elsewhere > 0 && (sections.length > 0 || bought.length > 0) && (
+          <div className="shopping-elsewhere">
+            <span>{elsewhereLabel(elsewhere, !!store)}</span>
+            <Button variant="ghost" size="sm" onClick={() => setStoreId(ALL_STORES)}>
+              Vis alle
+            </Button>
+          </div>
+        )}
 
         {bought.length > 0 && (
           <section className="shopping-group">
@@ -402,7 +434,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
           categories={shop.categories}
           history={shop.history}
           favorites={shop.favorites}
-          items={visible}
+          items={listed}
           onAdd={requestAdd}
           onAddMany={addMany}
           onForget={(k) => void shop.forgetSuggestion(k)}
@@ -455,7 +487,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
       {favoritesOpen && (
         <FavoritesSheet
           favorites={shop.favorites}
-          items={visible}
+          items={listed}
           history={shop.history}
           onPick={(name) => void requestAdd(name, null)}
           onAddFavorite={shop.addFavorite}
@@ -486,6 +518,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         <EditSheet
           item={editing}
           categories={shop.categories}
+          stores={shop.stores}
           members={members}
           isFavorite={favoriteKeys.has(nameKey(editing.name))}
           onToggleFavorite={(on) => {
@@ -504,10 +537,19 @@ export function ShoppingPage({ householdId }: ModuleProps) {
               Object.entries(patch).filter(([k, v]) => v !== editing[k as keyof typeof patch]),
             ) as typeof patch
             if (Object.keys(changed).length) shop.updateItem(editing.id, changed)
+            // Moved to a store this view doesn't show: say where it went instead of letting it vanish.
+            if (changed.store_id && !inView({ store_id: changed.store_id }, view, storeIds))
+              setNotice(`${patch.name} er flyttet til ${storeNames.get(changed.store_id) ?? 'en anden butik'}`)
             setEditing(null)
           }}
         />
       )}
     </>
   )
+}
+
+/** "2 varer til andre butikker" (a store's view) or "2 varer har en butik" ("Uden butik"). */
+function elsewhereLabel(n: number, inStore: boolean): string {
+  const items = `${n} ${n === 1 ? 'vare' : 'varer'}`
+  return inStore ? `${items} til andre butikker` : `${items} har en butik`
 }
