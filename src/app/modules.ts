@@ -16,6 +16,8 @@ export interface HubArea {
   id: string
   title: string
   icon: IconName
+  /** One short line under the title on Hjem. */
+  hint: string
   /** Its pages, in swipe order (wrapping around). */
   modules: HubModule[]
   /** Who sees it; missing = everyone in the family. The database must enforce the same rule. */
@@ -32,6 +34,7 @@ export const AREAS: HubArea[] = [
     id: 'indkoeb',
     title: 'Indkøb',
     icon: 'basket',
+    hint: 'Liste, forbrug og madplan',
     modules: [
       shoppingModule,
       spendingModule,
@@ -43,6 +46,7 @@ export const AREAS: HubArea[] = [
     id: 'oekonomi',
     title: 'Økonomi',
     icon: 'wallet',
+    hint: 'Indtægter og udgifter',
     modules: [economyModule],
     // The adults; the database enforces the same (economy_items RLS, private.is_admin).
     visibleTo: (me) => me.role === 'admin',
@@ -51,6 +55,7 @@ export const AREAS: HubArea[] = [
     id: 'opgaver',
     title: 'Opgaver',
     icon: 'checklist',
+    hint: 'Familiens to-do-liste',
     // Everyone in the family, children too (RLS: private.is_member).
     modules: [todoModule],
   },

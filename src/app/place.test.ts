@@ -7,8 +7,8 @@ import { resolvePlace, visibleAreas } from './place'
 const mod = (id: string): HubModule => ({ id, title: id, Page: () => null })
 const member = (role: Member['role']): Member => ({ user_id: 'u', household_id: 'h', display_name: 'X', color: '#3b82f6', role })
 const TEST_AREAS: HubArea[] = [
-  { id: 'a', title: 'A', icon: 'basket', modules: [mod('list'), mod('plan')] },
-  { id: 'b', title: 'B', icon: 'lock', modules: [mod('one'), mod('two')], visibleTo: (m) => m.role === 'admin' },
+  { id: 'a', title: 'A', icon: 'basket', hint: '', modules: [mod('list'), mod('plan')] },
+  { id: 'b', title: 'B', icon: 'lock', hint: '', modules: [mod('one'), mod('two')], visibleTo: (m) => m.role === 'admin' },
 ]
 
 describe('visibleAreas', () => {
