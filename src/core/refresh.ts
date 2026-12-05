@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 /**
  * "Pull down to refresh": the shell asks, every module that has data answers.
@@ -32,14 +32,26 @@ export function useRefetchOn(load: Loader, on: { mount?: boolean; resume?: boole
   const { mount = false, resume = false, refresh = false } = on
   useEffect(() => {
     if (mount) void load()
+    return refresh ? onRefresh(load) : undefined
+  }, [load, mount, refresh])
+  useOnResume(() => void load(), resume)
+}
+
+/**
+ * Runs `run` each time the app comes back to the front (iOS freezes it in the background), while `enabled`. Always the
+ * latest `run`, so it needn't be stable.
+ */
+export function useOnResume(run: () => void, enabled = true) {
+  const latest = useRef(run)
+  useEffect(() => {
+    latest.current = run
+  })
+  useEffect(() => {
+    if (!enabled) return
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void load()
+      if (document.visibilityState === 'visible') latest.current()
     }
-    if (resume) document.addEventListener('visibilitychange', onVisible)
-    const offRefresh = refresh ? onRefresh(load) : undefined
-    return () => {
-      offRefresh?.()
-      document.removeEventListener('visibilitychange', onVisible)
-    }
-  }, [load, mount, resume, refresh])
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [enabled])
 }

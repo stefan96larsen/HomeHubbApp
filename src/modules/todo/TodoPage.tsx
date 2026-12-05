@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { isoDay } from '../../core/dates'
 import { useHome } from '../../core/home'
 import { load, save } from '../../core/storage'
+import { useToday } from '../../core/today'
 import type { ModuleProps } from '../../core/module'
 import { useUndoDelete } from '../../core/undoDelete'
 import { AddBar, Button, CelebrationSheet, EmptyState, Icon, PageBar, Toast, Toaster, celebrate, usePageActive } from '../../ui'
@@ -15,26 +15,6 @@ const CELEBRATE_AGAIN_MS = 60 * 60 * 1000
 
 /** A ticked task stays in place this long (showing its check) before it moves to "Klaret". */
 const SETTLE_MS = 650
-
-/** Today ("YYYY-MM-DD"), read again whenever the page comes back on screen, so the days left don't go stale overnight. */
-function useToday(active: boolean): string {
-  const [today, setToday] = useState(() => isoDay(new Date()))
-  useEffect(() => {
-    if (!active) return
-    const check = () => setToday(isoDay(new Date()))
-    check()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') check()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    const t = window.setInterval(check, 60_000)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisible)
-      window.clearInterval(t)
-    }
-  }, [active])
-  return today
-}
 
 /** Opgaver: the family's shared to-do list for the home. Write a task at the bottom, tap it when it's done. */
 export function TodoPage({ householdId }: ModuleProps) {
@@ -161,7 +141,7 @@ export function TodoPage({ householdId }: ModuleProps) {
   const me = members.find((m) => m.user_id === session?.user.id) ?? null
   const authorOf = (item: TodoItem) => members.find((m) => m.user_id === item.created_by)?.display_name ?? null
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members])
-  const today = useToday(active)
+  const today = useToday({ active, every: 60_000 })
   const row = (settled: boolean) => (item: TodoItem) => (
     <TodoRow
       key={item.id}

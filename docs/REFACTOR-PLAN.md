@@ -50,13 +50,15 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    (#64, `householdChannel`, `useCachedState`, `useRefetchOn`; 7 more tests in `useShopping.test.ts`: subscriptions, live
    changes and deletes incl. a delete replayed over an older read, the kept copy, no family). ✅ `liveLog` (`core/liveLog.ts`, pure, 5
    tests): Liste's replay of live changes over an older read.
-5. **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
+5. ✅ **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
    as a fallback; `useStoreSettings` stays online-only), the shared "is it already on the list" lookup for
    `addItem` and `addToList` (only the lookup: their patches differ), `capitalize` (no trim), `useOnResume`,
    `useToday({ tick })` for Opgaver and Madplan only (Økonomi and Forbrug keep computing the date per render).
    One PR each. ✅ Categories and stores (`core/catalog.ts`: `readCategories`, `readStores`, `useKeptCatalog`;
    `useCachedState` got `formerKey`; Liste, Forbrug and the store settings read through it). ✅ `findOnList`
-   (`core/onList.ts`, for `addItem` and `addToList`) and `capitalize` (`core/text.ts`, every copy in the app; the Worker keeps its own).
+   (`core/onList.ts`, for `addItem` and `addToList`) and `capitalize` (`core/text.ts`, every copy in the app; the Worker keeps its own). ✅ `useOnResume` (`core/refresh.ts`; ShoppersNow, and
+   `useRefetchOn`'s resume) and `useToday({ active, every })` (`core/today.ts`; Opgaver every minute, Madplan just
+   after midnight, which also moves the shown week if it was the current one).
 6. **Template, guardrails, docs**: `new:module` generates the new pattern; `check-architecture.mjs` refuses
    `visibilitychange`, `localStorage` and `supabase.channel` in modules (use the core parts); ARCHITECTURE.md data
    patterns updated; finished plans archived (mascot rules move to UI-GUIDE.md).
