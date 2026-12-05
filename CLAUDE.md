@@ -101,16 +101,18 @@ doesn't show.
 
 ## Data invariants (non-obvious; schema in migrations)
 
-- **Økonomi (0026, 0029):** `economy_items` = every income/expense, once or regular (`every`, `start_on` = first payment).
-  `owner_id` = the account: null = fælles, set = that person's own. The household's admins (= "the adults",
-  `private.is_admin`) read and write every account, the other adult's too (owner, 5 Dec; 0029); anyone else only their
-  own rows. `owner_id` and `member_id` must be people of the household; a post can move account (`owner_id` updatable),
-  `household_id`/`created_by` can't. An overførsel (the add sheet's third kind) is stored as a fælles income whose `member_id` = who
-  sends it, taken off their account as "Til fælleskontoen"; never as an expense on their own account. Pages: Konto (one account, picked at the top) and Oversigt (all). Month math in `src/core/economy.ts`
-  (tested).
+- **Økonomi (0026, 0029, 0030):** `economy_accounts` = accounts the family makes (name, unique per household; owner:
+  null = fælles, else one person). `economy_items` = every income/expense/transfer, once or regular (`every`,
+  `start_on` = first payment), on an account (`account_id`, composite FK so same household; an account with posts can't
+  be deleted). A transfer (`kind = 'transfer'`) goes from `account_id` to `to_account_id`: taken off one, added to the
+  other, so the family's total counts it once. The household's admins (= "the adults", `private.is_admin`) read and
+  write every account and post (owner, 5 Dec); nobody else sees accounts. `owner_id`/`member_id` on posts are legacy
+  (pre-0030; a before-insert trigger puts old phones' posts on the matching account); the app doesn't write them.
+  Pages: Konto (one account, picked at the top) and Oversigt (all accounts; add/rename/re-own/delete). Month math
+  `accountMonth` in `src/core/economy.ts` (tested).
 - **Opgaver (0027, 0028):** `todo_items` = one shared list per household (name, done, optional `note`, `due_on` date
   and `assignee_id`); every member, children too. The assignee must be in the same household (insert/update policies,
-  like `economy_items.member_id`). Open tasks sort by deadline (nearest first), then newest; the row shows the days
+  like `economy_accounts.owner_id`). Open tasks sort by deadline (nearest first), then newest; the row shows the days
   left (`dueText`, tested). No repeats yet. Offline queue in `useTodo.ts` (ids made on the phone; a resent insert's
   `23505` counts as saved; updates as `update`, only the changed fields).
 - Amounts in øre. A receipt's total wins over its lines. `spending_receipts.card_id` → `payment_cards` via composite FK
