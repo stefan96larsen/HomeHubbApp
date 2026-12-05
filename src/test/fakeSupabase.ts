@@ -184,10 +184,16 @@ export const renewedBeforeFirstWrite = () => {
  * Plays a realtime event on every live channel that listens to it. As on the server (tables without replica identity
  * full), a delete reaches only listeners without a filter: the deleted row carries no household to filter on.
  */
-export function emit(table: string, event: 'INSERT' | 'UPDATE' | 'DELETE', payload: { new?: unknown; old?: unknown }) {
+export function emit(
+  table: string,
+  event: 'INSERT' | 'UPDATE' | 'DELETE',
+  payload: { new?: unknown; old?: unknown },
+  /** Also to filtered listeners, as the server would with replica identity full (for testing a guard). */
+  { toFiltered = false } = {},
+) {
   for (const ch of state.channels.filter((c) => !c.removed))
     for (const h of ch.handlers)
-      if (h.table === table && (h.event === '*' || h.event === event) && !(event === 'DELETE' && h.filter))
+      if (h.table === table && (h.event === '*' || h.event === event) && !(event === 'DELETE' && h.filter && !toFiltered))
         h.cb({ eventType: event, new: {}, old: {}, ...payload })
 }
 

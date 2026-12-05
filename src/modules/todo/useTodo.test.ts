@@ -16,6 +16,7 @@ import {
   resetFake,
   resume,
   setOnline,
+  subscriptions,
   writes,
   type Call,
   type Reply,
@@ -63,6 +64,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
   vi.useRealTimers()
 })
 
@@ -359,5 +361,64 @@ describe('useTodo: edges the shared engine must keep', () => {
     await wait(2000)
     expect(writes()).toHaveLength(2)
     expect(result.current.pending).toBe(false)
+  })
+})
+
+describe('useTodo: live changes and the kept copy', () => {
+  it('listens to new and changed tasks of the family, and to every delete it cannot filter', () => {
+    renderHook(() => useTodo(HH, ME))
+    // One listener for every change of the family's tasks: a filtered listener never gets a delete, so it hears the
+    // same new and changed tasks as the separate INSERT and UPDATE listeners before core/realtime.ts.
+    expect(subscriptions().sort()).toEqual([`* todo_items household_id=eq.${HH}`, 'DELETE todo_items -'].sort())
+  })
+
+  it('shows a task added or changed on another phone, and drops one deleted there; a delete in another family changes nothing', async () => {
+    resetFake((c) => (c.action === 'select' ? { data: [row('t1', 'Vask op')] } : {}))
+    const { result } = await mount()
+    act(() => emit('todo_items', 'INSERT', { new: row('t2', 'Gå tur') }))
+    act(() => emit('todo_items', 'UPDATE', { new: { ...row('t1', 'Vask op'), done: true } }))
+    expect(result.current.items.map((i) => [i.name, i.done])).toEqual([
+      ['Vask op', true],
+      ['Gå tur', false],
+    ])
+    act(() => emit('todo_items', 'DELETE', { old: { id: 'other-family' } }))
+    expect(result.current.items).toHaveLength(2)
+    act(() => emit('todo_items', 'DELETE', { old: { id: 't2' } }))
+    expect(result.current.items.map((i) => i.name)).toEqual(['Vask op'])
+  })
+
+  it('keeps nothing on the phone before a read has worked, then keeps what was read', async () => {
+    let ok = false
+    resetFake((c) => (ok ? { data: [row('t1', 'Vask op')] } : c.action === 'select' ? NETWORK : {}))
+    const { result } = await mount()
+    expect(result.current.loaded).toBe(false)
+    expect(localStorage.getItem(`homehubb:todo:${HH}`)).toBeNull()
+    ok = true
+    await act(() => requestRefresh())
+    expect(result.current.loaded).toBe(true)
+    expect((JSON.parse(localStorage.getItem(`homehubb:todo:${HH}`)!) as TodoItem[]).map((i) => i.name)).toEqual(['Vask op'])
+  })
+
+  it('shows the kept copy at once, and counts as loaded', () => {
+    localStorage.setItem(`homehubb:todo:${HH}`, JSON.stringify([row('t1', 'Vask op')]))
+    resetFake(() => NETWORK)
+    const { result } = renderHook(() => useTodo(HH, ME))
+    expect(result.current.loaded).toBe(true)
+    expect(result.current.items.map((i) => i.name)).toEqual(['Vask op'])
+  })
+
+  it('does not read when the app goes to the background, and nothing once the page is gone', async () => {
+    const { unmount } = await mount()
+    const before = calls().length
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    act(() => resume())
+    await settle()
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    expect(calls()).toHaveLength(before)
+    unmount()
+    expect(subscriptions()).toEqual([])
+    act(() => resume())
+    await act(() => requestRefresh())
+    expect(calls()).toHaveLength(before)
   })
 })
