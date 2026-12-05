@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from 'react'
 import { SUPABASE_PUBLISHABLE_KEY } from '../../core/config'
+import { readCategories, readStores, useKeptCatalog } from '../../core/catalog'
 import { isKept, useCachedState } from '../../core/storage'
 import { dataUrlToBlob, shrinkToBlob } from '../../core/image'
 import { useRefetchOn } from '../../core/refresh'
 import { usePageShown } from '../../ui'
 import { supabase } from '../../core/supabase'
-import type { Category, Store } from '../../core/types'
 import { PHOTO_BUCKET, PHOTO_MAX_SIDE, PHOTO_QUALITY, photoPath, photosExpired, photosToDelete, type StoredPhoto } from './photos'
 import { cleanReceipt, isDuplicateReceipt, matchStore, plausibleDate } from './receipt'
 import type { PaymentCard, ReadReceipt, SpendingLine, SpendingReceipt } from './types'
@@ -30,8 +30,7 @@ export function useSpending(householdId: string) {
     read: withDefaults,
     write: forCache,
   })
-  const [categories, setCategories] = useCachedState<Category[]>(`spending-categories:${householdId}`, [])
-  const [stores, setStores] = useCachedState<Store[]>(`spending-stores:${householdId}`, [])
+  const { categories, setCategories, stores, setStores } = useKeptCatalog(householdId)
   const [cards, setCards] = useCachedState<PaymentCard[]>(`spending-cards:${householdId}`, [])
   const [loaded, setLoaded] = useState(() => isKept(`receipts:${householdId}`))
   /**
@@ -123,12 +122,8 @@ export function useSpending(householdId: string) {
         .order('bought_on', { ascending: false })
         .order('created_at', { ascending: false })
         .limit(RECEIPT_LIMIT),
-      supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId).order('sort_order'),
-      supabase
-        .from('stores')
-        .select('id, household_id, name, category_order, sort_order')
-        .eq('household_id', householdId)
-        .order('sort_order'),
+      readCategories(householdId),
+      readStores(householdId),
       supabase
         .from('payment_cards')
         .select('id, household_id, name, is_default, sort_order')

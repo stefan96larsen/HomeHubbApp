@@ -101,7 +101,21 @@ describe('useSpending', () => {
     expect(copy.map((r) => r.id)).toEqual(['r1', 'r2'])
     expect(copy[0].lines.map((l) => l.raw_text)).toEqual([null, null])
     expect(result.current.receipts[0].lines[0].raw_text).toBe('VARE 1 10,00') // only the copy loses it
-    expect([kept('spending-categories'), kept('spending-stores'), kept('spending-cards')]).toEqual([[category], [store], [card]])
+    // Categories and stores in the copy Liste shares (core/catalog).
+    expect([kept('categories'), kept('stores'), kept('spending-cards')]).toEqual([[category], [store], [card]])
+  })
+
+  it("shows the categories and stores Liste kept, or else Forbrug's own copy from an older app, moved to the shared one", async () => {
+    const other: Category = { ...category, id: 'c2', name: 'Brød' }
+    localStorage.setItem(`homehubb:categories:${HH}`, JSON.stringify([category]))
+    localStorage.setItem(`homehubb:spending-categories:${HH}`, JSON.stringify([other]))
+    localStorage.setItem(`homehubb:spending-stores:${HH}`, JSON.stringify([store]))
+    resetFake(() => NETWORK)
+    const { result } = renderHook(() => useSpending(HH))
+    expect([result.current.categories, result.current.stores]).toEqual([[category], [store]])
+    await settle()
+    expect([kept('categories'), kept('stores')]).toEqual([[category], [store]])
+    expect([kept('spending-categories'), kept('spending-stores')]).toEqual([null, null])
   })
 
   it('shows the kept copy at once, filling in what receipts kept by an older app lack', () => {
@@ -126,13 +140,13 @@ describe('useSpending', () => {
   })
 
   it('a table that fails to load keeps what is shown for it; the others still update', async () => {
-    localStorage.setItem(`homehubb:spending-categories:${HH}`, JSON.stringify([category]))
+    localStorage.setItem(`homehubb:categories:${HH}`, JSON.stringify([category]))
     resetFake(server({ spending_receipts: [receipt('r1', '2026-03-01')], categories: [] }, ['categories']))
     const { result } = renderHook(() => useSpending(HH))
     await settle()
     expect(result.current.categories).toEqual([category])
     expect(result.current.receipts.map((r) => r.id)).toEqual(['r1'])
-    expect(kept('spending-categories')).toEqual([category])
+    expect(kept('categories')).toEqual([category])
   })
 
   it('reads again on resume, on pull to refresh and when swiped back to; not in the background or once gone', async () => {

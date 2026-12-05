@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { readCategories, readStores } from '../../core/catalog'
 import { supabase } from '../../core/supabase'
 import type { Category, Store } from '../../core/types'
 import { orderCategories } from './order'
-
-const CATEGORY_COLUMNS = 'id, household_id, name, emoji, sort_order'
-const STORE_COLUMNS = 'id, household_id, name, category_order, sort_order'
 
 /** Data for the store-layout and store-list settings (online only). */
 export function useStoreSettings(householdId: string) {
@@ -14,10 +12,7 @@ export function useStoreSettings(householdId: string) {
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const [cats, shops] = await Promise.all([
-      supabase.from('categories').select(CATEGORY_COLUMNS).eq('household_id', householdId).order('sort_order'),
-      supabase.from('stores').select(STORE_COLUMNS).eq('household_id', householdId).order('sort_order'),
-    ])
+    const [cats, shops] = await Promise.all([readCategories(householdId), readStores(householdId)])
     if (cats.error || shops.error) {
       setError('Butikker og kategorier kan kun ændres, når du er online.')
       return
