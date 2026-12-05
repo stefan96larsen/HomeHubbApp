@@ -45,8 +45,9 @@ doesn't show.
    except `public.ping()`), policies via `private.is_member(household_id)`; `security definer` ⇒ `set search_path = ''`
    and not callable by `anon`/`authenticated` unless that is the point.
 2. **Secrets** — only the Supabase publishable key in code. No `service_role` / `sb_secret_` / API keys (CI scans).
-3. **Lost or duplicated data** — offline queue (`src/core/offlineQueue.ts`; Liste's ops in `src/modules/shopping/queue.ts`) idempotent; client-generated ids;
-   never `upsert` an update (RLS insert check fails for rows added by someone else).
+3. **Lost or duplicated data** — offline queue (`src/core/offlineQueue.ts`; Liste's ops in
+   `src/modules/shopping/queue.ts`) idempotent; client-generated ids; never `upsert` an update (RLS insert check fails
+   for rows added by someone else).
 4. **Unhandled promises** — every Supabase call awaited or `void`ed, `error` handled.
 5. **Architecture** (`docs/ARCHITECTURE.md`) — modules talk only via core/ui, data access in `use*.ts` hooks, new tables
    follow the RLS template, pure logic unit-tested; extend existing patterns.
