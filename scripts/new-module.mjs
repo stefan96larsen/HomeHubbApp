@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Scaffold a new HomeHubb module that already follows every architecture/UI rule.
+// Scaffold a new Homie module that already follows every architecture/UI rule.
 //   npm run new:module -- meals "Madplan"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
@@ -28,50 +28,71 @@ export const ${id}Module: HubModule = {
 }
 `,
   [`${dir}/${Name}Page.tsx`]: `import type { ModuleProps } from '../../core/module'
-import { Card, EmptyState } from '../../ui'
+import { Card, EmptyState, Notice, Toaster } from '../../ui'
+import { describe${Name} } from './${id}'
 import { use${Name} } from './use${Name}'
 
 export function ${Name}Page({ householdId }: ModuleProps) {
-  const { loaded, error } = use${Name}(householdId)
+  const { items, loaded, failed } = use${Name}(householdId)
 
   return (
     <main className="${id}-page">
-      {error && <p className="error small">{error}</p>}
-      {!loaded && <EmptyState title="Henter…" />}
+      {!loaded &&
+        (failed ? (
+          <Notice mood="sover" title="Kunne ikke hente ${title.toLowerCase()}" alert>
+            Tjek forbindelsen, og træk ned for at prøve igen.
+          </Notice>
+        ) : (
+          <Toaster mode="loading" caption="Henter…" />
+        ))}
       {loaded && (
-        <Card title="${title}" hint="Bygget med HomeHubbs UI-kit. Se docs/UI-GUIDE.md.">
-          <EmptyState title="Intet her endnu" />
+        <Card title="${title}" hint="Bygget med Homies UI-kit. Se docs/UI-GUIDE.md.">
+          <EmptyState title={describe${Name}(items.length)} />
         </Card>
       )}
     </main>
   )
 }
 `,
-  [`${dir}/use${Name}.ts`]: `import { useCallback, useEffect, useState } from 'react'
+  [`${dir}/use${Name}.ts`]: `import { useCallback, useState } from 'react'
+import { useRefetchOn } from '../../core/refresh'
+import { isKept, useCachedState } from '../../core/storage'
+
+export interface ${Name}Item {
+  id: string
+  name: string
+}
 
 /**
- * All of the ${id} module's data access lives in hooks like this one
- * (components never import core/supabase). Pattern: load in an effect,
- * keep an offline copy with core/storage if the data is needed in the store.
+ * All of the ${id} module's data access lives in hooks like this one (components never import core/supabase). It uses
+ * the core data parts (docs/ARCHITECTURE.md → Data patterns): a copy kept on the phone, saved only once a read has
+ * worked (useCachedState), read again on mount, on resume and on pull to refresh (useRefetchOn). Add live changes from
+ * other phones with householdChannel (core/realtime) and offline writes with useOfflineQueue (core/offlineQueue);
+ * Opgaver's useTodo.ts is the small example of both.
  */
 export function use${Name}(householdId: string) {
-  const [loaded, setLoaded] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // Its own name space: a plain word (\`plan:\`, \`queue:\`, …) may already be another page's kept copy.
+  const key = \`${id}-items:\${householdId}\`
+  const [loaded, setLoaded] = useState(() => isKept(key))
+  const [items, setItems] = useCachedState<${Name}Item[]>(key, [], { keep: loaded })
+  /** The last read failed (no signal): with nothing kept, the page says so instead of loading forever. */
+  const [failed, setFailed] = useState(false)
 
-  const load = useCallback(async () => {
-    // const { data, error } = await supabase.from('${id}_items').select('…').eq('household_id', householdId)
-    await Promise.resolve(householdId)
-    setError(null)
+  const fetchAll = useCallback(async () => {
+    // const { data, error } = await supabase.from('${id}_items').select('id, name').eq('household_id', householdId)
+    const { data, error } = await Promise.resolve({ data: [] as ${Name}Item[], error: null as { message: string } | null })
+    setFailed(!!error)
+    if (error) {
+      console.warn('Could not load ${id}', error) // what is shown (and kept) stays as it was
+      return
+    }
+    setItems(data)
     setLoaded(true)
-  }, [householdId])
+  }, [setItems])
 
-  useEffect(() => {
-    // Async fetch: state is only set after the network call resolves.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load()
-  }, [load])
+  useRefetchOn(fetchAll, { mount: true, resume: true, refresh: true })
 
-  return { loaded, error, reload: load }
+  return { items, loaded, failed, reload: fetchAll }
 }
 `,
   [`${dir}/${id}.ts`]: `/** Pure logic for the ${id} module goes here (no React, no Supabase); add a ${id}.test.ts once it has rules worth guarding. */

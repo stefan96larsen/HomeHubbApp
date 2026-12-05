@@ -62,6 +62,8 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
 6. **Template, guardrails, docs**: `new:module` generates the new pattern; `check-architecture.mjs` refuses
    `visibilitychange`, `localStorage` and `supabase.channel` in modules (use the core parts); ARCHITECTURE.md data
    patterns updated; finished plans archived (mascot rules move to UI-GUIDE.md).
+   ✅ Template and guardrails (`new:module` makes a hook on `useCachedState` + `useRefetchOn`; rule 5 in
+   `check-architecture.mjs`; ARCHITECTURE.md → Data patterns).
 7. **(Optional) generated database types** (`createClient<Database>`), stamped with the last migration number so
    `check-migrations.mjs` can tell when they are stale. jsonb columns and RPC arguments keep their domain types.
 
