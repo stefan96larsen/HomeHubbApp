@@ -39,12 +39,22 @@ export function isKept(key: string): boolean {
 /**
  * State kept on the phone under `key`: starts from the kept copy (else `fallback`) and is saved again on every change
  * while `keep` is true (pass false until the server has answered, so an empty start never overwrites a good copy).
- * The kept copy is read once: a page whose key changes must remount (pages are keyed by household in App.tsx).
+ * `read` fixes up a kept copy (e.g. fields an older app version didn't keep); `write` trims what is kept. Both must
+ * be stable (module-level functions). The kept copy is read once: a page whose key changes must remount (pages are
+ * keyed by household in App.tsx).
  */
-export function useCachedState<T>(key: string, fallback: T, { keep = true }: { keep?: boolean } = {}) {
-  const [value, setValue] = useState<T>(() => load(key, fallback))
+export function useCachedState<T>(
+  key: string,
+  fallback: T,
+  { keep = true, read, write }: { keep?: boolean; read?: (kept: T) => T; write?: (value: T) => unknown } = {},
+) {
+  const [value, setValue] = useState<T>(() => {
+    const kept = load<T | null>(key, null)
+    if (kept === null) return fallback
+    return read ? read(kept) : kept
+  })
   useEffect(() => {
-    if (keep) save(key, value)
-  }, [key, value, keep])
+    if (keep) save(key, write ? write(value) : value)
+  }, [key, value, keep, write])
   return [value, setValue] as const
 }

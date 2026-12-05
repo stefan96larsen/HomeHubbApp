@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { SUPABASE_PUBLISHABLE_KEY } from '../../core/config'
-import { load, save } from '../../core/storage'
+import { isKept, useCachedState } from '../../core/storage'
 import { dataUrlToBlob, shrinkToBlob } from '../../core/image'
-import { onRefresh } from '../../core/refresh'
+import { useRefetchOn } from '../../core/refresh'
 import { usePageShown } from '../../ui'
 import { supabase } from '../../core/supabase'
 import type { Category, Store } from '../../core/types'
@@ -24,37 +24,31 @@ const CARD_GONE = 'Kortet er slettet på en anden telefon.'
  * shown at once, and undone by a refetch if the server refuses it.
  */
 export function useSpending(householdId: string) {
-  // Receipts cached by an older app version have no photo_paths yet.
-  const [receipts, setReceipts] = useState<SpendingReceipt[]>(() =>
-    load<SpendingReceipt[]>(`receipts:${householdId}`, []).map((r) => ({
-      ...r,
-      photo_paths: r.photo_paths ?? [],
-      card_id: r.card_id ?? null,
-    })),
-  )
-  const [cards, setCards] = useState<PaymentCard[]>(() => load(`spending-cards:${householdId}`, []))
-  const [categories, setCategories] = useState<Category[]>(() => load(`spending-categories:${householdId}`, []))
-  const [stores, setStores] = useState<Store[]>(() => load(`spending-stores:${householdId}`, []))
-  const [loaded, setLoaded] = useState(() => load<SpendingReceipt[] | null>(`receipts:${householdId}`, null) !== null)
+  // The offline copy keeps about 13 months without the raw printed text: years of receipts would
+  // otherwise fill Safari's ~5 MB localStorage and stop the shopping list's own copy from saving.
+  const [receipts, setReceipts] = useCachedState<SpendingReceipt[]>(`receipts:${householdId}`, [], {
+    read: withDefaults,
+    write: forCache,
+  })
+  const [categories, setCategories] = useCachedState<Category[]>(`spending-categories:${householdId}`, [])
+  const [stores, setStores] = useCachedState<Store[]>(`spending-stores:${householdId}`, [])
+  const [cards, setCards] = useCachedState<PaymentCard[]>(`spending-cards:${householdId}`, [])
+  const [loaded, setLoaded] = useState(() => isKept(`receipts:${householdId}`))
   /**
    * Receipts before this day may be missing (null = none are): the offline copy keeps only the last
    * CACHE_DAYS, and the database answer stops at 2,000 receipts. Comparisons that reach further back
    * than this must not be shown.
    */
   const [historyFrom, setHistoryFrom] = useState<string | null>(() => cacheSince())
-
-  // The offline copy keeps about 13 months without the raw printed text: years of receipts would
-  // otherwise fill Safari's ~5 MB localStorage and stop the shopping list's own copy from saving.
-  useEffect(() => save(`receipts:${householdId}`, forCache(receipts)), [householdId, receipts])
   /** Bumped by every change made on this phone; a load that started before one is outdated. */
   const changeSeqRef = useRef(0)
-  const local = useCallback((apply: (list: SpendingReceipt[]) => SpendingReceipt[]) => {
-    changeSeqRef.current += 1
-    setReceipts(apply)
-  }, [])
-  useEffect(() => save(`spending-categories:${householdId}`, categories), [householdId, categories])
-  useEffect(() => save(`spending-stores:${householdId}`, stores), [householdId, stores])
-  useEffect(() => save(`spending-cards:${householdId}`, cards), [householdId, cards])
+  const local = useCallback(
+    (apply: (list: SpendingReceipt[]) => SpendingReceipt[]) => {
+      changeSeqRef.current += 1
+      setReceipts(apply)
+    },
+    [setReceipts],
+  )
 
   /**
    * Photos are kept 30 days. Once per app start, whoever opens Forbrug sweeps the household's
@@ -160,22 +154,9 @@ export function useSpending(householdId: string) {
     if (!c.error) setCategories(c.data)
     if (!s.error) setStores(s.data)
     if (!k.error) setCards(k.data)
-  }, [householdId, sweepPhotos])
+  }, [householdId, sweepPhotos, setReceipts, setCategories, setStores, setCards])
 
-  useEffect(() => {
-    // Async fetch: state is only set after the network call resolves.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void fetchAll()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void fetchAll()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    const offRefresh = onRefresh(fetchAll) // pull down to refresh
-    return () => {
-      offRefresh()
-      document.removeEventListener('visibilitychange', onVisible)
-    }
-  }, [fetchAll])
+  useRefetchOn(fetchAll, { mount: true, resume: true, refresh: true })
   // No realtime here: coming back to Forbrug (it stays mounted between swipes) reads it again.
   usePageShown(() => void fetchAll())
 
@@ -367,7 +348,7 @@ export function useSpending(householdId: string) {
       const settled = await settle(error)
       return error?.code === 'P0002' && navigator.onLine ? CARD_GONE : settled
     },
-    [householdId, settle],
+    [householdId, settle, setCards],
   )
 
   /** A new card. `saved` tells whether the card itself was stored, even if making it the default failed. */
@@ -389,7 +370,7 @@ export function useSpending(householdId: string) {
       }
       return { saved: true, error: makeDefault ? await setDefaultCard(card.id) : null }
     },
-    [householdId, cards, settle, setDefaultCard],
+    [householdId, cards, settle, setDefaultCard, setCards],
   )
 
   const renameCard = useCallback(
@@ -403,7 +384,7 @@ export function useSpending(householdId: string) {
       }
       return null
     },
-    [settle, fetchAll],
+    [settle, fetchAll, setCards],
   )
 
   /** Deletes a card; its receipts stay and simply lose the card (the database clears card_id). */
@@ -414,7 +395,7 @@ export function useSpending(householdId: string) {
       const { error } = await supabase.from('payment_cards').delete().eq('id', id)
       return settle(error)
     },
-    [settle, local],
+    [settle, local, setCards],
   )
 
   return {
@@ -448,6 +429,11 @@ const CACHE_DAYS = 400
 const RECEIPT_LIMIT = 2000
 
 const cacheSince = () => new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString().slice(0, 10)
+
+/** Receipts kept by an older app version have no photo_paths or card_id yet. */
+function withDefaults(receipts: SpendingReceipt[]): SpendingReceipt[] {
+  return receipts.map((r) => ({ ...r, photo_paths: r.photo_paths ?? [], card_id: r.card_id ?? null }))
+}
 
 /** What the offline copy keeps: recent receipts, without the raw printed text. */
 function forCache(receipts: SpendingReceipt[]): SpendingReceipt[] {
