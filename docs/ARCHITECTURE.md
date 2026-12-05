@@ -34,14 +34,15 @@ Code two modules both need goes into `src/core` (logic) or `src/ui` (visuals).
 
 A module is a folder `src/modules/<id>/` with:
 
-| File                       | Purpose                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------- |
-| `index.ts`                 | **The only public file.** Exports `<id>Module: HubModule` (`id` = folder name).          |
-| `<Name>Page.tsx`           | The main screen, receives `{ householdId }`.                                             |
-| `<Name>Settings.tsx` (opt) | Cards shown on the Settings screen (`HubModule.Settings`).                               |
-| `use<Thing>.ts`            | **All data access** (Supabase, realtime, offline cache). Components never call Supabase. |
-| `<logic>.ts`               | Pure functions (no React/Supabase); tested where a bug would be silent or costly.        |
-| `<id>.css`                 | Styles; **every class starts with `.<id>-`**, colours only via tokens.                   |
+| File                       | Purpose                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`                 | **The only public file.** Exports `<id>Module: HubModule` (`id` = folder name).                                     |
+| (opt) more pages           | Two pages over the same data (Økonomi: Fælles, Mig) stay one module: export another `HubModule` with `id` `<id>-…`. |
+| `<Name>Page.tsx`           | The main screen, receives `{ householdId }`.                                                                        |
+| `<Name>Settings.tsx` (opt) | Cards shown on the Settings screen (`HubModule.Settings`).                                                          |
+| `use<Thing>.ts`            | **All data access** (Supabase, realtime, offline cache). Components never call Supabase.                            |
+| `<logic>.ts`               | Pure functions (no React/Supabase); tested where a bug would be silent or costly.                                   |
+| `<id>.css`                 | Styles; **every class starts with `.<id>-`**, colours only via tokens.                                              |
 
 Register it in `src/app/modules.ts`. Easiest: `npm run new:module -- <id> "<Title>"` generates all of the above, already passing every check.
 

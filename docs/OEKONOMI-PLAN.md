@@ -32,7 +32,8 @@ earn its place. One phase per PR, same review loop as `HOMIE-PLAN.md`.
 3. ✅ **Økonomi: Fælles** (M) — the area tile, the Fælles page (what is left this month, enkeltudgifter, næste regninger),
    the add sheet (Én gang / Fast, Fælles / Kun mig). Rename the shopping page "Indkøb" → "Liste" (the area is Indkøb).
    Move `parseKr`/`formatKr` from Forbrug to `src/core` so both use them.
-4. **Økonomi: Mig** (S) — personal page: salary − til fælleskontoen − own posts.
+4. ✅ **Økonomi: Mig** (S, no migration) — personal page: salary − til fælleskontoen − own posts. The add sheet picks the
+   account (Fælleskonto / Min konto; fixed once saved), starting on the page it was opened from.
 5. **Økonomi: Regninger** (M) — all fixed posts by category, the year chart (C), edit a post; aconto: "Kun denne gang" /
    "Fra nu af", årsopgørelse as a one-off.
 
