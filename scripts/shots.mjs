@@ -3,7 +3,7 @@
 // scripts/shots/fixtures.mjs), in dark and light, online, offline and while loading. Nothing reaches the network.
 //
 //   npm run shots                       → .shots/current/*.png
-//   npm run shots -- --compare main     → also builds `main` in a temporary worktree, shoots it into .shots/base,
+//   npm run shots -- --compare origin/main → also builds origin/main (git fetch first) in a temporary worktree, shoots it into .shots/base,
 //                                         and lists every screen that differs (diff images in .shots/diff). Exit 1 on a difference, 2 if the harness fails.
 //   npm run shots -- --only liste       → only screens whose name contains "liste"
 //   npm run shots -- --scale 2          → sharper pictures (for people to look at)
@@ -40,7 +40,7 @@ const opt = (name, fallback = null) => {
 const OUT = resolve(ROOT, opt('out', '.shots'))
 const COMPARE = opt('compare')
 if (args.includes('--compare') && (!COMPARE || COMPARE.startsWith('--'))) {
-  console.error('✗ --compare needs a git ref, e.g. --compare main')
+  console.error('✗ --compare needs a git ref, e.g. --compare origin/main')
   process.exit(2)
 }
 const ONLY = opt('only')
@@ -304,7 +304,7 @@ async function shoot(browser, appUrl, outDir) {
     if (shot.mode === 'offline') await context.setOffline(true)
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(SETTLE_MS[shot.mode])
-    await page.screenshot({ path: join(outDir, shot.file), animations: 'disabled', caret: 'hide' })
+    await page.screenshot({ path: join(outDir, shot.file), fullPage: true, animations: 'disabled', caret: 'hide' })
     if (errors.length) console.warn(`  ! ${shot.file}: ${errors.join(' | ')}`)
     await context.close()
   }

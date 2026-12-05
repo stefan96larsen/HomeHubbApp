@@ -6,7 +6,7 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
 
 ## Rules for every step
 
-- **No visible change.** `npm run shots -- --compare main` must report every screen identical. A difference is either
+- **No visible change.** `npm run shots -- --compare origin/main` (after `git fetch origin main`) must report every screen identical. A difference is either
   fixed or named in the PR and approved by the owner.
 - **Tests before moving code.** Behaviour that is about to move gets characterisation tests on today's code first.
 - **One hook per PR** when moving data hooks; Liste (the shopping list) last and alone.
