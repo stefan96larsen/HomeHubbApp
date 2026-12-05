@@ -44,10 +44,11 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    characterisation tests in `useEconomy.test.ts`). ✅ Forbrug (#61, `useSpending` and `useListKeys`, 10 tests in
    `useSpending.test.ts`; `useCachedState` got `read`/`write` for its trimmed copy and old receipts' defaults; the
    known bug below is pinned by a test and kept as it is). ✅ Madplan (`useMeals`, 9 tests in `useMeals.test.ts`; the
-   first user of `householdChannel` in `core/realtime.ts`; its dishes get `withRecipeDefaults` via `read`). Still to
-   do, each in its own PR before step 6's guardrail: Opgaver and Liste onto `householdChannel` (and Liste's replay of
-   live events into the pure `liveLog`), Liste last; first characterisation tests of their deletes (a row deleted
-   by id, ids from other families ignored), which no test covers yet.
+   first user of `householdChannel` in `core/realtime.ts`; its dishes get `withRecipeDefaults` via `read`). ✅ Opgaver (#62's parts:
+   `householdChannel`, `useCachedState` with `keep: loaded`, `useRefetchOn` for send-then-read; 5 more tests in
+   `useTodo.test.ts`: live changes, deletes by id and other families' ignored, the kept copy). Still to do before step
+   6's guardrail, in its own PR: Liste onto `householdChannel` (and its replay of live events into the pure `liveLog`),
+   with characterisation tests of its deletes first.
 5. **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
    as a fallback; `useStoreSettings` stays online-only), the shared "is it already on the list" lookup for
    `addItem` and `addToList` (only the lookup: their patches differ), `capitalize` (no trim), `useOnResume`,

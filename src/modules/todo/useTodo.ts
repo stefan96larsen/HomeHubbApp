@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
-import { onRefresh } from '../../core/refresh'
+import { householdChannel } from '../../core/realtime'
+import { useRefetchOn } from '../../core/refresh'
 import { useOfflineQueue, type SendError } from '../../core/offlineQueue'
-import { load, save } from '../../core/storage'
+import { isKept, useCachedState } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import { applyTodoOps, cleanTodoName, cleanTodoNote, upsertTodo, type TodoItem, type TodoOp, type TodoPatch } from './todo'
 
@@ -33,16 +33,12 @@ async function send(op: TodoOp): Promise<SendError> {
 export function useTodo(householdId: string, userId: string | null) {
   const itemsKey = `todo:${householdId}`
   const queueKey = `todo-queue:${householdId}`
-  const [serverItems, setServerItems] = useState<TodoItem[]>(() => load(itemsKey, []))
-  const [loaded, setLoaded] = useState(() => load<TodoItem[] | null>(itemsKey, null) !== null)
+  const [loaded, setLoaded] = useState(() => isKept(itemsKey))
+  // The offline copy is kept only once a read has worked: an unread list must not look like an empty one.
+  const [serverItems, setServerItems] = useCachedState<TodoItem[]>(itemsKey, [], { keep: loaded })
   const [online, setOnline] = useState(() => navigator.onLine)
   /** Bumped by every change to the server copy (saved here or arriving live): a read that started before one is stale. */
   const changeSeq = useRef(0)
-
-  // The offline copy is kept only once a read has worked: an unread list must not look like an empty one.
-  useEffect(() => {
-    if (loaded) save(itemsKey, serverItems)
-  }, [itemsKey, serverItems, loaded])
 
   const fetchAll = useCallback(async (): Promise<void> => {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -60,7 +56,7 @@ export function useTodo(householdId: string, userId: string | null) {
       setLoaded(true)
       return
     }
-  }, [householdId])
+  }, [householdId, setServerItems])
 
   // The queue (core/offlineQueue): sent in order whenever there is signal; a refused change is counted in `dropped`.
   const { queue, flushing, dropped, enqueue, flush } = useOfflineQueue<TodoOp>(queueKey, {
@@ -81,44 +77,34 @@ export function useTodo(householdId: string, userId: string | null) {
       changeSeq.current += 1
       setServerItems(apply)
     }
-    const channel = supabase
-      .channel(`todo:${householdId}:${crypto.randomUUID()}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'todo_items', filter: `household_id=eq.${householdId}` }, (p) =>
-        live((list) => upsertTodo(list, p.new as TodoItem)),
-      )
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'todo_items', filter: `household_id=eq.${householdId}` }, (p) =>
-        live((list) => upsertTodo(list, p.new as TodoItem)),
-      )
-      // Realtime can't filter deletes (the old row carries only its id): ids from other families simply match nothing.
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'todo_items' }, (p) => {
-        const id = (p.old as { id?: string }).id
-        if (id) live((list) => list.filter((i) => i.id !== id))
-      })
-      .subscribe((status) => {
-        // After a reconnect events may have been missed: read everything again.
-        if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) void fetchAll()
-      })
+    const close = householdChannel(
+      'todo',
+      householdId,
+      {
+        todo_items: {
+          onChange: (change) => live((list) => upsertTodo(list, change.new as unknown as TodoItem)),
+          onDelete: (id) => live((list) => list.filter((i) => i.id !== id)),
+        },
+      },
+      () => void fetchAll(), // after a reconnect events may have been missed: read everything again
+    )
 
     const goOnline = () => {
       setOnline(true)
       void flush().then(() => fetchAll())
     }
     const goOffline = () => setOnline(false)
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void flush().then(() => fetchAll())
-    }
     window.addEventListener('online', goOnline)
     window.addEventListener('offline', goOffline)
-    document.addEventListener('visibilitychange', onVisible)
-    const offRefresh = onRefresh(() => flush().then(() => fetchAll()))
     return () => {
-      offRefresh()
-      void supabase.removeChannel(channel)
+      close()
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
-      document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [householdId, fetchAll, flush])
+  }, [householdId, fetchAll, flush, setServerItems])
+  // Back in the front or pulled down: send what is waiting, then read the list.
+  const sendThenRead = useCallback(() => flush().then(() => fetchAll()), [flush, fetchAll])
+  useRefetchOn(sendThenRead, { resume: true, refresh: true })
 
   const items = useMemo(() => applyTodoOps(serverItems, queue), [serverItems, queue])
 

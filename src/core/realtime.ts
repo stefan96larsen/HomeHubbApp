@@ -1,4 +1,4 @@
-import { REALTIME_SUBSCRIBE_STATES, type RealtimePostgresChangesPayload } from '@supabase/supabase-js'
+import { REALTIME_SUBSCRIBE_STATES, type RealtimePostgresInsertPayload, type RealtimePostgresUpdatePayload } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
 type Row = Record<string, unknown>
@@ -6,7 +6,7 @@ type Row = Record<string, unknown>
 /** What a page hears about one table. */
 export interface TableListener {
   /** A change to one of the family's rows (filtered by household). A delete never arrives here: see onDelete. */
-  onChange?: (change: RealtimePostgresChangesPayload<Row>) => void
+  onChange?: (change: RealtimePostgresInsertPayload<Row> | RealtimePostgresUpdatePayload<Row>) => void
   /**
    * A row deleted, by id. Realtime can't filter deletes by household (the old row carries only its id), so this hears
    * every delete in the table: ids from other families simply match nothing the page has.
@@ -27,7 +27,10 @@ export function householdChannel(
   const channel = supabase.channel(`${topic}:${householdId}:${crypto.randomUUID()}`)
   for (const [table, { onChange, onDelete }] of Object.entries(tables)) {
     if (onChange)
-      channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `household_id=eq.${householdId}` }, onChange)
+      channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `household_id=eq.${householdId}` }, (change) => {
+        // Never sent today (a filtered listener gets no deletes), but would be if a table got replica identity full.
+        if (change.eventType !== 'DELETE') onChange(change)
+      })
     if (onDelete)
       channel.on('postgres_changes', { event: 'DELETE', schema: 'public', table }, (change) => {
         const id = (change.old as { id?: string }).id

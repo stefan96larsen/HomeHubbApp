@@ -366,9 +366,9 @@ describe('useTodo: edges the shared engine must keep', () => {
 describe('useTodo: live changes and the kept copy (before the move onto core parts)', () => {
   it('listens to new and changed tasks of the family, and to every delete it cannot filter', () => {
     renderHook(() => useTodo(HH, ME))
-    expect(subscriptions().sort()).toEqual(
-      [`INSERT todo_items household_id=eq.${HH}`, `UPDATE todo_items household_id=eq.${HH}`, 'DELETE todo_items -'].sort(),
-    )
+    // One listener for every change of the family's tasks: a filtered listener never gets a delete, so it hears the
+    // same new and changed tasks as the separate INSERT and UPDATE listeners before core/realtime.ts.
+    expect(subscriptions().sort()).toEqual([`* todo_items household_id=eq.${HH}`, 'DELETE todo_items -'].sort())
   })
 
   it('shows a task added or changed on another phone, and drops one deleted there; a delete in another family changes nothing', async () => {
