@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { isoDay } from '../../core/dates'
-import { EVERY_MONTHS, type EconomyEvery, type EconomyItem, type EconomyKind } from '../../core/economy'
+import { EVERY_MONTHS, type EconomyEvery, type EconomyItem } from '../../core/economy'
 import { formatKr, krInput, parseKr } from '../../core/money'
-import type { Member } from '../../core/types'
 import { Button, Chips, Field, Segmented, Sheet, Toggle } from '../../ui'
 import type { EconomyDraft } from './useEconomy'
 
@@ -18,32 +17,42 @@ const EVERY_OPTIONS: { value: Regular; label: string }[] = [
 /** Expense categories: few and broad, so the overview stays readable. */
 const CATEGORIES = ['Bolig', 'Bil', 'Barn', 'El og varme', 'Mad', 'Forsikring', 'Abonnement', 'Fritid', 'Opsparing', 'Andet'] as const
 
-const NOBODY = 'nobody'
+/**
+ * What a post is. An overførsel (money a person moves to the joint account) is stored as a fælles income that names
+ * them (member_id): it counts on Fælles and is taken off their own account as "Til fælleskontoen", so it is never
+ * entered twice.
+ */
+type Mode = 'expense' | 'income' | 'transfer'
+
 /** The joint account in the account chips (a person's account is their user id). */
 const JOINT = 'joint'
 
 interface Props {
   /** The post to edit; none = a new one. */
   item?: EconomyItem
-  /** The adults: each has an account of their own and can pay into the joint account. */
-  adults: Member[]
   /** The accounts to pick from (Fælles first; id null = the joint account), as the page lists them. */
   accounts: { id: string | null; name: string }[]
   /** Which account a new post starts on (the one shown on the page): null = the joint account. */
   account: string | null
+  /** The person using the app: who a new overførsel is from unless their own account isn't the one shown. */
+  me: string
   /** `id` is the post's own (editing) or one made for this sheet (a new post), so a second tap can't save it twice. */
   onSave: (id: string, draft: EconomyDraft) => Promise<string | null>
   onDelete?: () => Promise<string | null>
   onClose: () => void
 }
 
-/** Add or edit a post on the joint account or an adult's own: an expense or an income, once or regular. */
-export function ItemSheet({ item, adults, accounts, account: startAccount, onSave, onDelete, onClose }: Props) {
+/** Add or edit a post: an expense, an income or an overførsel to the joint account, once or regular. */
+export function ItemSheet({ item, accounts, account: startAccount, me, onSave, onDelete, onClose }: Props) {
   const [id] = useState(() => item?.id ?? crypto.randomUUID())
   /** The account it is on (it can be moved later): JOINT or an adult's user id. */
   const [account, setAccount] = useState<string>((item ? item.owner_id : startAccount) ?? JOINT)
   const joint = account === JOINT
-  const [kind, setKind] = useState<EconomyKind>(item?.kind ?? 'expense')
+  const [mode, setMode] = useState<Mode>(item ? (item.owner_id === null && item.member_id ? 'transfer' : item.kind) : 'expense')
+  const kind = mode === 'expense' ? 'expense' : 'income'
+  const people = accounts.flatMap((a) => (a.id ? [{ value: a.id, label: a.name }] : []))
+  /** An overførsel's sender: by default the person whose account is shown, else you. */
+  const [from, setFrom] = useState<string>(item?.member_id ?? startAccount ?? me)
   const [regular, setRegular] = useState(item ? item.every !== 'once' : false)
   const [every, setEvery] = useState<Regular>(item && item.every !== 'once' ? item.every : 'month')
   const [amount, setAmount] = useState(item ? krInput(item.amount) : '')
@@ -51,7 +60,6 @@ export function ItemSheet({ item, adults, accounts, account: startAccount, onSav
   const [date, setDate] = useState(item?.start_on ?? isoDay(new Date()))
   const [varies, setVaries] = useState(item?.varies ?? false)
   const [category, setCategory] = useState<string | null>(item?.category ?? null)
-  const [payer, setPayer] = useState<string>(item?.member_id ?? NOBODY)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -66,7 +74,13 @@ export function ItemSheet({ item, adults, accounts, account: startAccount, onSav
   // Never later than this month: with no date to change, a future start would keep it out of the total for good.
   const kept = item && item.every !== 'once' ? item.start_on : thisMonthStart
   const startOn = regularIncome ? (kept < thisMonthStart ? kept : thisMonthStart) : date
-  const valid = ore !== null && ore > 0 && name.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(startOn)
+  const transfer = mode === 'transfer'
+  // An overførsel needs no name of its own ("Overførsel" when left empty).
+  const valid =
+    ore !== null &&
+    ore > 0 &&
+    (transfer ? people.some((p) => p.value === from) : name.trim().length > 0) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(startOn)
   const months = regular ? EVERY_MONTHS[every] : 1
   /** A one-off dated in another month counts in that month, not this one: say so before it seems to vanish. */
   const thisMonth = isoDay(new Date()).slice(0, 7)
@@ -77,17 +91,17 @@ export function ItemSheet({ item, adults, accounts, account: startAccount, onSav
     if (!valid || ore === null) return
     setBusy(true)
     const draft: EconomyDraft = {
-      owner_id: joint ? null : account,
+      owner_id: transfer || joint ? null : account,
       kind,
-      name: name.trim(),
+      name: name.trim() || 'Overførsel',
       amount: ore,
       every: regular ? every : 'once',
       start_on: startOn,
       // Aconto and Betalingsservice are bills; an income has no such switch.
       varies: regular && kind === 'expense' && varies,
       category: kind === 'expense' ? category : null,
-      // Only a joint income has someone who pays it in (an expense that was an income loses it).
-      member_id: joint && kind === 'income' && payer !== NOBODY ? payer : null,
+      // Only an overførsel names who sends it (anything that was one loses it).
+      member_id: transfer ? from : null,
     }
     const message = await onSave(id, draft)
     setBusy(false)
@@ -141,24 +155,35 @@ export function ItemSheet({ item, adults, accounts, account: startAccount, onSav
         }}
       >
         <Segmented
-          label="Udgift eller indtægt"
+          label="Slags post"
           options={[
             { value: 'expense', label: 'Udgift' },
             { value: 'income', label: 'Indtægt' },
+            { value: 'transfer', label: 'Overførsel' },
           ]}
-          value={kind}
-          onChange={setKind}
+          value={mode}
+          onChange={setMode}
         />
-        <div className="economy-form__group">
-          <span className="economy-form__label">Konto</span>
-          <Chips
-            label="Konto"
-            layout="wrap"
-            options={accounts.map((a) => ({ value: a.id ?? JOINT, label: a.name }))}
-            value={account}
-            onChange={setAccount}
-          />
-        </div>
+        {transfer ? (
+          <>
+            <div className="economy-form__group">
+              <span className="economy-form__label">Fra hvis konto</span>
+              <Chips label="Fra hvis konto" layout="wrap" options={people} value={from} onChange={setFrom} />
+            </div>
+            <p className="economy-form__hint">Til fælleskontoen. Trækkes fra kontoen og lægges ind på Fælles.</p>
+          </>
+        ) : (
+          <div className="economy-form__group">
+            <span className="economy-form__label">Konto</span>
+            <Chips
+              label="Konto"
+              layout="wrap"
+              options={accounts.map((a) => ({ value: a.id ?? JOINT, label: a.name }))}
+              value={account}
+              onChange={setAccount}
+            />
+          </div>
+        )}
         <Segmented
           label="Hvor tit"
           options={[
@@ -177,8 +202,10 @@ export function ItemSheet({ item, adults, accounts, account: startAccount, onSav
           autoFocus={!item}
         />
         <Field
-          label="Hvad er det"
-          placeholder={kind === 'income' ? (joint ? 'Fx fra Papa' : 'Fx løn') : joint ? 'Fx husleje' : 'Fx mobil'}
+          label={transfer ? 'Navn (kan udelades)' : 'Hvad er det'}
+          placeholder={
+            transfer ? 'Overførsel' : kind === 'income' ? (joint ? 'Fx børnepenge' : 'Fx løn') : joint ? 'Fx husleje' : 'Fx mobil'
+          }
           value={name}
           maxLength={60}
           onChange={(e) => setName(e.target.value)}
@@ -187,9 +214,11 @@ export function ItemSheet({ item, adults, accounts, account: startAccount, onSav
         {regular && (
           <>
             <div className="economy-form__group">
-              <span className="economy-form__label">{kind === 'income' ? 'Udbetales hver' : 'Betales hver'}</span>
+              <span className="economy-form__label">
+                {transfer ? 'Overføres hver' : kind === 'income' ? 'Udbetales hver' : 'Betales hver'}
+              </span>
               <Chips
-                label={kind === 'income' ? 'Udbetales hver' : 'Betales hver'}
+                label={transfer ? 'Overføres hver' : kind === 'income' ? 'Udbetales hver' : 'Betales hver'}
                 layout="wrap"
                 options={EVERY_OPTIONS}
                 value={every}
@@ -220,7 +249,7 @@ export function ItemSheet({ item, adults, accounts, account: startAccount, onSav
           />
         )}
 
-        {kind === 'expense' ? (
+        {kind === 'expense' && (
           <div className="economy-form__group">
             <span className="economy-form__label">Kategori</span>
             <Chips
@@ -231,19 +260,6 @@ export function ItemSheet({ item, adults, accounts, account: startAccount, onSav
               onChange={(c) => setCategory(c === category ? null : c)}
             />
           </div>
-        ) : (
-          joint && (
-            <div className="economy-form__group">
-              <span className="economy-form__label">Hvem sætter ind</span>
-              <Chips
-                label="Hvem sætter ind"
-                layout="wrap"
-                options={[...adults.map((m) => ({ value: m.user_id, label: m.display_name })), { value: NOBODY, label: 'Ingen af os' }]}
-                value={payer}
-                onChange={setPayer}
-              />
-            </div>
-          )
         )}
         {error && (
           <p className="error small" role="alert">
