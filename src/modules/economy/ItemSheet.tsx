@@ -45,6 +45,11 @@ export function ItemSheet({ item, accounts, account: startAccount, onSave, onDel
     item?.to_account_id ?? accounts.find((a) => a.id !== (item?.account_id ?? startAccount))?.id ?? null,
   )
   const options = accounts.map((a) => ({ value: a.id, label: a.name }))
+  /** A new "from" that is the chosen "to" moves "to" to the first other account, so one stays picked. */
+  const pickFrom = (from: string) => {
+    setAccount(from)
+    if (to === from || to === null) setTo(accounts.find((a) => a.id !== from)?.id ?? null)
+  }
   const [regular, setRegular] = useState(item ? item.every !== 'once' : false)
   const [every, setEvery] = useState<Regular>(item && item.every !== 'once' ? item.every : 'month')
   const [amount, setAmount] = useState(item ? krInput(item.amount) : '')
@@ -60,8 +65,9 @@ export function ItemSheet({ item, accounts, account: startAccount, onSave, onDel
   /**
    * A regular income (salary on the last banking day, a quarterly benefit) needs no date: the overview counts it per
    * month and nothing uses its day. It counts from the month it was added in (an edited one keeps an earlier start of its own).
+   * A regular transfer keeps its date, so a savings transfer can start next month.
    */
-  const regularIncome = regular && mode !== 'expense'
+  const regularIncome = regular && mode === 'income'
   const thisMonthStart = `${isoDay(new Date()).slice(0, 7)}-01`
   // Never later than this month: with no date to change, a future start would keep it out of the total for good.
   const kept = item && item.every !== 'once' ? item.start_on : thisMonthStart
@@ -162,12 +168,16 @@ export function ItemSheet({ item, accounts, account: startAccount, onSave, onDel
           <>
             <div className="economy-form__group">
               <span className="economy-form__label">Fra</span>
-              <Chips label="Fra" layout="wrap" options={options} value={account} onChange={setAccount} />
+              <Chips label="Fra" layout="wrap" options={options} value={account} onChange={pickFrom} />
             </div>
-            <div className="economy-form__group">
-              <span className="economy-form__label">Til</span>
-              <Chips label="Til" layout="wrap" options={options.filter((o) => o.value !== account)} value={to} onChange={setTo} />
-            </div>
+            {accounts.length > 1 ? (
+              <div className="economy-form__group">
+                <span className="economy-form__label">Til</span>
+                <Chips label="Til" layout="wrap" options={options.filter((o) => o.value !== account)} value={to} onChange={setTo} />
+              </div>
+            ) : (
+              <p className="economy-form__hint">Opret en konto mere under Oversigt for at overføre mellem dem.</p>
+            )}
           </>
         ) : (
           <div className="economy-form__group">
@@ -220,7 +230,12 @@ export function ItemSheet({ item, accounts, account: startAccount, onSave, onDel
           </>
         )}
         {!regularIncome && (
-          <Field label={regular ? 'Første betaling' : 'Dato'} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <Field
+            label={regular ? (transfer ? 'Første overførsel' : 'Første betaling') : 'Dato'}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
         )}
         {otherMonth && (
           <p className="economy-form__hint">
