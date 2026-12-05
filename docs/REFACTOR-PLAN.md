@@ -29,7 +29,7 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    a realtime reconnect reads again. Each was checked by breaking the code
    on purpose. Hooks are tested with `src/test/fakeSupabase.ts` (a fake client: records every query, holds answers
    back, plays realtime events) in a `happy-dom` test environment.
-3. ✅ **`createOfflineQueue`** (`core/offlineQueue.ts`: the engine without React, plus the `useOfflineQueue` hook) ✅ Opgaver (#58) and Liste moved with options for the real differences: flush with an empty queue
+3. ✅ **`createOfflineQueue`** (`core/offlineQueue.ts`: the engine without React, plus the `useOfflineQueue` hook; Opgaver moved in #58, Liste next to it) with options for the real differences: flush with an empty queue
    (Liste re-reads and shows "Gemmer…", Opgaver doesn't), `getSession()` only when something is queued or always,
    `repair(op, error)` (Liste's 23503 retry without the missing category/store), thrown errors caught. **Intended
    change, named in the PR:** today a thrown error in Liste's send (rare: supabase-js returns network errors) rejects the
