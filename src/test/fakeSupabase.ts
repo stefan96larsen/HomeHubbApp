@@ -178,3 +178,8 @@ export function setOnline(online: boolean, fire = true) {
 
 /** A network failure as supabase-js reports it (retried later by isRetryable). */
 export const NETWORK: Reply = { error: { message: 'TypeError: Failed to fetch' } }
+
+/** The app comes back to the front (iOS froze it in the background). */
+export function resume() {
+  document.dispatchEvent(new Event('visibilitychange'))
+}

@@ -12,7 +12,9 @@ import {
   emit,
   fakeClient,
   getSessionCalls,
+  reconnect,
   resetFake,
+  resume,
   setOnline,
   writes,
   type Call,
@@ -269,5 +271,78 @@ describe('useShopping offline queue', () => {
     reads[1]?.resolve({ data: [cheese] })
     await settle()
     expect(result.current.items.map((i) => i.name)).toEqual(['Ost'])
+  })
+})
+
+describe('useShopping: edges the shared engine must keep', () => {
+  it('a send still on its way when the page closes schedules nothing after it fails', async () => {
+    const held = deferred()
+    resetFake((c) => (isWrite(c) ? held.promise : {}))
+    const { result, unmount } = await mount()
+    act(() => void result.current.addItem({ name: 'a', category_id: null }))
+    await settle()
+    expect(writes()).toHaveLength(1)
+    const before = calls().length
+    unmount()
+    held.resolve(NETWORK)
+    await wait(120_000)
+    expect(calls()).toHaveLength(before)
+  })
+
+  it('a saved change goes into the shown list at once, before the list is read again', async () => {
+    let held: ReturnType<typeof deferred> | null = null
+    resetFake((c) => (c.table === 'shopping_items' && !isWrite(c) && held ? held.promise : {}))
+    const { result } = await mount()
+    held = deferred()
+    act(() => void result.current.addItem({ name: 'a', category_id: null }))
+    await settle()
+    expect(writes()).toHaveLength(1)
+    // Sent and out of the queue, the read after it still on its way: the item must not vanish meanwhile.
+    expect(JSON.parse(localStorage.getItem(`homehubb:queue:${HH}`)!)).toEqual([])
+    expect(result.current.pendingCount).toBe(0)
+    expect(result.current.items.map((i) => i.name)).toEqual(['A'])
+  })
+
+  it('coming back to the front sends what is queued first, then reads the list', async () => {
+    setOnline(false, false)
+    const { result } = await mount()
+    act(() => void result.current.addItem({ name: 'a', category_id: null }))
+    await settle()
+    setOnline(true, false)
+    const before = calls().length
+    act(() => resume())
+    await settle()
+    const after = calls().slice(before)
+    expect(after[0]).toMatchObject({ action: 'upsert', table: 'shopping_items' })
+    expect(after.slice(1).every((c) => c.action === 'select')).toBe(true)
+    expect(after.filter((c) => c.table === 'shopping_items')).toHaveLength(3) // write, the run's read, the resume's read
+  })
+
+  it('reads everything again when realtime reconnects', async () => {
+    await mount()
+    const before = calls().length
+    act(() => reconnect())
+    await settle()
+    expect(
+      calls()
+        .slice(before)
+        .map((c) => c.table)
+        .sort(),
+    ).toEqual([...TABLES].sort())
+  })
+
+  it('reads everything again when another phone changes a category, store, favourite or default amount', async () => {
+    await mount()
+    for (const table of ['categories', 'stores', 'favorites', 'item_defaults']) {
+      const before = calls().length
+      act(() => emit(table, 'UPDATE', { new: {} }))
+      await settle()
+      expect(
+        calls()
+          .slice(before)
+          .map((c) => c.table)
+          .sort(),
+      ).toEqual([...TABLES].sort())
+    }
   })
 })

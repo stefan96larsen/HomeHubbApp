@@ -11,7 +11,9 @@ import {
   emit,
   fakeClient,
   getSessionCalls,
+  reconnect,
   resetFake,
+  resume,
   setOnline,
   writes,
   type Call,
@@ -262,5 +264,94 @@ describe('useTodo offline queue', () => {
     await settle()
     expect(result.current.items.map((i) => i.name)).toEqual(['Ny'])
     expect(calls().filter((c) => c.table === 'todo_items' && c.action === 'select')).toHaveLength(2)
+  })
+})
+
+describe('useTodo: edges the shared engine must keep', () => {
+  it('a send still on its way when the page closes schedules nothing after it fails', async () => {
+    const held = deferred()
+    resetFake((c) => (isWrite(c) ? held.promise : {}))
+    const { result, unmount } = await mount()
+    act(() => void result.current.add('a'))
+    await settle()
+    expect(writes()).toHaveLength(1)
+    const before = calls().length
+    unmount()
+    held.resolve(NETWORK)
+    await wait(120_000)
+    expect(calls()).toHaveLength(before)
+  })
+
+  it('a saved change goes into the shown list at once, before the list is read again', async () => {
+    let held: ReturnType<typeof deferred> | null = null
+    resetFake((c) => (!isWrite(c) && held ? held.promise : {}))
+    const { result } = await mount()
+    held = deferred()
+    act(() => void result.current.add('a'))
+    await settle()
+    expect(writes()).toHaveLength(1)
+    // Sent and out of the queue, the read after it still on its way: the task must not vanish meanwhile.
+    expect(JSON.parse(localStorage.getItem(`homehubb:todo-queue:${HH}`)!)).toEqual([])
+    expect(result.current.items.map((i) => i.name)).toEqual(['A'])
+  })
+
+  it('coming back to the front sends what is queued first, then reads the list', async () => {
+    setOnline(false, false)
+    const { result } = await mount()
+    act(() => void result.current.add('a'))
+    await settle()
+    setOnline(true, false)
+    const before = calls().length
+    act(() => resume())
+    await settle()
+    expect(
+      calls()
+        .slice(before)
+        .map((c) => c.action),
+    ).toEqual(['insert', 'select', 'select'])
+  })
+
+  it('reads the list again when realtime reconnects', async () => {
+    await mount()
+    const before = calls().length
+    act(() => reconnect())
+    await settle()
+    expect(calls().slice(before)).toMatchObject([{ table: 'todo_items', action: 'select' }])
+  })
+
+  it('reads at most three times while live changes keep arriving, then keeps what is shown', async () => {
+    const reads: ReturnType<typeof deferred>[] = []
+    resetFake((c) => {
+      if (isWrite(c)) return {}
+      const d = deferred()
+      reads.push(d)
+      return d.promise
+    })
+    const { result } = renderHook(() => useTodo(HH, ME))
+    await settle()
+    for (let n = 0; n < 3; n++) {
+      act(() => emit('todo_items', 'INSERT', { new: row(`t${n}`, `Ny ${n}`) }))
+      reads[n].resolve({ data: [] })
+      await settle()
+    }
+    expect(reads).toHaveLength(3)
+    expect(result.current.items.map((i) => i.name)).toEqual(['Ny 0', 'Ny 1', 'Ny 2'])
+  })
+
+  it('a thrown network error is retried like a returned one', async () => {
+    let ok = false
+    resetFake((c) => {
+      if (isWrite(c) && !ok) throw new TypeError('Load failed')
+      return {}
+    })
+    const { result } = await mount()
+    act(() => void result.current.add('a'))
+    await settle()
+    expect(result.current.pending).toBe(true)
+    expect(result.current.dropped).toBe(0)
+    ok = true
+    await wait(2000)
+    expect(writes()).toHaveLength(2)
+    expect(result.current.pending).toBe(false)
   })
 })
