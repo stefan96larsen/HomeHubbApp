@@ -211,10 +211,23 @@ const meals_plan = [
 ]
 const meals_staples = [{ household_id: HH, name_key: 'løg', at_home: true }]
 
+const account = (n, name, owner_id) => ({
+  id: id(990 + n),
+  household_id: HH,
+  name,
+  owner_id,
+  created_at: ago(60000 - n),
+  updated_at: ago(60000 - n),
+})
+const economy_accounts = [account(1, 'Fælles', null), account(2, 'Ida', ME), account(3, 'Jens', PARTNER)]
+const [SHARED, IDA, JENS] = economy_accounts.map((a) => a.id)
+
 let ecoN = 1000
 const eco = (kind, name, amount, every, start_on, extra = {}) => ({
   id: id(ecoN++),
   household_id: HH,
+  account_id: SHARED,
+  to_account_id: null,
   owner_id: null,
   member_id: null,
   kind,
@@ -231,15 +244,15 @@ const eco = (kind, name, amount, every, start_on, extra = {}) => ({
   ...extra,
 })
 const economy_items = [
-  eco('income', 'Til fælleskontoen', 1500000, 'month', '2025-01-25', { member_id: ME }),
-  eco('income', 'Til fælleskontoen', 1500000, 'month', '2025-01-25', { member_id: PARTNER }),
+  eco('transfer', 'Til fælleskontoen', 1500000, 'month', '2025-01-25', { account_id: IDA, to_account_id: SHARED }),
+  eco('transfer', 'Til fælleskontoen', 1500000, 'month', '2025-01-25', { account_id: JENS, to_account_id: SHARED }),
   eco('expense', 'Husleje', 1250000, 'month', '2025-01-01', { category: 'Bolig' }),
   eco('expense', 'El', 85000, 'month', '2025-01-15', { category: 'Bolig', varies: true }),
   eco('expense', 'Forsikringer', 420000, 'quarter', '2025-01-05', { category: 'Forsikring' }),
   eco('expense', 'Bilreparation', 380000, 'once', day(-6), { category: 'Transport' }),
-  eco('income', 'Løn', 3200000, 'month', '2025-01-31', { owner_id: ME }),
-  eco('expense', 'Mobil', 19900, 'month', '2025-01-10', { owner_id: ME, category: 'Abonnementer' }),
-  eco('income', 'Løn', 3000000, 'month', '2025-01-31', { owner_id: PARTNER }),
+  eco('income', 'Løn', 3200000, 'month', '2025-01-31', { account_id: IDA, owner_id: ME }),
+  eco('expense', 'Mobil', 19900, 'month', '2025-01-10', { account_id: IDA, owner_id: ME, category: 'Abonnementer' }),
+  eco('income', 'Løn', 3000000, 'month', '2025-01-31', { account_id: JENS, owner_id: PARTNER }),
 ]
 
 let todoN = 1100
@@ -281,6 +294,7 @@ export const TABLES = {
   meals_dishes,
   meals_plan,
   meals_staples,
+  economy_accounts,
   economy_items,
   todo_items,
 }
