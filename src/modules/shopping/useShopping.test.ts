@@ -102,6 +102,25 @@ describe('useShopping offline queue', () => {
     expect(result.current.syncState).toBe('synced')
   })
 
+  it('adding an item already on the list never adds it twice: it updates the open row, else puts a bought one back', async () => {
+    resetFake((c) =>
+      c.table === 'shopping_items' && c.action === 'select'
+        ? { data: [row('b1', 'Mælk', { checked: true }), row('o1', 'mælk'), row('o2', 'Mælk'), row('b2', 'Æg', { checked: true })] }
+        : {},
+    )
+    const { result } = await mount()
+    act(() => void result.current.addItem({ name: ' MÆLK ', quantity: '2', category_id: null }))
+    act(() => void result.current.addItem({ name: 'æg', category_id: null }))
+    await wait(10)
+    const sent = writes()
+    expect(sent.map((c) => [c.action, c.filters])).toEqual([
+      ['update', [['id', 'eq', 'o1']]],
+      ['update', [['id', 'eq', 'b2']]],
+    ])
+    expect(sent[0].payload).toEqual({ quantity: '2' })
+    expect(sent[1].payload).toMatchObject({ checked: false })
+  })
+
   it('backs off 2 s → 4 s → … → 30 s after a passing error, and starts at 2 s again after a success', async () => {
     let ok = false
     resetFake((c) => (isWrite(c) && !ok ? NETWORK : {}))

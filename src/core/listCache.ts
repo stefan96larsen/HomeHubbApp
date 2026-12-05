@@ -1,6 +1,8 @@
 import { nameKey } from './amount'
+import { findOnList } from './onList'
 import { load, save } from './storage'
 import { supabase } from './supabase'
+import { capitalize } from './text'
 
 /**
  * The shopping list's offline copy, shared so other modules that change the
@@ -52,14 +54,13 @@ export async function addToList(
     supabase.from('item_history').select('category_id').eq('household_id', householdId).eq('name_key', k).maybeSingle(),
   ])
   if (rows.error || history.error) return unreachable()
-  const same = (rows.data as { id: string; name: string; checked: boolean }[]).filter((i) => nameKey(i.name) === k)
-  if (same.some((i) => !i.checked)) {
+  const { open, bought } = findOnList(rows.data as { id: string; name: string; checked: boolean }[], trimmed)
+  if (open) {
     await refreshListCache(householdId)
     return 'on-list'
   }
   // Bought earlier and still under "Købt": put that row back, like Indkøb does (an update, never an upsert),
   // without the old amount (the suggestion has only a name).
-  const bought = same[0]
   const { error } = bought
     ? await supabase
         .from('shopping_items')
@@ -68,7 +69,7 @@ export async function addToList(
     : await supabase.from('shopping_items').insert({
         id: crypto.randomUUID(),
         household_id: householdId,
-        name: trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1),
+        name: capitalize(trimmed),
         category_id: history.data ? history.data.category_id : categoryId,
         added_by: userId,
       })

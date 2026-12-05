@@ -1,4 +1,5 @@
 import { parseDay } from '../../core/dates'
+import { capitalize } from '../../core/text'
 
 /** One task on the family's Opgaver list (table public.todo_items). */
 export interface TodoItem {
@@ -53,7 +54,7 @@ export function upsertTodo(list: TodoItem[], row: TodoItem): TodoItem[] {
 /** A task's name as it is saved: trimmed, first letter upper case, at most 120 characters (the table's limit). */
 export function cleanTodoName(raw: string): string {
   const trimmed = raw.trim().replace(/\s+/g, ' ').slice(0, 120).trim()
-  return trimmed ? trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1) : ''
+  return trimmed ? capitalize(trimmed) : ''
 }
 
 /** A description as it is saved: trimmed, at most 1000 characters (the table's limit); blank = none. */

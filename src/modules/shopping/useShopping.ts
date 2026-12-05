@@ -11,6 +11,8 @@ import { createLiveLog } from '../../core/liveLog'
 import { useRefetchOn } from '../../core/refresh'
 import { nextSortOrder, renumber, sortFavorites } from './favorites'
 import { applyOps, upsertById, withoutMissingRef, type Op } from './queue'
+import { findOnList } from '../../core/onList'
+import { capitalize } from '../../core/text'
 
 /**
  * Offline-first shopping list.
@@ -151,16 +153,15 @@ export function useShopping(householdId: string | null, userId: string | null) {
       if (!householdId || !userId) return null
       const trimmed = input.name.trim()
       if (!trimmed) return null
-      const name = trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1)
+      const name = capitalize(trimmed)
       const quantity = normaliseAmount(input.quantity)
       const note = input.note?.trim() || null
       const k = nameKey(name)
       const now = new Date().toISOString()
       // Look at the very latest state (server copy + every queued change, including
       // ones queued moments ago in this same tap), not the last render's.
-      const latest = applyOps(serverRef.current, current())
+      const { open: existing, bought } = findOnList(applyOps(serverRef.current, current()), name)
       // Same item already on the list (not bought)? Don't add a duplicate.
-      const existing = latest.find((i) => !i.checked && nameKey(i.name) === k)
       if (existing) {
         const patch: Partial<ShoppingItem> = {}
         if (quantity && quantity !== existing.quantity) patch.quantity = quantity
@@ -169,7 +170,6 @@ export function useShopping(householdId: string | null, userId: string | null) {
         return null
       }
       // Already bought earlier (still in "Bought")? Put it back on the list.
-      const bought = latest.find((i) => i.checked && nameKey(i.name) === k)
       if (bought) {
         enqueue({
           kind: 'update',
@@ -266,7 +266,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       if (!householdId) return null
       const trimmed = rawName.trim()
       if (!trimmed) return null
-      const name = trimmed.charAt(0).toLocaleUpperCase('da') + trimmed.slice(1)
+      const name = capitalize(trimmed)
       if (favorites.some((f) => f.name_key === nameKey(name))) return null
       const row: Favorite = {
         id: crypto.randomUUID(),

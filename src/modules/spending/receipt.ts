@@ -1,6 +1,7 @@
 import { addDays, isoDay } from '../../core/dates'
 import type { Category, Store } from '../../core/types'
 import type { DraftLine, ReadReceipt, SpendingReceipt } from './types'
+import { capitalize } from '../../core/text'
 
 /**
  * Turning what the AI read into clean receipt lines. The model is asked for the
@@ -25,7 +26,7 @@ const tidy = (text: string) => {
   const t = text.trim().replace(/\s+/g, ' ')
   if (!t) return ''
   const lower = t === t.toUpperCase() ? t.toLocaleLowerCase('da') : t
-  return lower.charAt(0).toLocaleUpperCase('da') + lower.slice(1)
+  return capitalize(lower)
 }
 
 export interface CleanReceipt {
