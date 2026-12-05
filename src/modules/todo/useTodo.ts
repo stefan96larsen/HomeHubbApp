@@ -1,30 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { onRefresh } from '../../core/refresh'
+import { useOfflineQueue, type SendError } from '../../core/offlineQueue'
 import { load, save } from '../../core/storage'
-import { isRetryable, supabase } from '../../core/supabase'
+import { supabase } from '../../core/supabase'
 import { applyTodoOps, cleanTodoName, cleanTodoNote, upsertTodo, type TodoItem, type TodoOp, type TodoPatch } from './todo'
 
 const COLUMNS = 'id, household_id, name, note, due_on, assignee_id, done, done_at, created_by, created_at, updated_at'
-/** After a passing error (weak signal, an expired login) the waiting changes are tried again this much later (first time). */
-const RETRY_MS = 2000
 
-type SendError = { code?: string; message?: string } | null
-
-/** Sends one waiting change; resolves with the server's error, if any (a thrown network error counts as one). */
+/** Sends one waiting change; resolves with the server's error, if any (the queue counts a thrown one as a network error). */
 async function send(op: TodoOp): Promise<SendError> {
-  try {
-    if (op.kind === 'insert') {
-      const { id, household_id, name, note = null, due_on = null, assignee_id = null, done, done_at } = op.item
-      const { error } = await supabase.from('todo_items').insert({ id, household_id, name, note, due_on, assignee_id, done, done_at })
-      // Sent before, but the answer got lost: the task is already saved (its id is made on this phone).
-      return error?.code === '23505' ? null : error
-    }
-    if (op.kind === 'update') return (await supabase.from('todo_items').update(op.patch).eq('id', op.id)).error
-    return (await supabase.from('todo_items').delete().in('id', op.ids)).error
-  } catch (e) {
-    return { message: e instanceof Error ? e.message : 'network' }
+  if (op.kind === 'insert') {
+    const { id, household_id, name, note = null, due_on = null, assignee_id = null, done, done_at } = op.item
+    const { error } = await supabase.from('todo_items').insert({ id, household_id, name, note, due_on, assignee_id, done, done_at })
+    // Sent before, but the answer got lost: the task is already saved (its id is made on this phone).
+    return error?.code === '23505' ? null : error
   }
+  if (op.kind === 'update') return (await supabase.from('todo_items').update(op.patch).eq('id', op.id)).error
+  return (await supabase.from('todo_items').delete().in('id', op.ids)).error
 }
 
 /**
@@ -41,20 +34,8 @@ export function useTodo(householdId: string, userId: string | null) {
   const itemsKey = `todo:${householdId}`
   const queueKey = `todo-queue:${householdId}`
   const [serverItems, setServerItems] = useState<TodoItem[]>(() => load(itemsKey, []))
-  const [queue, setQueue] = useState<TodoOp[]>(() => load(queueKey, []))
   const [loaded, setLoaded] = useState(() => load<TodoItem[] | null>(itemsKey, null) !== null)
   const [online, setOnline] = useState(() => navigator.onLine)
-  const [flushing, setFlushing] = useState(false)
-  /** Changes the server refused for good (not a network problem): the page tells the user. */
-  const [dropped, setDropped] = useState(0)
-
-  const queueRef = useRef(queue)
-  const aliveRef = useRef(true)
-  const flushingRef = useRef<Promise<void> | null>(null)
-  /** Retry after a passing error: backs off 2 s → 30 s, like Liste. */
-  const retryRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; delay: number }>({ timer: null, delay: RETRY_MS })
-  /** The latest flush(), for the retry timer (set once flush is made below). */
-  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve())
   /** Bumped by every change to the server copy (saved here or arriving live): a read that started before one is stale. */
   const changeSeq = useRef(0)
 
@@ -62,7 +43,6 @@ export function useTodo(householdId: string, userId: string | null) {
   useEffect(() => {
     if (loaded) save(itemsKey, serverItems)
   }, [itemsKey, serverItems, loaded])
-  useEffect(() => save(queueKey, queue), [queueKey, queue])
 
   const fetchAll = useCallback(async (): Promise<void> => {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -82,79 +62,19 @@ export function useTodo(householdId: string, userId: string | null) {
     }
   }, [householdId])
 
-  /** Sends the waiting changes in order (call flush(), which runs one at a time). */
-  const drain = useCallback(async () => {
-    setFlushing(true)
-    let waiting = false
-    try {
-      // After iOS has frozen the app the login may have expired: getSession() renews it first.
-      await supabase.auth.getSession()
-      // Changes made while the list is read again below join this same run (callers get this run's promise).
-      for (;;) {
-        while (queueRef.current.length > 0 && aliveRef.current) {
-          const op = queueRef.current[0]
-          const error = await send(op)
-          if (error && isRetryable(error)) {
-            waiting = true
-            break
-          }
-          if (error) {
-            console.warn('Dropped a task change the server refused:', error)
-            setDropped((n) => n + 1)
-          } else {
-            // Into the server copy in the same render as it leaves the queue, so the row never flickers back.
-            changeSeq.current += 1
-            setServerItems((list) => applyTodoOps(list, [op]))
-          }
-          const next = queueRef.current.slice(1)
-          queueRef.current = next
-          setQueue(next)
-        }
-        if (waiting || !aliveRef.current) break
-        await fetchAll()
-        if (queueRef.current.length === 0) break
-      }
-    } finally {
-      setFlushing(false)
-    }
-    const retry = retryRef.current
-    if (retry.timer) clearTimeout(retry.timer)
-    retry.timer = null
-    if (waiting && aliveRef.current) {
-      retry.timer = setTimeout(() => {
-        retry.timer = null
-        void flushRef.current()
-      }, retry.delay)
-      retry.delay = Math.min(retry.delay * 2, 30_000)
-    } else retry.delay = RETRY_MS
-  }, [fetchAll])
-
-  const flush = useCallback((): Promise<void> => {
-    if (flushingRef.current) return flushingRef.current
-    if (queueRef.current.length === 0 || !navigator.onLine) return Promise.resolve()
-    const run = drain().finally(() => {
-      flushingRef.current = null
-    })
-    flushingRef.current = run
-    return run
-  }, [drain])
-  useEffect(() => {
-    flushRef.current = flush
-  }, [flush])
-
-  const enqueue = useCallback(
-    (op: TodoOp) => {
-      const next = [...queueRef.current, op]
-      queueRef.current = next
-      setQueue(next)
-      void flush()
+  // The queue (core/offlineQueue): sent in order whenever there is signal; a refused change is counted in `dropped`.
+  const { queue, flushing, dropped, enqueue, flush } = useOfflineQueue<TodoOp>(queueKey, {
+    send,
+    onSaved: (op) => {
+      changeSeq.current += 1
+      setServerItems((list) => applyTodoOps(list, [op]))
     },
-    [flush],
-  )
+    onDropped: (_op, error) => console.warn('Dropped a task change the server refused:', error),
+    reread: fetchAll,
+    renewLogin: 'always',
+  })
 
   useEffect(() => {
-    const retry = retryRef.current
-    aliveRef.current = true
     void fetchAll().then(() => flush())
 
     const live = (apply: (list: TodoItem[]) => TodoItem[]) => {
@@ -192,14 +112,11 @@ export function useTodo(householdId: string, userId: string | null) {
     document.addEventListener('visibilitychange', onVisible)
     const offRefresh = onRefresh(() => flush().then(() => fetchAll()))
     return () => {
-      aliveRef.current = false
       offRefresh()
       void supabase.removeChannel(channel)
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
       document.removeEventListener('visibilitychange', onVisible)
-      if (retry.timer) clearTimeout(retry.timer)
-      retry.timer = null
     }
   }, [householdId, fetchAll, flush])
 

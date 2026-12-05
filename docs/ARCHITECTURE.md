@@ -14,6 +14,7 @@ src/
   modules/
     shopping/  one folder per feature
   main.tsx     entry point
+  test/        test support only (fakeSupabase: a fake client for hook tests); only *.test.ts may import it [CI]
 supabase/migrations/   numbered SQL migrations (never edit an applied one; add a new file)
 docs/          this file and the UI guide
 scripts/       guardrails and the module scaffold
@@ -49,7 +50,7 @@ Register it in `src/app/modules.ts`. Easiest: `npm run new:module -- <id> "<Titl
 ## Data patterns
 
 - **Hooks own data.** `use<Thing>(householdId)` loads, subscribes to realtime (`postgres_changes` filtered by `household_id`), and exposes actions. Every Supabase call is awaited or `void`ed and its `error` handled.
-- **Offline first where it matters in the store.** Keep a copy with `core/storage` (`load`/`save`), queue writes like `shopping/queue.ts` (client-generated ids, idempotent inserts, updates as `update`, never `upsert`).
+- **Offline first where it matters in the store.** Keep a copy with `core/storage` (`load`/`save`) and queue writes with `useOfflineQueue` (`core/offlineQueue.ts`: sent in order, retried with backoff, refused changes counted; client-generated ids, idempotent inserts, updates as `update`, never `upsert`). Opgaver (`useTodo.ts`) is the small example.
 - **Refetch on resume.** iOS freezes web apps in the background; refetch on `visibilitychange` and on realtime `SUBSCRIBED`.
 
 ## Database pattern [CI]
