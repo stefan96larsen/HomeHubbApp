@@ -19,32 +19,30 @@ const EVERY_OPTIONS: { value: Regular; label: string }[] = [
 const CATEGORIES = ['Bolig', 'Bil', 'Barn', 'El og varme', 'Mad', 'Forsikring', 'Abonnement', 'Fritid', 'Opsparing', 'Andet'] as const
 
 const NOBODY = 'nobody'
+/** The joint account in the account chips (a person's account is their user id). */
+const JOINT = 'joint'
 
 interface Props {
   /** The post to edit; none = a new one. */
   item?: EconomyItem
-  /** The adults, who can pay into the joint account. */
+  /** The adults: each has an account of their own and can pay into the joint account. */
   adults: Member[]
-  /** The person using the app: a post on "Min konto" is theirs alone. */
-  me: string
-  /** Which account a new post starts on: the page it was added from (Mig = your own). */
-  mine: boolean
+  /** The accounts to pick from (Fælles first; id null = the joint account), as the page lists them. */
+  accounts: { id: string | null; name: string }[]
+  /** Which account a new post starts on (the one shown on the page): null = the joint account. */
+  account: string | null
   /** `id` is the post's own (editing) or one made for this sheet (a new post), so a second tap can't save it twice. */
   onSave: (id: string, draft: EconomyDraft) => Promise<string | null>
   onDelete?: () => Promise<string | null>
   onClose: () => void
 }
 
-/** Add or edit a post on the joint account or your own: an expense or an income, once or regular. */
-export function ItemSheet({ item, adults, me, mine: startMine, onSave, onDelete, onClose }: Props) {
+/** Add or edit a post on the joint account or an adult's own: an expense or an income, once or regular. */
+export function ItemSheet({ item, adults, accounts, account: startAccount, onSave, onDelete, onClose }: Props) {
   const [id] = useState(() => item?.id ?? crypto.randomUUID())
-  /** Your own account (only you see it) or the joint one. Fixed once saved: the database never moves a post. */
-  const [mine, setMine] = useState(item ? item.owner_id !== null : startMine)
-  /**
-   * Gem was tapped once: the account is fixed from then on. The first save may have reached the database with its
-   * answer lost, and a second Gem saves over that row, which can't move to the other account.
-   */
-  const [tried, setTried] = useState(false)
+  /** The account it is on (it can be moved later): JOINT or an adult's user id. */
+  const [account, setAccount] = useState<string>((item ? item.owner_id : startAccount) ?? JOINT)
+  const joint = account === JOINT
   const [kind, setKind] = useState<EconomyKind>(item?.kind ?? 'expense')
   const [regular, setRegular] = useState(item ? item.every !== 'once' : false)
   const [every, setEvery] = useState<Regular>(item && item.every !== 'once' ? item.every : 'month')
@@ -78,9 +76,8 @@ export function ItemSheet({ item, adults, me, mine: startMine, onSave, onDelete,
   const save = async () => {
     if (!valid || ore === null) return
     setBusy(true)
-    setTried(true)
     const draft: EconomyDraft = {
-      owner_id: mine ? me : null,
+      owner_id: joint ? null : account,
       kind,
       name: name.trim(),
       amount: ore,
@@ -90,7 +87,7 @@ export function ItemSheet({ item, adults, me, mine: startMine, onSave, onDelete,
       varies: regular && kind === 'expense' && varies,
       category: kind === 'expense' ? category : null,
       // Only a joint income has someone who pays it in (an expense that was an income loses it).
-      member_id: !mine && kind === 'income' && payer !== NOBODY ? payer : null,
+      member_id: joint && kind === 'income' && payer !== NOBODY ? payer : null,
     }
     const message = await onSave(id, draft)
     setBusy(false)
@@ -152,20 +149,16 @@ export function ItemSheet({ item, adults, me, mine: startMine, onSave, onDelete,
           value={kind}
           onChange={setKind}
         />
-        {!item && !tried && (
-          <Segmented
+        <div className="economy-form__group">
+          <span className="economy-form__label">Konto</span>
+          <Chips
             label="Konto"
-            options={[
-              { value: 'joint', label: 'Fælleskonto' },
-              { value: 'mine', label: 'Min konto' },
-            ]}
-            value={mine ? 'mine' : 'joint'}
-            onChange={(v) => setMine(v === 'mine')}
+            layout="wrap"
+            options={accounts.map((a) => ({ value: a.id ?? JOINT, label: a.name }))}
+            value={account}
+            onChange={setAccount}
           />
-        )}
-        {!item && mine && (
-          <p className="economy-form__hint">{startMine ? 'Kun du kan se den.' : 'Kun du kan se den. Den står på siden Mig.'}</p>
-        )}
+        </div>
         <Segmented
           label="Hvor tit"
           options={[
@@ -185,7 +178,7 @@ export function ItemSheet({ item, adults, me, mine: startMine, onSave, onDelete,
         />
         <Field
           label="Hvad er det"
-          placeholder={kind === 'income' ? (mine ? 'Fx løn' : 'Fx fra Papa') : mine ? 'Fx mobil' : 'Fx husleje'}
+          placeholder={kind === 'income' ? (joint ? 'Fx fra Papa' : 'Fx løn') : joint ? 'Fx husleje' : 'Fx mobil'}
           value={name}
           maxLength={60}
           onChange={(e) => setName(e.target.value)}
@@ -239,7 +232,7 @@ export function ItemSheet({ item, adults, me, mine: startMine, onSave, onDelete,
             />
           </div>
         ) : (
-          !mine && (
+          joint && (
             <div className="economy-form__group">
               <span className="economy-form__label">Hvem sætter ind</span>
               <Chips

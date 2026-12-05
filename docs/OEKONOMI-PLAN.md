@@ -15,7 +15,8 @@ earn its place. One phase per PR, same review loop as `HOMIE-PLAN.md`.
   - Økonomi is for the adults. "Adult" = `members.role = 'admin'` (owner's go-ahead 4 Dec). A parent who is an
     ordinary member doesn't see Økonomi until an admin turns on "Admin" for them (Administrér familien).
   - **Fælles** posts: the adults of the household.
-  - **Personal** posts (Mig): only the person who made them. Sharing with the other adult is a later choice.
+  - **Personal** posts (an adult's own account): every adult sees and edits them, so one can write the other's bills
+    (owner, 5 Dec; migration 0029). Children see nothing.
 - **Money model:** each adult's salary is personal; what they pay into the joint account is a fælles income linked to
   them ("Fra Papa"), and their Mig page subtracts it as "Til fælleskontoen". So nothing is entered twice.
 - **One kind of post** for everything: income or expense, amount (øre), how often (once / month / quarter / half year /
@@ -32,9 +33,12 @@ earn its place. One phase per PR, same review loop as `HOMIE-PLAN.md`.
 3. ✅ **Økonomi: Fælles** (M) — the area tile, the Fælles page (what is left this month, enkeltudgifter, næste regninger),
    the add sheet (Én gang / Fast, Fælles / Kun mig). Rename the shopping page "Indkøb" → "Liste" (the area is Indkøb).
    Move `parseKr`/`formatKr` from Forbrug to `src/core` so both use them.
-4. ✅ **Økonomi: Mig** (S, no migration) — personal page: salary − til fælleskontoen − own posts. The add sheet picks the
-   account (Fælleskonto / Min konto; fixed once saved), starting on the page it was opened from.
+4. ✅ **Økonomi: Mig** (#51) — personal page: salary − til fælleskontoen − own posts; the add sheet picks the account.
+   ✅ **Konto og Oversigt** (migration `0029_economy_shared.sql`, applied 5 Dec; RLS checked as adult, member, another
+   family and anon) — the adults share every account. Page Konto: pick Fælles or an adult at the top, the summary
+   follows; the add sheet's Konto chips (Fælles + each adult) also move a post. Page Oversigt: every account's month
+   and what is left in all. Own accounts (opsparing …) only if missed in use.
 5. **Økonomi: Regninger** (M) — all fixed posts by category, the year chart (C), edit a post; aconto: "Kun denne gang" /
    "Fra nu af", årsopgørelse as a one-off.
 
-Later, only if missed in use: sharing Mig with the other adult, amount history per post.
+Later, only if missed in use: own accounts, amount history per post.

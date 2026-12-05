@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, jointMonth, paymentIn, perMonth, personalMonth, upcomingBills, type EconomyItem } from './economy'
+import { accountMonth, addMonths, jointMonth, paymentIn, perMonth, personalMonth, upcomingBills, type EconomyItem } from './economy'
 
 let n = 0
 const post = (p: Partial<EconomyItem>): EconomyItem => ({
@@ -145,5 +145,25 @@ describe('upcomingBills', () => {
     const p = post({ start_on: '2026-01-04' })
     expect(upcomingBills([p], '2026-12-04', 3).map((b) => b.day)).toEqual(['2026-12-04'])
     expect(upcomingBills([p], '2026-12-05', 3)).toEqual([])
+  })
+})
+
+describe('accountMonth', () => {
+  it('sums the joint account or one person, and the accounts add up to the family', () => {
+    const items = [
+      post({ owner_id: 'papa', kind: 'income', amount: 20_000_00 }),
+      post({ owner_id: 'papa', amount: 500_00 }),
+      post({ owner_id: 'mama', kind: 'income', amount: 18_000_00 }),
+      post({ kind: 'income', member_id: 'papa', amount: 10_000_00 }),
+      post({ kind: 'income', member_id: 'mama', amount: 9_000_00 }),
+      post({ amount: 12_000_00 }),
+    ]
+    const dec = ym(2026, 12)
+    expect(accountMonth(items, null, dec)).toMatchObject({ income: 19_000_00, fixed: 12_000_00, toJoint: 0, left: 7_000_00 })
+    expect(accountMonth(items, 'papa', dec)).toMatchObject({ income: 20_000_00, toJoint: 10_000_00, left: 9_500_00 })
+    expect(accountMonth(items, 'mama', dec).left).toBe(9_000_00)
+    // Money moved into the joint account is counted once: 38,000 earned − 12,500 spent.
+    const total = [null, 'papa', 'mama'].reduce((sum, who) => sum + accountMonth(items, who, dec).left, 0)
+    expect(total).toBe(25_500_00)
   })
 })

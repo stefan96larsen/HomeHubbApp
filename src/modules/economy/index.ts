@@ -1,19 +1,19 @@
 import type { HubModule } from '../../core/module'
-import { JointPage, MinePage } from './EconomyPage'
+import { AccountPage, OverviewPage } from './EconomyPage'
 import './economy.css'
 
-/** Økonomi → Fælles: the joint account's month (the adults only; see docs/OEKONOMI-PLAN.md). */
+/** Økonomi → Konto: one account at a time, Fælles or an adult's own (the adults only; see docs/OEKONOMI-PLAN.md). */
 export const economyModule: HubModule = {
   id: 'economy',
-  title: 'Fælles',
+  title: 'Konto',
   icon: 'wallet',
-  Page: JointPage,
+  Page: AccountPage,
 }
 
-/** Økonomi → Mig: your own account's month (only you see your posts), with what you pay into the joint account. */
-export const economyMineModule: HubModule = {
-  id: 'economy-mine',
-  title: 'Mig',
+/** Økonomi → Oversigt: every account's month side by side. */
+export const economyOverviewModule: HubModule = {
+  id: 'economy-overview',
+  title: 'Oversigt',
   icon: 'wallet',
-  Page: MinePage,
+  Page: OverviewPage,
 }
