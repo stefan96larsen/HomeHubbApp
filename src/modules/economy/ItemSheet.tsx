@@ -27,6 +27,8 @@ interface Props {
   item?: EconomyItem
   /** The adults: each has an account of their own and can pay into the joint account. */
   adults: Member[]
+  /** The accounts to pick from (Fælles first; id null = the joint account), as the page lists them. */
+  accounts: { id: string | null; name: string }[]
   /** Which account a new post starts on (the one shown on the page): null = the joint account. */
   account: string | null
   /** `id` is the post's own (editing) or one made for this sheet (a new post), so a second tap can't save it twice. */
@@ -35,18 +37,8 @@ interface Props {
   onClose: () => void
 }
 
-/**
- * The adults' accounts as chips. A post on the account of someone who is no longer an adult keeps its chip, so
- * opening it doesn't quietly move it.
- */
-function accountOptions(adults: Member[], current: string): { value: string; label: string }[] {
-  const options = adults.map((m) => ({ value: m.user_id, label: m.display_name }))
-  if (current !== JOINT && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Tidligere voksen' })
-  return options
-}
-
 /** Add or edit a post on the joint account or an adult's own: an expense or an income, once or regular. */
-export function ItemSheet({ item, adults, account: startAccount, onSave, onDelete, onClose }: Props) {
+export function ItemSheet({ item, adults, accounts, account: startAccount, onSave, onDelete, onClose }: Props) {
   const [id] = useState(() => item?.id ?? crypto.randomUUID())
   /** The account it is on (it can be moved later): JOINT or an adult's user id. */
   const [account, setAccount] = useState<string>((item ? item.owner_id : startAccount) ?? JOINT)
@@ -162,7 +154,7 @@ export function ItemSheet({ item, adults, account: startAccount, onSave, onDelet
           <Chips
             label="Konto"
             layout="wrap"
-            options={[{ value: JOINT, label: 'Fælles' }, ...accountOptions(adults, account)]}
+            options={accounts.map((a) => ({ value: a.id ?? JOINT, label: a.name }))}
             value={account}
             onChange={setAccount}
           />

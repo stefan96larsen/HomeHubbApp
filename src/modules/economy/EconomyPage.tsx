@@ -40,19 +40,27 @@ function regularText(it: EconomyItem, today: string): string {
 /** The joint account in the picker (a person's account is their user id). */
 const JOINT = 'joint'
 
+interface Account {
+  id: string | null
+  name: string
+  whose: string
+}
+
 /** "Mads" → "Mads'", "Mor" → "Mors" (Danish genitive). */
 const genitive = (name: string) => (/[sxz]$/i.test(name) ? `${name}'` : `${name}s`)
 
-/** The accounts the adults share: the joint one, then each adult's own. */
-function accounts(adults: Member[], me: string): { id: string | null; name: string; whose: string }[] {
-  return [
-    { id: null, name: 'Fælles', whose: 'fælleskontoen' },
-    ...adults.map((m) => ({
-      id: m.user_id,
-      name: m.display_name,
-      whose: m.user_id === me ? 'din konto' : `${genitive(m.display_name)} konto`,
-    })),
-  ]
+/**
+ * The accounts the adults share: the joint one, each adult's own, then the account of anyone who still has posts but is
+ * no longer an adult (their posts stay visible, movable and in the totals).
+ */
+function accounts(adults: Member[], members: Member[], items: EconomyItem[], me: string): Account[] {
+  const person = (id: string, name: string): Account => ({ id, name, whose: id === me ? 'din konto' : `${genitive(name)} konto` })
+  const list: Account[] = [{ id: null, name: 'Fælles', whose: 'fælleskontoen' }, ...adults.map((m) => person(m.user_id, m.display_name))]
+  for (const it of items) {
+    if (it.owner_id && !list.some((a) => a.id === it.owner_id))
+      list.push(person(it.owner_id, members.find((m) => m.user_id === it.owner_id)?.display_name ?? 'Tidligere voksen'))
+  }
+  return list
 }
 
 /**
@@ -71,7 +79,7 @@ export function AccountPage({ householdId }: ModuleProps) {
   const monthName = parseDay(today).toLocaleDateString('da-DK', { month: 'long' })
   const myId = me?.user_id ?? ''
   const adults = members.filter((m) => m.role === 'admin')
-  const list = accounts(adults, myId)
+  const list = accounts(adults, members, items, myId)
   // Someone who is no longer an adult: back to the joint account.
   const shown = list.find((a) => (a.id ?? JOINT) === picked) ?? list[0]
   const owner = shown.id
@@ -304,6 +312,7 @@ export function AccountPage({ householdId }: ModuleProps) {
         <ItemSheet
           item={sheet.item}
           adults={adults}
+          accounts={list}
           account={owner}
           onSave={(id, draft) => (sheet.item ? update(id, draft, sheet.item.updated_at) : add(id, draft))}
           onDelete={sheet.item ? () => remove(sheet.item!.id) : undefined}
@@ -326,7 +335,7 @@ export function OverviewPage({ householdId }: ModuleProps) {
   const ym = yearMonthOf(today)
   const monthName = parseDay(today).toLocaleDateString('da-DK', { month: 'long' })
   const adults = members.filter((m) => m.role === 'admin')
-  const rows = accounts(adults, me?.user_id ?? '').map((a) => ({ ...a, sum: accountMonth(items, a.id, ym) }))
+  const rows = accounts(adults, members, items, me?.user_id ?? '').map((a) => ({ ...a, sum: accountMonth(items, a.id, ym) }))
   const left = rows.reduce((total, r) => total + r.sum.left, 0)
 
   let body
