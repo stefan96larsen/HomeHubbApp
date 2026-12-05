@@ -43,9 +43,9 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    keeps exactly the triggers it has today. Økonomi, Forbrug, Madplan, one per PR. ✅ Økonomi (#60, 9
    characterisation tests in `useEconomy.test.ts`). ✅ Forbrug (#61, `useSpending` and `useListKeys`, 10 tests in
    `useSpending.test.ts`; `useCachedState` got `read`/`write` for its trimmed copy and old receipts' defaults; the
-   known bug below is pinned by a test and kept as it is). ✅ Madplan (`useMeals`, 9 tests in `useMeals.test.ts`; the
-   first user of `householdChannel` in `core/realtime.ts`; its dishes get `withRecipeDefaults` via `read`). ✅ Opgaver (#62's parts:
-   `householdChannel`, `useCachedState` with `keep: loaded`, `useRefetchOn` for send-then-read; 5 more tests in
+   known bug below is pinned by a test and kept as it is). ✅ Madplan (#62, `useMeals`, 9 tests in `useMeals.test.ts`; the
+   first user of `householdChannel` in `core/realtime.ts`; its dishes get `withRecipeDefaults` via `read`). ✅ Opgaver
+   (`householdChannel`, `useCachedState` with `keep: loaded`, `useRefetchOn` for send-then-read; 5 more tests in
    `useTodo.test.ts`: live changes, deletes by id and other families' ignored, the kept copy). Still to do before step
    6's guardrail, in its own PR: Liste onto `householdChannel` (and its replay of live events into the pure `liveLog`),
    with characterisation tests of its deletes first.
