@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { EconomyAccount, EconomyItem } from '../../core/economy'
-import { onRefresh } from '../../core/refresh'
-import { load, save } from '../../core/storage'
+import { useRefetchOn } from '../../core/refresh'
+import { isKept, useCachedState } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import { usePageShown } from '../../ui'
 
@@ -50,22 +50,15 @@ const OFFLINE = 'Kræver internet. Prøv igen, når du har forbindelse.'
  * No realtime: the page reads them again when it comes back on screen, on resume and on pull to refresh.
  */
 export function useEconomy(householdId: string) {
-  const cacheKey = `economy:${householdId}`
-  const [items, setItems] = useState<EconomyItem[]>(() => load(cacheKey, []))
+  const itemsKey = `economy:${householdId}`
   const accountsKey = `economy-accounts:${householdId}`
-  const [accounts, setAccounts] = useState<EconomyAccount[]>(() => load(accountsKey, []))
-  // Both cached (an app from before 0030 cached posts only: it shows "Henter…", not "no accounts", until the first load).
-  const [loaded, setLoaded] = useState(
-    () => load<EconomyItem[] | null>(cacheKey, null) !== null && load<EconomyAccount[] | null>(accountsKey, null) !== null,
-  )
+  // Both kept (an app from before 0030 kept posts only: it shows "Henter…", not "no accounts", until the first load).
+  const [loaded, setLoaded] = useState(() => isKept(itemsKey) && isKept(accountsKey))
+  // Only what the server has confirmed is kept for offline (never the empty start before the first load).
+  const [items, setItems] = useCachedState<EconomyItem[]>(itemsKey, [], { keep: loaded })
+  const [accounts, setAccounts] = useCachedState<EconomyAccount[]>(accountsKey, [], { keep: loaded })
   /** The last load failed (no signal): with nothing cached, the page says so instead of loading forever. */
   const [failed, setFailed] = useState(false)
-  // Only what the server has confirmed is kept for offline (never the empty start before the first load).
-  useEffect(() => {
-    if (!loaded) return
-    save(cacheKey, items)
-    save(accountsKey, accounts)
-  }, [cacheKey, items, accountsKey, accounts, loaded])
   /** Bumped by every change made on this phone; a load that started before one is outdated. */
   const changeSeq = useRef(0)
 
@@ -86,22 +79,9 @@ export function useEconomy(householdId: string) {
     setItems(posts.data)
     setAccounts(sortAccounts(accs.data))
     setLoaded(true)
-  }, [householdId])
+  }, [householdId, setItems, setAccounts])
 
-  useEffect(() => {
-    // Async fetch: state is only set after the network call resolves.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void fetchAll()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void fetchAll()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    const offRefresh = onRefresh(fetchAll)
-    return () => {
-      offRefresh()
-      document.removeEventListener('visibilitychange', onVisible)
-    }
-  }, [fetchAll])
+  useRefetchOn(fetchAll, { mount: true, resume: true, refresh: true })
   usePageShown(() => void fetchAll())
 
   /**
@@ -117,7 +97,7 @@ export function useEconomy(householdId: string) {
       void fetchAll()
       return null
     },
-    [fetchAll],
+    [fetchAll, setItems],
   )
 
   const GONE = 'Posten findes ikke længere. Den er måske slettet på en anden telefon.'
@@ -183,7 +163,7 @@ export function useEconomy(householdId: string) {
       void fetchAll()
       return null
     },
-    [fetchAll],
+    [fetchAll, setAccounts],
   )
 
   const updateAccount = useCallback(
