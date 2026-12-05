@@ -19,9 +19,14 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
 1. ✅ **Screenshot harness** — `npm run shots` (`scripts/shots.mjs`, made-up family in `scripts/shots/fixtures.mjs`):
    fake Supabase (REST, auth, realtime), frozen clock, seeded `Math.random`, dark + light, online / offline / loading;
    `--compare <ref>` builds the ref in a temporary worktree and diffs every screen.
-2. **Characterisation tests of the offline queues** (today's `useShopping` and `useTodo`): send order, backoff
-   2 → 4 → … → 30 s and its reset, nothing scheduled after unmount, one shared flush, a change queued during the
-   re-read joins the same run, refused changes counted and not applied.
+2. ✅ **Characterisation tests of the offline queues** (`useShopping.test.ts`, `useTodo.test.ts`, 10 each): send order,
+   one at a time, backoff 2 → 4 → … → 30 s and its reset, nothing scheduled after unmount, pull to refresh waits for
+   the run, a change queued during the re-read joins the same run, refused changes counted and not applied, offline
+   changes kept and sent on reconnect, and what differs (Liste: upsert-ignore-duplicates, 23503 retried without the
+   store, a sync run with an empty queue, live events replayed over an older read; Opgaver: 23505 = saved, the login
+   renewed on every run, a read repeated when a live event arrived during it). Each was checked by breaking the code
+   on purpose. Hooks are tested with `src/test/fakeSupabase.ts` (a fake client: records every query, holds answers
+   back, plays realtime events) in a `happy-dom` test environment.
 3. **`createOfflineQueue`** (core, no React) with options for the real differences: flush with an empty queue
    (Liste re-reads and shows "Gemmer…", Opgaver doesn't), `getSession()` only when something is queued or always,
    `repair(op, error)` (Liste's 23503 retry without the missing category/store), thrown errors caught.
