@@ -18,6 +18,14 @@ export function mondayOf(d: Date): Date {
   return addDays(d, -((d.getDay() + 6) % 7))
 }
 
+/**
+ * The week (its Monday, "YYYY-MM-DD") to show when the day moves on from `oldDay` to `newDay` with `shown` on screen:
+ * the new current week if the old current week was shown (e.g. Sunday into Monday), else `shown` as it is.
+ */
+export function weekOnNewDay(shown: string, oldDay: string, newDay: string): string {
+  return shown === isoDay(mondayOf(parseDay(oldDay))) ? isoDay(mondayOf(parseDay(newDay))) : shown
+}
+
 /** ISO 8601 week number (the one Danish calendars show). */
 export function isoWeek(d: Date): number {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { figureFor } from '../../core/figure'
+import { useOnResume } from '../../core/refresh'
 import type { Member, ShoppingItem } from '../../core/types'
 import { Avatar, MASCOT_NAMES } from '../../ui'
 import { whoIsShopping } from './shoppers'
@@ -48,11 +49,7 @@ export function ShoppersNow({
     setClock((c) => (c.items === items ? c : { now: Date.now(), items }))
   }, [items])
   // Back from the background, and when a tick ages out.
-  useEffect(() => {
-    const onVisible = () => document.visibilityState === 'visible' && setClock((c) => ({ ...c, now: Date.now() }))
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [])
+  useOnResume(() => setClock((c) => ({ ...c, now: Date.now() })))
   useEffect(() => {
     if (changesAt === null) return
     const t = window.setTimeout(() => setClock((c) => ({ ...c, now: Date.now() })), Math.max(0, changesAt - Date.now()) + 250)
