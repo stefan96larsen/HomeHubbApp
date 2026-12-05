@@ -1,7 +1,7 @@
 # Homie (technical name: homehubb) — agent brief
 
 Audience: agents only; there is no README. Read with `docs/ARCHITECTURE.md` (folders, layers, module contract, RLS
-template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Rebrand work: follow `docs/HOMIE-PLAN.md` phase by phase; several families: `docs/FAMILIES-PLAN.md`; Økonomi and the Hjem screen: `docs/OEKONOMI-PLAN.md`.
+template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Rebrand work: follow `docs/HOMIE-PLAN.md` phase by phase; several families: `docs/FAMILIES-PLAN.md`; Økonomi and the Hjem screen: `docs/OEKONOMI-PLAN.md`; the shared data layer refactor: `docs/REFACTOR-PLAN.md`.
 Details live in the code and `supabase/migrations/`; this file holds only decisions, invariants and facts the code
 doesn't show.
 
@@ -20,7 +20,7 @@ doesn't show.
 
 - **Owner (Stefan)** decides features and priorities. **Claude** designs, builds, reviews and **merges PRs itself**
   when CI + Cloudflare checks are green and review findings are addressed; `main` deploys automatically.
-- **Review loop:** before the PR, run `npm run check` + Playwright screenshots while one fresh review agent reads the diff
+- **Review loop:** before the PR, run `npm run check` + `npm run shots -- --compare main` (look at the changed screens) while one fresh review agent reads the diff
   against the guidelines below (real findings only, with a concrete failure scenario); fix in one batch. Open the PR →
   a second fresh review agent reads the whole PR diff once (Copilot reviews are off, owner 4 Dec) → fix in one commit,
   merge when green. Another round only after a large rework or a security/data-loss fix. Previously missed mediums on unchanged code: fix if quick, else follow-up.
@@ -146,8 +146,10 @@ doesn't show.
   `check-architecture.mjs`, build, `npm audit`, gitleaks. Copilot reviews are off (a review agent does it); `claude-code-review.yml` needs secret
   `CLAUDE_CODE_OAUTH_TOKEN` (missing → skipped). No branch protection on the free plan: always branch → PR → green → merge.
 - **Stack:** Node ≥ 22, Vite + React 19 + TypeScript 6, `vite-plugin-pwa`, supabase-js with Realtime.
-- **Local:** `npm run dev` (5173). Screenshot harness `/home/claude/scripts/shots.py <outdir>` against
-  `npx vite preview --port 4173` (outside the repo; may not exist in a new session).
+- **Local:** `npm run dev` (5173). Screenshots: `npm run shots` (`scripts/shots.mjs`: builds, serves, fakes Supabase with
+  the made-up family in `scripts/shots/fixtures.mjs`, frozen clock; output in `.shots/`, git-ignored); `-- --compare main`
+  also shoots `main` and lists every screen that differs. Needs Playwright + Chromium (pre-installed in cloud sessions);
+  not part of `npm run check`. A new screen or table: add it to `PAGES` / the fixtures.
 
 ## Open items
 
