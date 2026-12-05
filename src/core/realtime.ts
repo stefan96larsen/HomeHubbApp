@@ -9,7 +9,8 @@ export interface TableListener {
   onChange?: (change: RealtimePostgresInsertPayload<Row> | RealtimePostgresUpdatePayload<Row>) => void
   /**
    * A row deleted, by id. Realtime can't filter deletes by household (the old row carries only its id), so this hears
-   * every delete in the table: ids from other families simply match nothing the page has.
+   * every delete in the table: ids from other families simply match nothing the page has. Never set replica identity
+   * full on these tables: this listener would then receive other families' whole deleted rows.
    */
   onDelete?: (id: string) => void
 }
@@ -28,7 +29,7 @@ export function householdChannel(
   for (const [table, { onChange, onDelete }] of Object.entries(tables)) {
     if (onChange)
       channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `household_id=eq.${householdId}` }, (change) => {
-        // Never sent today (a filtered listener gets no deletes), but would be if a table got replica identity full.
+        // Never sent: a filtered listener gets no deletes (the tables keep the default replica identity).
         if (change.eventType !== 'DELETE') onChange(change)
       })
     if (onDelete)
