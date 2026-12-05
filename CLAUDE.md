@@ -36,7 +36,7 @@ doesn't show.
   `fetch-offers` is still deployed as a retired stub (no source in the repo).
 - **Tests only where they earn their keep:** parsing (utterances, amounts, receipts, recipes), money and period math,
   list/plan merging, the offline queue, privacy/URL filters, permission rules. Add a regression test when fixing a bug
-  there. No tests for trivial code. New module: `npm run new:module -- <id> "<Title>"`.
+  there. Data hooks: `renderHook` with the fake client in `src/test/fakeSupabase.ts` (see `useTodo.test.ts`). No tests for trivial code. New module: `npm run new:module -- <id> "<Title>"`.
 - **Dependabot:** keep TypeScript on 6.x (typescript-eslint doesn't support TS 7 yet): close or pin TS 7 bumps.
 
 ## Review guidelines (priority order)
