@@ -80,6 +80,7 @@ Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles
 
 ## The toast mascot
 
+- No points or competitions between family members, and no haptics (iOS web apps can't vibrate).
 - The toast appears when the list is empty, something is finished, something loads, something fails, or
   you tap it. Never in the middle of the list while shopping.
 - One mascot animation at a time; every animation under 1 s; nothing moves with "Reducér bevægelse".

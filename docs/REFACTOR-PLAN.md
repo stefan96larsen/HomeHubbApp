@@ -63,7 +63,7 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    `visibilitychange`, `localStorage` and `supabase.channel` in modules (use the core parts); ARCHITECTURE.md data
    patterns updated; finished plans archived (mascot rules move to UI-GUIDE.md).
    ✅ Template and guardrails (`new:module` makes a hook on `useCachedState` + `useRefetchOn`; rule 5 in
-   `check-architecture.mjs`; ARCHITECTURE.md → Data patterns). ✅ Finished plans archived in `docs/archive/` (Homie, Økonomi); mascot rules in
+   `check-architecture.mjs`; ARCHITECTURE.md → Data patterns). ✅ Finished plans archived in `docs/archive/` (the Homie plan; Økonomi stays active until phase 5); mascot rules in
    UI-GUIDE.md → The toast mascot.
 7. **(Optional) generated database types** (`createClient<Database>`), stamped with the last migration number so
    `check-migrations.mjs` can tell when they are stale. jsonb columns and RPC arguments keep their domain types.

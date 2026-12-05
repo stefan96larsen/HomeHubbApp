@@ -2,7 +2,7 @@ import type { HubModule } from '../../core/module'
 import { AccountPage, OverviewPage } from './EconomyPage'
 import './economy.css'
 
-/** Økonomi → Konto: one account at a time, Fælles or an adult's own (the adults only; see docs/archive/OEKONOMI-PLAN.md). */
+/** Økonomi → Konto: one account at a time, Fælles or an adult's own (the adults only; see docs/OEKONOMI-PLAN.md). */
 export const economyModule: HubModule = {
   id: 'economy',
   title: 'Konto',

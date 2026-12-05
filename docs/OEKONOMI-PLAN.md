@@ -1,8 +1,8 @@
-# Økonomi: build plan (done, archived)
+# Økonomi: build plan
 
 Owner's go-ahead 4 Dec 2026. Concepts: rows 8–11 on the "Homie – rebrand" design canvas (row 10 = the screens,
 row 11 = Hjem and navigation). Owner's rule: **build only what has a reason**; drop or question anything that doesn't
-earn its place. One phase per PR, same review loop as `HOMIE-PLAN.md` (archived).
+earn its place. One phase per PR, same review loop as `archive/HOMIE-PLAN.md`.
 
 ## Decisions
 

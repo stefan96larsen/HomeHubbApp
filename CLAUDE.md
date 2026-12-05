@@ -1,7 +1,7 @@
 # Homie (technical name: homehubb) — agent brief
 
 Audience: agents only; there is no README. Read with `docs/ARCHITECTURE.md` (folders, layers, module contract, RLS
-template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Active plans: several families `docs/FAMILIES-PLAN.md`; the shared data layer refactor `docs/REFACTOR-PLAN.md`. Finished plans (their decisions and history) are in `docs/archive/`: the Homie rebrand and Økonomi with the Hjem screen.
+template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Active plans: several families `docs/FAMILIES-PLAN.md`; Økonomi (phase 5, Regninger, is left) `docs/OEKONOMI-PLAN.md`; the shared data layer refactor `docs/REFACTOR-PLAN.md`. Finished plans (their decisions and history) are in `docs/archive/`: the Homie rebrand.
 Details live in the code and `supabase/migrations/`; this file holds only decisions, invariants and facts the code
 doesn't show.
 
@@ -102,7 +102,8 @@ doesn't show.
 
 ## Data invariants (non-obvious; schema in migrations)
 
-- **Økonomi (0026, 0029–0031):** `economy_accounts` = accounts the family makes (name, unique per household; owner:
+- **Økonomi (0026, 0029–0031):** separate from food: Forbrug stays its own page, "Madbudget" is a plain post the
+  family sets, no automatic link between them (owner, 4 Dec). `economy_accounts` = accounts the family makes (name, unique per household; owner:
   null = fælles, else one person). `economy_items` = every income/expense/transfer, once or regular (`every`,
   `start_on` = first payment), on an account (`account_id`, composite FK so same household; an account with posts can't
   be deleted). A transfer (`kind = 'transfer'`) goes from `account_id` to `to_account_id`: taken off one, added to the
@@ -170,5 +171,5 @@ doesn't show.
   order drifts); fix with a `plan_update` op (migration, needs approval). "Mest købt" counts receipt lines, not units;
   self-service password change for members; `meals_save_dish` update-only flag so a stale editor can't recreate a dish
   deleted elsewhere; two-step login for everyone, then restrictive RLS that requires `aal2` for people who turned it on
-  (and admins); migration needs approval. Later ideas from the archived plans: Madplan i kroner (ingredient ↔ receipt-line
-  matching), Easter decoration, Økonomi amount history per post (only if missed in use).
+  (and admins); migration needs approval. Later ideas from the archived Homie plan: Madplan i kroner (ingredient ↔
+  receipt-line matching), Easter decoration.
