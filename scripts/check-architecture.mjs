@@ -137,7 +137,31 @@ for (const f of css) {
   }
 }
 
-// ---------------------------------------------------------------- 5. module contract
+// ---------------------------------------------------------------- 5. modules use the core data parts
+// One tested way to do each (docs/ARCHITECTURE.md → Data patterns), so a module can't quietly get it wrong.
+const CORE_PARTS = [
+  [
+    /\blocalStorage\b/,
+    'no-local-storage',
+    'uses localStorage. Keep a copy with useCachedState / load / save from core/storage (guarded: iOS can refuse storage).',
+  ],
+  [
+    /visibilitychange/,
+    'use-on-resume',
+    'listens for visibilitychange. Use useOnResume or useRefetchOn from core/refresh (and useToday from core/today).',
+  ],
+  [
+    /\.channel\(/,
+    'household-channel',
+    'opens a realtime channel. Use householdChannel from core/realtime (filters by family, handles deletes and reconnects).',
+  ],
+]
+for (const f of code.filter((f) => f.startsWith('src/modules/') && !isTest(f))) {
+  const text = stripComments(read(f))
+  for (const [pattern, rule, msg] of CORE_PARTS) if (pattern.test(text)) fail(f, rule, msg)
+}
+
+// ---------------------------------------------------------------- 6. module contract
 const registry = existsSync('src/app/modules.ts') ? read('src/app/modules.ts') : ''
 for (const id of readdirSync('src/modules').filter((d) => statSync(join('src/modules', d)).isDirectory())) {
   const dir = `src/modules/${id}`
