@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { openListKeys, refreshListCache } from '../../core/listCache'
-import { onRefresh } from '../../core/refresh'
+import { useRefetchOn } from '../../core/refresh'
 import { usePageShown } from '../../ui'
 
 /**
@@ -11,27 +11,12 @@ import { usePageShown } from '../../ui'
 export function useListKeys(householdId: string): { keys: Set<string>; reload: () => void } {
   const [keys, setKeys] = useState(() => openListKeys(householdId))
   const reload = useCallback(() => setKeys(openListKeys(householdId)), [householdId])
-  const fetchRef = useRef<() => Promise<void>>(async () => {})
-  usePageShown(() => void fetchRef.current())
-  useEffect(() => {
-    let live = true
-    const fetchList = async () => {
-      if (!navigator.onLine) return
-      await refreshListCache(householdId)
-      if (live) setKeys(openListKeys(householdId))
-    }
-    fetchRef.current = fetchList
-    void fetchList()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void fetchList()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    const offRefresh = onRefresh(fetchList)
-    return () => {
-      live = false
-      offRefresh()
-      document.removeEventListener('visibilitychange', onVisible)
-    }
+  const fetchList = useCallback(async () => {
+    if (!navigator.onLine) return
+    await refreshListCache(householdId)
+    setKeys(openListKeys(householdId))
   }, [householdId])
+  useRefetchOn(fetchList, { mount: true, resume: true, refresh: true })
+  usePageShown(() => void fetchList())
   return { keys, reload }
 }
