@@ -41,9 +41,12 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    from ui, since core can't import ui), `householdChannel(...)` with the unfiltered-DELETE handling, and a pure,
    tested `liveLog` (Liste's replay of live events that arrive during a read) as the one stale-answer guard. Each page
    keeps exactly the triggers it has today. Økonomi, Forbrug, Madplan, one per PR. ✅ Økonomi (#60, 9
-   characterisation tests in `useEconomy.test.ts`). ✅ Forbrug (`useSpending` and `useListKeys`, 10 tests in
+   characterisation tests in `useEconomy.test.ts`). ✅ Forbrug (#61, `useSpending` and `useListKeys`, 10 tests in
    `useSpending.test.ts`; `useCachedState` got `read`/`write` for its trimmed copy and old receipts' defaults; the
-   known bug below is pinned by a test and kept as it is). Madplan next (its dishes get `withRecipeDefaults` via `read`).
+   known bug below is pinned by a test and kept as it is). ✅ Madplan (`useMeals`, 9 tests in `useMeals.test.ts`; the
+   first user of `householdChannel` in `core/realtime.ts`; its dishes get `withRecipeDefaults` via `read`). Still to
+   do, each in its own PR before step 6's guardrail: Opgaver and Liste onto `householdChannel` (and Liste's replay of
+   live events into the pure `liveLog`), Liste last.
 5. **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
    as a fallback; `useStoreSettings` stays online-only), the shared "is it already on the list" lookup for
    `addItem` and `addToList` (only the lookup: their patches differ), `capitalize` (no trim), `useOnResume`,

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { guessCategory } from '../../core/categorize'
 import { hasUnsavedListChanges, refreshListCache } from '../../core/listCache'
-import { onRefresh } from '../../core/refresh'
-import { load, save } from '../../core/storage'
+import { householdChannel } from '../../core/realtime'
+import { useRefetchOn } from '../../core/refresh'
+import { isKept, useCachedState } from '../../core/storage'
 import { supabase } from '../../core/supabase'
 import type { Category, HistoryEntry } from '../../core/types'
 import { nameKey } from '../../core/amount'
@@ -30,6 +30,8 @@ const withRecipeDefaults = (d: Dish): Dish => ({
   source_url: d.source_url ?? null,
   steps: d.steps ?? [],
 })
+/** Dishes kept by an older app version have no servings/steps/link yet. */
+const keptDishes = (dishes: Dish[]) => dishes.map(withRecipeDefaults)
 const decisionsOf = (rows: { name_key: string; at_home: boolean }[]) => Object.fromEntries(rows.map((r) => [r.name_key, r.at_home]))
 const othersThan = (plans: PlanRow[], skip: Set<string>): Contribution[] =>
   plans.filter((p) => !skip.has(p.id)).flatMap((p) => p.contributions)
@@ -63,9 +65,8 @@ interface Built {
  * against what was read; if another phone got there first it reads again.
  */
 export function useMeals(householdId: string, userId: string | null) {
-  // Dishes cached by an older app version have no servings/steps/link yet.
-  const [dishes, setDishes] = useState<Dish[]>(() => load<Dish[]>(`dishes:${householdId}`, []).map(withRecipeDefaults))
-  const [plan, setPlan] = useState<PlanRow[]>(() => load(`plan:${householdId}`, []))
+  const [dishes, setDishes] = useCachedState<Dish[]>(`dishes:${householdId}`, [], { read: keptDishes })
+  const [plan, setPlan] = useCachedState<PlanRow[]>(`plan:${householdId}`, [])
   // Ids we show, for matching unfiltered realtime deletes.
   const dishIdsRef = useRef<Set<string>>(new Set())
   const planIdsRef = useRef<Set<string>>(new Set())
@@ -73,23 +74,18 @@ export function useMeals(householdId: string, userId: string | null) {
     dishIdsRef.current = new Set(dishes.map((d) => d.id))
     planIdsRef.current = new Set(plan.map((p) => p.id))
   }, [dishes, plan])
-  const [loaded, setLoaded] = useState(() => load<Dish[] | null>(`dishes:${householdId}`, null) !== null)
+  const [loaded, setLoaded] = useState(() => isKept(`dishes:${householdId}`))
   /**
    * "Har vi" decisions per ingredient (name key -> at home?). true = always at home, skipped when a
    * dish is planned; false = the family said no, so the recipe reader's suggestion doesn't apply.
    */
-  const [staples, setStaples] = useState<Record<string, boolean>>(() => load(`staples:${householdId}`, {}))
+  const [staples, setStaples] = useCachedState<Record<string, boolean>>(`staples:${householdId}`, {})
   /** Unbought rows that carry a meal tag: what the plans still have on the list. */
-  const [mealRows, setMealRows] = useState<MealRow[]>(() => load(`meal-rows:${householdId}`, []))
+  const [mealRows, setMealRows] = useCachedState<MealRow[]>(`meal-rows:${householdId}`, [])
   const mealRowIdsRef = useRef<Set<string>>(new Set())
   useEffect(() => {
     mealRowIdsRef.current = new Set(mealRows.map((r) => r.id))
   }, [mealRows])
-
-  useEffect(() => save(`dishes:${householdId}`, dishes), [householdId, dishes])
-  useEffect(() => save(`plan:${householdId}`, plan), [householdId, plan])
-  useEffect(() => save(`staples:${householdId}`, staples), [householdId, staples])
-  useEffect(() => save(`meal-rows:${householdId}`, mealRows), [householdId, mealRows])
 
   const fetchMealRows = useCallback(async () => {
     const { data, error } = await supabase
@@ -100,7 +96,7 @@ export function useMeals(householdId: string, userId: string | null) {
       .not('meal_tag', 'is', null)
     if (error) console.warn('Could not load what the plans have on the list', error)
     else setMealRows(data)
-  }, [householdId])
+  }, [householdId, setMealRows])
 
   const fetchAll = useCallback(async () => {
     // All plans: one small row per day, so years of dinners are still a tiny fetch.
@@ -119,7 +115,7 @@ export function useMeals(householdId: string, userId: string | null) {
     if (p.error) console.warn('Could not load the meal plan', p.error)
     else setPlan(p.data)
     await fetchMealRows()
-  }, [householdId, fetchMealRows])
+  }, [householdId, fetchMealRows, setDishes, setPlan, setStaples])
 
   useEffect(() => {
     let timer = 0
@@ -127,44 +123,39 @@ export function useMeals(householdId: string, userId: string | null) {
       window.clearTimeout(timer)
       timer = window.setTimeout(() => void fetchMealRows(), 800)
     }
-    const channel = supabase
-      .channel(`meals:${householdId}:${crypto.randomUUID()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meals_plan', filter: `household_id=eq.${householdId}` }, () => {
-        void fetchAll()
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meals_dishes', filter: `household_id=eq.${householdId}` }, () => {
-        void fetchAll() // a dish saved on another phone (meals_save_dish always touches the dish row)
-      })
-      // Realtime can't filter deletes by household: reload when a dish or plan we have is deleted.
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'meals_dishes' }, (p) => {
-        if (dishIdsRef.current.has((p.old as { id?: string }).id ?? '')) void fetchAll()
-      })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'meals_plan' }, (p) => {
-        if (planIdsRef.current.has((p.old as { id?: string }).id ?? '')) void fetchAll()
-      })
-      // Bought, deleted or renamed on the list: which ingredients are "on the list" changes (a burst while shopping: wait a moment).
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items', filter: `household_id=eq.${householdId}` }, () =>
-        listSoon(),
-      )
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'shopping_items' }, (p) => {
-        if (mealRowIdsRef.current.has((p.old as { id?: string }).id ?? '')) listSoon()
-      })
-      .subscribe((status) => {
-        // Runs on first connect and after every reconnect, when events may have been missed.
-        if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) void fetchAll()
-      })
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void fetchAll()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    const offRefresh = onRefresh(fetchAll) // pull down to refresh
+    const close = householdChannel(
+      'meals',
+      householdId,
+      {
+        meals_plan: {
+          onChange: () => void fetchAll(),
+          onDelete: (id) => {
+            if (planIdsRef.current.has(id)) void fetchAll()
+          },
+        },
+        // A dish saved on another phone (meals_save_dish always touches the dish row).
+        meals_dishes: {
+          onChange: () => void fetchAll(),
+          onDelete: (id) => {
+            if (dishIdsRef.current.has(id)) void fetchAll()
+          },
+        },
+        // Bought, deleted or renamed on the list: which ingredients are "on the list" changes (a burst while shopping: wait a moment).
+        shopping_items: {
+          onChange: () => listSoon(),
+          onDelete: (id) => {
+            if (mealRowIdsRef.current.has(id)) listSoon()
+          },
+        },
+      },
+      () => void fetchAll(),
+    )
     return () => {
       window.clearTimeout(timer)
-      offRefresh()
-      void supabase.removeChannel(channel)
-      document.removeEventListener('visibilitychange', onVisible)
+      close()
     }
   }, [householdId, fetchAll, fetchMealRows])
+  useRefetchOn(fetchAll, { resume: true, refresh: true })
 
   const fail = useCallback(
     async (message: string) => {
@@ -287,7 +278,7 @@ export function useMeals(householdId: string, userId: string | null) {
       await fetchAll()
       return { id }
     },
-    [householdId, fail, fetchAll],
+    [householdId, fail, fetchAll, setStaples],
   )
 
   /** Take a day's dish off the plan, and its share of the unbought list with it. */
