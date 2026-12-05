@@ -4,7 +4,7 @@ import type { IconName } from '../ui'
 import { shoppingModule } from '../modules/shopping'
 import { spendingModule } from '../modules/spending'
 import { mealsModule } from '../modules/meals'
-import { economyModule } from '../modules/economy'
+import { economyMineModule, economyModule } from '../modules/economy'
 import { todoModule } from '../modules/todo'
 
 /**
@@ -47,7 +47,7 @@ export const AREAS: HubArea[] = [
     title: 'Økonomi',
     icon: 'wallet',
     hint: 'Indtægter og udgifter',
-    modules: [economyModule],
+    modules: [economyModule, economyMineModule],
     // The adults; the database enforces the same (economy_items RLS, private.is_admin).
     visibleTo: (me) => me.role === 'admin',
   },

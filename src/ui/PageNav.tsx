@@ -17,9 +17,12 @@ export function PageNav({ titles, index, onChange, dir }: Props) {
   const n = titles.length
   const prev = (index - 1 + n) % n
   const next = (index + 1) % n
+  // Two pages: each neighbour once, on the side it is on (not the same title on both sides).
+  const showPrev = n > 2 || (n === 2 && index === 1)
+  const showNext = n > 2 || (n === 2 && index === 0)
   return (
     <nav className="ui-pagenav" aria-label="Sider">
-      {n > 1 ? (
+      {showPrev ? (
         <button type="button" className="ui-pagenav__side" onClick={() => onChange(prev, -1)} aria-label={`Forrige side: ${titles[prev]}`}>
           <Icon name="chevron-left" size={14} strokeWidth={2.4} />
           <span>{titles[prev]}</span>
@@ -43,7 +46,7 @@ export function PageNav({ titles, index, onChange, dir }: Props) {
           </span>
         )}
       </div>
-      {n > 1 ? (
+      {showNext ? (
         <button
           type="button"
           className="ui-pagenav__side ui-pagenav__side--next"
