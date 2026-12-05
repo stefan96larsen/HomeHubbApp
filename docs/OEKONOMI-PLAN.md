@@ -41,7 +41,11 @@ earn its place. One phase per PR, same review loop as `HOMIE-PLAN.md`.
    ✅ **Overførsel** (no migration) — the add sheet's third kind (Udgift / Indtægt / Overførsel): "fra hvis konto"
    → Fælles, stored as a fælles income with `member_id`. Owner had entered his transfer as an expense on his own
    account, which left Fælles without the money; the old "Hvem sætter ind" chips are gone.
+   ✅ **Egne konti** (migration `0030_economy_accounts.sql`, applied 5 Dec after a rolled-back dry run; RLS checked as
+   adult, member, another family and anon) — `economy_accounts` (name + owner); every post on an account; transfers
+   from any account to any other. Existing posts moved onto a Fælles account and one per adult. Oversigt adds,
+   renames, re-owns and deletes accounts (only empty ones).
 5. **Økonomi: Regninger** (M) — all fixed posts by category, the year chart (C), edit a post; aconto: "Kun denne gang" /
    "Fra nu af", årsopgørelse as a one-off.
 
-Later, only if missed in use: own accounts, amount history per post.
+Later, only if missed in use: amount history per post.

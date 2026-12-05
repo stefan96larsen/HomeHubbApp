@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { accountMonth, addMonths, jointMonth, paymentIn, perMonth, personalMonth, upcomingBills, type EconomyItem } from './economy'
+import { accountMonth, addMonths, paymentIn, perMonth, upcomingBills, type EconomyItem } from './economy'
 
 let n = 0
 const post = (p: Partial<EconomyItem>): EconomyItem => ({
   id: `i${++n}`,
   household_id: 'h',
+  account_id: 'joint',
+  to_account_id: null,
   owner_id: null,
   member_id: null,
   kind: 'expense',
@@ -72,9 +74,8 @@ describe('perMonth and addMonths', () => {
   })
 })
 
-describe('jointMonth', () => {
+describe('accountMonth', () => {
   const items = [
-    post({ kind: 'income', amount: 15_500_00, member_id: 'papa' }),
     post({ kind: 'income', amount: 4_500_00, every: 'quarter', start_on: '2026-01-20' }),
     post({ amount: 9_800_00, start_on: '2026-01-05' }),
     post({ amount: 6_600_00, every: 'quarter', start_on: '2026-01-01' }),
@@ -82,51 +83,54 @@ describe('jointMonth', () => {
     post({ amount: 999_00, every: 'once', start_on: '2026-11-30' }), // last month: not counted
     post({ amount: 500_00, start_on: '2027-01-01' }), // not started yet
     post({ amount: 700_00, end_on: '2026-10-31' }), // stopped
-    post({ owner_id: 'mama', amount: 299_00 }), // personal: not on the joint page
+    post({ account_id: 'mama', amount: 299_00 }), // another account
   ]
 
-  it('counts regular posts per month and only this month’s one-offs', () => {
-    expect(jointMonth(items, ym(2026, 12))).toEqual({
-      income: 15_500_00 + 1_500_00,
+  it('counts regular posts per month and only this month’s one-offs, on that account only', () => {
+    expect(accountMonth(items, 'joint', ym(2026, 12))).toEqual({
+      income: 1_500_00,
+      transferIn: 0,
+      transferOut: 0,
       fixed: 9_800_00 + 2_200_00,
       once: 349_00,
-      left: 17_000_00 - 12_000_00 - 349_00,
+      left: 1_500_00 - 12_000_00 - 349_00,
     })
   })
 
   it('stops counting a cancelled post from the month of its first missed payment', () => {
     const monthly = post({ start_on: '2026-01-15', end_on: '2026-06-10' }) // cancelled before June's payment
-    expect(jointMonth([monthly], ym(2026, 5)).fixed).toBe(100_00)
-    expect(jointMonth([monthly], ym(2026, 6)).fixed).toBe(0)
+    expect(accountMonth([monthly], 'joint', ym(2026, 5)).fixed).toBe(100_00)
+    expect(accountMonth([monthly], 'joint', ym(2026, 6)).fixed).toBe(0)
     const quarterly = post({ every: 'quarter', amount: 300_00, start_on: '2026-01-01', end_on: '2026-05-31' }) // last paid April
-    expect(jointMonth([quarterly], ym(2026, 4)).fixed).toBe(100_00)
-    expect(jointMonth([quarterly], ym(2026, 5)).fixed).toBe(0)
-    expect(jointMonth([post({ start_on: '2026-03-20', end_on: '2026-03-25' })], ym(2026, 3)).fixed).toBe(100_00)
+    expect(accountMonth([quarterly], 'joint', ym(2026, 4)).fixed).toBe(100_00)
+    expect(accountMonth([quarterly], 'joint', ym(2026, 5)).fixed).toBe(0)
+    expect(accountMonth([post({ start_on: '2026-03-20', end_on: '2026-03-25' })], 'joint', ym(2026, 3)).fixed).toBe(100_00)
   })
 
   it('counts a one-off income (an aconto refund) as income in its month', () => {
     const refund = post({ kind: 'income', every: 'once', amount: 1_240_00, start_on: '2026-03-15' })
-    expect(jointMonth([refund], ym(2026, 3)).income).toBe(1_240_00)
+    expect(accountMonth([refund], 'joint', ym(2026, 3)).income).toBe(1_240_00)
   })
-})
 
-describe('personalMonth', () => {
-  it('subtracts what the person pays into the joint account, and only their own posts', () => {
-    const items = [
-      post({ owner_id: 'papa', kind: 'income', amount: 21_400_00 }),
-      post({ owner_id: 'papa', amount: 790_00 }),
-      post({ owner_id: 'papa', every: 'once', amount: 600_00, start_on: '2026-12-02' }),
-      post({ kind: 'income', member_id: 'papa', amount: 15_500_00 }),
-      post({ kind: 'income', member_id: 'mama', amount: 14_500_00 }),
-      post({ owner_id: 'mama', amount: 9_999_00 }),
+  it('takes a transfer off one account and adds it to the other, so the family counts it once', () => {
+    const family = [
+      post({ account_id: 'papa', kind: 'income', amount: 20_000_00 }),
+      post({ account_id: 'papa', amount: 500_00 }),
+      post({ account_id: 'mama', kind: 'income', amount: 18_000_00 }),
+      post({ account_id: 'papa', kind: 'transfer', to_account_id: 'joint', amount: 10_000_00 }),
+      post({ account_id: 'mama', kind: 'transfer', to_account_id: 'joint', amount: 9_000_00 }),
+      post({ account_id: 'papa', kind: 'transfer', to_account_id: 'savings', amount: 2_000_00 }),
+      post({ account_id: 'mama', kind: 'transfer', to_account_id: 'savings', every: 'once', amount: 1_000_00, start_on: '2026-12-10' }),
+      post({ amount: 12_000_00 }),
     ]
-    expect(personalMonth(items, 'papa', ym(2026, 12))).toEqual({
-      income: 21_400_00,
-      fixed: 790_00,
-      once: 600_00,
-      toJoint: 15_500_00,
-      left: 21_400_00 - 790_00 - 600_00 - 15_500_00,
-    })
+    const dec = ym(2026, 12)
+    expect(accountMonth(family, 'joint', dec)).toMatchObject({ income: 0, transferIn: 19_000_00, transferOut: 0, left: 7_000_00 })
+    expect(accountMonth(family, 'papa', dec)).toMatchObject({ transferOut: 12_000_00, left: 20_000_00 - 500_00 - 12_000_00 })
+    expect(accountMonth(family, 'mama', dec).left).toBe(18_000_00 - 9_000_00 - 1_000_00)
+    expect(accountMonth(family, 'savings', dec)).toMatchObject({ transferIn: 3_000_00, left: 3_000_00 })
+    // 38,000 earned − 12,500 spent: moving money between accounts changes nothing in total.
+    const total = ['joint', 'papa', 'mama', 'savings'].reduce((sum, id) => sum + accountMonth(family, id, dec).left, 0)
+    expect(total).toBe(25_500_00)
   })
 })
 
@@ -145,25 +149,5 @@ describe('upcomingBills', () => {
     const p = post({ start_on: '2026-01-04' })
     expect(upcomingBills([p], '2026-12-04', 3).map((b) => b.day)).toEqual(['2026-12-04'])
     expect(upcomingBills([p], '2026-12-05', 3)).toEqual([])
-  })
-})
-
-describe('accountMonth', () => {
-  it('sums the joint account or one person, and the accounts add up to the family', () => {
-    const items = [
-      post({ owner_id: 'papa', kind: 'income', amount: 20_000_00 }),
-      post({ owner_id: 'papa', amount: 500_00 }),
-      post({ owner_id: 'mama', kind: 'income', amount: 18_000_00 }),
-      post({ kind: 'income', member_id: 'papa', amount: 10_000_00 }),
-      post({ kind: 'income', member_id: 'mama', amount: 9_000_00 }),
-      post({ amount: 12_000_00 }),
-    ]
-    const dec = ym(2026, 12)
-    expect(accountMonth(items, null, dec)).toMatchObject({ income: 19_000_00, fixed: 12_000_00, toJoint: 0, left: 7_000_00 })
-    expect(accountMonth(items, 'papa', dec)).toMatchObject({ income: 20_000_00, toJoint: 10_000_00, left: 9_500_00 })
-    expect(accountMonth(items, 'mama', dec).left).toBe(9_000_00)
-    // Money moved into the joint account is counted once: 38,000 earned − 12,500 spent.
-    const total = [null, 'papa', 'mama'].reduce((sum, who) => sum + accountMonth(items, who, dec).left, 0)
-    expect(total).toBe(25_500_00)
   })
 })
