@@ -24,11 +24,11 @@ const isTest = (f) => /\.test\.tsx?$/.test(f)
 const read = (f) => readFileSync(f, 'utf8')
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
-/** Which layer a src path belongs to: core | ui | app | main | module:<id> */
+/** Which layer a src path belongs to: core | ui | app | test | main | module:<id> */
 function layerOf(path) {
   const parts = path.split('/')
   if (parts[1] === 'modules') return `module:${parts[2]}`
-  if (['core', 'ui', 'app'].includes(parts[1])) return parts[1]
+  if (['core', 'ui', 'app', 'test'].includes(parts[1])) return parts[1]
   return 'main'
 }
 
@@ -45,6 +45,7 @@ const ALLOWED = {
   ui: ['ui', 'core'],
   app: ['app', 'core', 'ui', 'module-index'],
   main: ['app', 'core', 'ui', 'main'],
+  test: ['test', 'core'],
 }
 for (const f of code) {
   const from = layerOf(f)
@@ -54,6 +55,12 @@ for (const f of code) {
     const target = resolveImport(f, spec)
     if (!target) continue
     const to = layerOf(target)
+    // src/test is test support (a fake Supabase client …): any *.test.ts may use it, the app never.
+    if (to === 'test') {
+      if (!isTest(f) && from !== 'test')
+        fail(f, 'test-only', `imports "${spec}". src/test is for unit tests only; the app must not depend on it.`)
+      continue
+    }
     const isModuleIndex = /^src\/modules\/[^/]+(\/index)?$/.test(target)
 
     if (to === 'ui' && from !== 'ui' && !/^src\/ui(\/index)?$/.test(target) && !target.endsWith('.css')) {
