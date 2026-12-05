@@ -9,6 +9,7 @@ import type { Category, HistoryEntry } from '../../core/types'
 import { nameKey } from '../../core/amount'
 import { diffList, liveKeys, MAX_QUANTITY, removeDish, reselect, type Contribution, type ListRow } from './plan'
 import type { Dish, DishInput, PlanRow } from './types'
+import { capitalize } from '../../core/text'
 
 const DISH_COLUMNS =
   'id, household_id, name, use_count, servings, source_url, steps, ingredients:meals_ingredients(id, position, name, quantity, note)'
@@ -19,10 +20,6 @@ const CONFLICT = '40001'
 const DEADLOCK = '40P01'
 const ATTEMPTS = 3
 
-const capitalise = (s: string) => {
-  const t = s.trim()
-  return t.charAt(0).toLocaleUpperCase('da') + t.slice(1)
-}
 const sortIngredients = (d: Dish): Dish => ({ ...d, ingredients: [...d.ingredients].sort((a, b) => a.position - b.position) })
 const withRecipeDefaults = (d: Dish): Dish => ({
   ...d,
@@ -243,7 +240,7 @@ export function useMeals(householdId: string, userId: string | null) {
       homeChoices: Record<string, boolean> = {},
       homeSuggested: string[] = [],
     ): Promise<{ id: string } | { error: string }> => {
-      const name = capitalise(input.name).slice(0, 80)
+      const name = capitalize(input.name.trim()).slice(0, 80)
       if (!name) return { error: 'Giv retten et navn.' }
       const id = input.id ?? crypto.randomUUID()
       const steps = input.steps
@@ -260,7 +257,7 @@ export function useMeals(householdId: string, userId: string | null) {
         p_id: id,
         p_name: name,
         p_ingredients: input.ingredients.map((ing) => ({
-          name: capitalise(ing.name).slice(0, 120),
+          name: capitalize(ing.name.trim()).slice(0, 120),
           quantity: ing.quantity,
           note: ing.note,
         })),
@@ -368,7 +365,7 @@ export function useMeals(householdId: string, userId: string | null) {
         const history: HistoryEntry[] = hist.error ? [] : hist.data
 
         const others = othersThan(plans, new Set([existing.id]))
-        const recipe = current.ingredients.map((i) => ({ ...i, name: capitalise(i.name) }))
+        const recipe = current.ingredients.map((i) => ({ ...i, name: capitalize(i.name.trim()) }))
         const added = reselect(list, existing.contributions, others, recipe, new Set(keys), current.name, () => crypto.randomUUID())
         after = [...new Set(added.contributions.map((c) => c.key))]
         const known = new Set(list.map((r) => r.id))

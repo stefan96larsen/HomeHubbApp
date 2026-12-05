@@ -1,3 +1,5 @@
+import { capitalize } from '../../core/text'
+
 /** A piece of a recipe step; `strong` pieces are times and temperatures, shown in bold while cooking. */
 export interface StepPart {
   text: string
@@ -102,7 +104,7 @@ export function prepHints(ingredients: PrepIngredient[], steps: string[]): Map<s
   }
   const give = (ids: Set<string>, text: string) => {
     const t = text.trim().replace(/,$/, '')
-    const hint = t.charAt(0).toLocaleUpperCase('da') + t.slice(1)
+    const hint = capitalize(t)
     ids.forEach((id) => hints.has(id) || hints.set(id, hint))
   }
 

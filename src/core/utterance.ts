@@ -1,5 +1,6 @@
 import { normaliseAmount, nameKey } from './amount'
 import { parseQuantity } from './categorize'
+import { capitalize } from './text'
 
 /**
  * Turns a spoken (dictated) or typed Danish sentence into shopping items.
@@ -89,8 +90,6 @@ function onlyAmount(text: string): boolean {
   return words.slice(1).every((w) => !!UNITS[w.replace(/\.$/, '')] || !!UNITS[w])
 }
 
-const capitalise = (s: string) => s.charAt(0).toLocaleUpperCase('da') + s.slice(1)
-
 function stripFillers(part: string): string {
   let text = part.trim()
   for (let changed = true; changed;) {
@@ -119,7 +118,7 @@ function parsePart(raw: string): ParsedItem | null {
   // "2 poser af chips": what's before "af" is only an amount, so the rest is the item, not a brand.
   if (brand && !onlyAmount(brand[1])) {
     text = brand[1].trim()
-    note = capitalise(brand[2].trim()).slice(0, 200)
+    note = capitalize(brand[2].trim()).slice(0, 200)
   }
 
   const words = text.split(/\s+/)
@@ -168,7 +167,7 @@ function parsePart(raw: string): ParsedItem | null {
 
   name = name.replace(/^(?:af|med)\s+/i, '').trim()
   if (!name) return null
-  return { name: capitalise(name).slice(0, 120), quantity, note }
+  return { name: capitalize(name).slice(0, 120), quantity, note }
 }
 
 export function parseUtterance(input: string): ParsedItem[] {

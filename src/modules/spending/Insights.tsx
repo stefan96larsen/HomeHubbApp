@@ -3,12 +3,12 @@ import { Bars, Button, Card, Meter, ProgressSteps } from '../../ui'
 import { everyText, type Cheapest, type Due, type PriceChange } from './items'
 import { formatKr } from './receipt'
 import { WEEKDAYS, roughOre, type Bar, type Pace, type Step, type StoreBasket, type Weekdays } from './stats'
+import { capitalize } from '../../core/text'
 
 // The Forbrug insight cards (docs/HOMIE-PLAN.md phase 8). Each is shown only when its numbers hold
 // (stats.ts decides); the page puts them in order.
 
 const kr = (ore: number) => formatKr(ore, true)
-const capital = (s: string) => s.charAt(0).toLocaleUpperCase('da') + s.slice(1)
 
 /** This month against a normal month: spent so far, where a normal month is today, and the forecast. */
 export function PaceLine({ pace }: { pace: Pace }) {
@@ -38,10 +38,10 @@ export function TrendCard({ title, bars }: { title: string; bars: Bar[] }) {
     : selected.partial
       ? `${selected.label} indtil nu: ${kr(selected.ore)}`
       : !selected.covered
-        ? `${capital(selected.label)}: ${kr(selected.ore)} (før I scannede alt)`
+        ? `${capitalize(selected.label)}: ${kr(selected.ore)} (før I scannede alt)`
         : average !== null
-          ? `${capital(selected.label)}: ${kr(selected.ore)} · ${kr(Math.abs(selected.ore - average))} ${selected.ore >= average ? 'over' : 'under'} snit`
-          : `${capital(selected.label)}: ${kr(selected.ore)}`
+          ? `${capitalize(selected.label)}: ${kr(selected.ore)} · ${kr(Math.abs(selected.ore - average))} ${selected.ore >= average ? 'over' : 'under'} snit`
+          : `${capitalize(selected.label)}: ${kr(selected.ore)}`
   return (
     <Card title={title}>
       <p className="spending-info" aria-live="polite">
@@ -51,7 +51,7 @@ export function TrendCard({ title, bars }: { title: string; bars: Bar[] }) {
         label={title}
         bars={bars.map((b) => ({
           key: b.key,
-          label: b.partial ? `${b.label} indtil nu` : b.covered ? capital(b.label) : `${capital(b.label)}, ikke alt scannet`,
+          label: b.partial ? `${b.label} indtil nu` : b.covered ? capitalize(b.label) : `${capitalize(b.label)}, ikke alt scannet`,
           short: b.short,
           value: b.ore,
           // Not over yet, or begun before the first receipt: drawn lighter, as the bar is too small.
@@ -101,8 +101,8 @@ export function WeekdaysCard({ days }: { days: Weekdays }) {
     index === null
       ? 'I handler ret jævnt over hele ugen.'
       : index === days.peak && picked === null
-        ? `${capital(WEEKDAYS[index])} er jeres store indkøbsdag: ${days.counts[index]} af ${days.total} ture.`
-        : `${capital(WEEKDAYS[index])}: ${days.counts[index]} af ${days.total} ture.`
+        ? `${capitalize(WEEKDAYS[index])} er jeres store indkøbsdag: ${days.counts[index]} af ${days.total} ture.`
+        : `${capitalize(WEEKDAYS[index])}: ${days.counts[index]} af ${days.total} ture.`
   return (
     <Card title="Hvornår handler I">
       <p className="spending-info" aria-live="polite">
@@ -110,7 +110,7 @@ export function WeekdaysCard({ days }: { days: Weekdays }) {
       </p>
       <Bars
         label="Ture pr. ugedag"
-        bars={days.counts.map((c, i) => ({ key: String(i), label: capital(WEEKDAYS[i]), short: SHORT_DAYS[i], value: c }))}
+        bars={days.counts.map((c, i) => ({ key: String(i), label: capitalize(WEEKDAYS[i]), short: SHORT_DAYS[i], value: c }))}
         selected={index === null ? null : String(index)}
         onSelect={(k) => setPicked(Number(k))}
         format={ture}
@@ -125,7 +125,7 @@ export function LearningCard({ weeks, receipts, steps }: { weeks: number; receip
   const so = `${weeks} ${weeks === 1 ? 'uge' : 'uger'} og ${receipts} ${receipts === 1 ? 'kvittering' : 'kvitteringer'} indtil videre`
   return (
     <Card title="Toasten lærer jer at kende" hint="Hellere ingen indsigt end en forkert. De kommer, når tallene holder.">
-      <p className="muted small">{capital(so)}.</p>
+      <p className="muted small">{capitalize(so)}.</p>
       <ProgressSteps
         label="Indsigter"
         steps={steps.map((s) => ({ label: s.label, detail: s.ready ? 'Klar' : s.when, state: s.ready ? 'done' : 'todo' }))}

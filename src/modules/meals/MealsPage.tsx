@@ -9,6 +9,7 @@ import { DishEditorSheet, type EditorSave } from './DishEditorSheet'
 import { DishPickerSheet } from './DishPickerSheet'
 import type { Dish } from './types'
 import { useMeals } from './useMeals'
+import { capitalize } from '../../core/text'
 
 type SheetState =
   | { kind: 'pick'; day: string }
@@ -30,7 +31,7 @@ type SheetState =
 
 const dayTitle = (day: string) => {
   const t = parseDay(day).toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' })
-  return t.charAt(0).toLocaleUpperCase('da') + t.slice(1)
+  return capitalize(t)
 }
 const shortDay = (day: string) => parseDay(day).toLocaleDateString('da-DK', { weekday: 'short' }).replace('.', '')
 const weekday = (day: string) => parseDay(day).toLocaleDateString('da-DK', { weekday: 'long' })
