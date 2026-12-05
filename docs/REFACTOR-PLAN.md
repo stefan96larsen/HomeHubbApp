@@ -46,7 +46,8 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    known bug below is pinned by a test and kept as it is). ✅ Madplan (`useMeals`, 9 tests in `useMeals.test.ts`; the
    first user of `householdChannel` in `core/realtime.ts`; its dishes get `withRecipeDefaults` via `read`). Still to
    do, each in its own PR before step 6's guardrail: Opgaver and Liste onto `householdChannel` (and Liste's replay of
-   live events into the pure `liveLog`), Liste last.
+   live events into the pure `liveLog`), Liste last; first characterisation tests of their deletes (a row deleted
+   by id, ids from other families ignored), which no test covers yet.
 5. **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
    as a fallback; `useStoreSettings` stays online-only), the shared "is it already on the list" lookup for
    `addItem` and `addToList` (only the lookup: their patches differ), `capitalize` (no trim), `useOnResume`,
