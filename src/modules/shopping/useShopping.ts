@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOfflineQueue, type SendError } from '../../core/offlineQueue'
 import { supabase } from '../../core/supabase'
+import { readCategories, readStores, useKeptCatalog } from '../../core/catalog'
 import { isKept, useCachedState } from '../../core/storage'
-import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
+import type { Favorite, HistoryEntry, ItemDefault, ShoppingItem } from '../../core/types'
 import { nameKey, normaliseAmount } from '../../core/amount'
 import { ITEM_COLUMNS, itemsCacheKey, queueCacheKey } from '../../core/listCache'
 import { householdChannel } from '../../core/realtime'
@@ -30,9 +31,8 @@ export function useShopping(householdId: string | null, userId: string | null) {
   const [loaded, setLoaded] = useState(() => isKept(itemsCacheKey(key)))
   // The list is kept on the phone only once a fetch has succeeded: an unfetched list must not look like an empty one.
   const [serverItems, setServerItems] = useCachedState<ShoppingItem[]>(itemsCacheKey(key), [], { keep: loaded })
-  const [categories, setCategories] = useCachedState<Category[]>(`categories:${key}`, [])
   const [history, setHistory] = useCachedState<HistoryEntry[]>(`history:${key}`, [])
-  const [stores, setStores] = useCachedState<Store[]>(`stores:${key}`, [])
+  const { categories, setCategories, stores, setStores } = useKeptCatalog(key)
   const [favorites, setFavorites] = useCachedState<Favorite[]>(`favorites:${key}`, [])
   const [defaults, setDefaults] = useCachedState<ItemDefault[]>(`defaults:${key}`, [])
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -59,18 +59,14 @@ export function useShopping(householdId: string | null, userId: string | null) {
     const read = liveLog.begin()
     const all = await Promise.all([
       supabase.from('shopping_items').select(ITEM_COLUMNS).eq('household_id', householdId).order('created_at'),
-      supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId).order('sort_order'),
+      readCategories(householdId),
       supabase
         .from('item_history')
         .select('household_id, name_key, name, category_id, use_count, last_used_at')
         .eq('household_id', householdId)
         .order('use_count', { ascending: false })
         .limit(500),
-      supabase
-        .from('stores')
-        .select('id, household_id, name, category_order, sort_order')
-        .eq('household_id', householdId)
-        .order('sort_order'),
+      readStores(householdId),
       supabase.from('favorites').select('id, household_id, name, name_key, sort_order').eq('household_id', householdId).order('sort_order'),
       supabase.from('item_defaults').select('household_id, name_key, quantity').eq('household_id', householdId),
     ]).catch(() => null) // a thrown network error must still end this fetch's claim on the event log

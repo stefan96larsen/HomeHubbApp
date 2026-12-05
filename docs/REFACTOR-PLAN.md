@@ -54,6 +54,8 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    as a fallback; `useStoreSettings` stays online-only), the shared "is it already on the list" lookup for
    `addItem` and `addToList` (only the lookup: their patches differ), `capitalize` (no trim), `useOnResume`,
    `useToday({ tick })` for Opgaver and Madplan only (Økonomi and Forbrug keep computing the date per render).
+   One PR each. ✅ Categories and stores (`core/catalog.ts`: `readCategories`, `readStores`, `useKeptCatalog`;
+   `useCachedState` got `formerKey`; Liste, Forbrug and the store settings read through it).
 6. **Template, guardrails, docs**: `new:module` generates the new pattern; `check-architecture.mjs` refuses
    `visibilitychange`, `localStorage` and `supabase.channel` in modules (use the core parts); ARCHITECTURE.md data
    patterns updated; finished plans archived (mascot rules move to UI-GUIDE.md).
