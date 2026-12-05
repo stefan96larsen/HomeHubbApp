@@ -2,15 +2,30 @@
 // Amounts in øre; dates as local YYYY-MM-DD strings. See docs/OEKONOMI-PLAN.md.
 import { addDays, isoDay, parseDay } from './dates'
 
-export type EconomyKind = 'income' | 'expense'
+/** A transfer moves money from `account_id` to `to_account_id` (0030). */
+export type EconomyKind = 'income' | 'expense' | 'transfer'
 export type EconomyEvery = 'once' | 'month' | 'quarter' | 'half' | 'year'
+
+/** An account the family made (0030): a name and an owner (null = fælles). Every post is on one. */
+export interface EconomyAccount {
+  id: string
+  household_id: string
+  name: string
+  owner_id: string | null
+  created_at: string
+  updated_at: string
+}
 
 export interface EconomyItem {
   id: string
   household_id: string
-  /** null = fælles (the adults'); a user id = that person's own. */
+  /** The account it is on; a transfer's "from" account. */
+  account_id: string
+  /** A transfer's "to" account; null for anything else. */
+  to_account_id: string | null
+  /** Legacy (before 0030; read by phones that haven't updated): not used for the math. */
   owner_id: string | null
-  /** On a fælles income: the adult who pays it in (subtracted on their own page as "Til fælleskontoen"). */
+  /** Legacy (before 0030): a fælles income's payer, now a transfer. */
   member_id: string | null
   kind: EconomyKind
   name: string
@@ -97,62 +112,40 @@ export function runsIn(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on'>,
   return last !== null && last >= iso(ym, 1)
 }
 
-export interface MonthSummary {
+export interface AccountSummary {
   /** Regular incomes per month, plus one-off incomes paid this month. */
   income: number
+  /** Transfers into the account (regular per month, one-offs in their month). */
+  transferIn: number
+  /** Transfers out of the account. */
+  transferOut: number
   /** Regular expenses per month (a quarterly bill counts a third every month: what to set aside). */
   fixed: number
   /** One-off expenses paid this month. */
   once: number
+  /** income + transferIn − transferOut − fixed − once. */
   left: number
 }
 
-function summarise(items: EconomyItem[], ym: YearMonth): MonthSummary {
-  let income = 0
-  let fixed = 0
-  let once = 0
+/**
+ * One account's month. A transfer is taken off its "from" account and added to its "to" account, so adding up every
+ * account's `left` counts it once (the family's total is what was earned minus what was spent).
+ */
+export function accountMonth(items: EconomyItem[], accountId: string, ym: YearMonth): AccountSummary {
+  const sum = { income: 0, transferIn: 0, transferOut: 0, fixed: 0, once: 0 }
   for (const it of items) {
-    if (it.every === 'once') {
-      if (!paymentIn(it, ym)) continue
-      if (it.kind === 'income') income += it.amount
-      else once += it.amount
-    } else if (runsIn(it, ym)) {
-      if (it.kind === 'income') income += perMonth(it)
-      else fixed += perMonth(it)
-    }
+    const from = it.account_id === accountId
+    const to = it.kind === 'transfer' && it.to_account_id === accountId
+    if (!from && !to) continue
+    const amount = it.every === 'once' ? (paymentIn(it, ym) ? it.amount : 0) : runsIn(it, ym) ? perMonth(it) : 0
+    if (it.kind === 'transfer') {
+      if (from) sum.transferOut += amount
+      if (to) sum.transferIn += amount
+    } else if (it.kind === 'income') sum.income += amount
+    else if (it.every === 'once') sum.once += amount
+    else sum.fixed += amount
   }
-  return { income, fixed, once, left: income - fixed - once }
-}
-
-/** The fælles month: what comes into the joint account and what is left after fixed posts and this month's one-offs. */
-export function jointMonth(items: EconomyItem[], ym: YearMonth): MonthSummary {
-  return summarise(
-    items.filter((it) => it.owner_id === null),
-    ym,
-  )
-}
-
-export interface PersonalSummary extends MonthSummary {
-  /** What this person pays into the joint account per month (fælles incomes that name them). */
-  toJoint: number
-}
-
-/** One person's month: their own posts, minus what they pay into the joint account. */
-export function personalMonth(items: EconomyItem[], me: string, ym: YearMonth): PersonalSummary {
-  const own = summarise(
-    items.filter((it) => it.owner_id === me),
-    ym,
-  )
-  const toJoint = summarise(
-    items.filter((it) => it.owner_id === null && it.member_id === me && it.kind === 'income'),
-    ym,
-  ).income
-  return { ...own, toJoint, left: own.left - toJoint }
-}
-
-/** One account's month: the joint one (`owner` null; nothing paid in to take off) or a person's own. */
-export function accountMonth(items: EconomyItem[], owner: string | null, ym: YearMonth): PersonalSummary {
-  return owner === null ? { ...jointMonth(items, ym), toJoint: 0 } : personalMonth(items, owner, ym)
+  return { ...sum, left: sum.income + sum.transferIn - sum.transferOut - sum.fixed - sum.once }
 }
 
 export interface Bill {
