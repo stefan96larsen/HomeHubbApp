@@ -352,3 +352,22 @@ describe('useShopping: edges the shared engine must keep', () => {
     }
   })
 })
+
+describe('useShopping: changed on purpose by the shared queue (docs/REFACTOR-PLAN.md step 3)', () => {
+  it('a thrown network error is kept and retried (before: the run failed and nothing retried it until the next trigger)', async () => {
+    let fail = true
+    resetFake((c) => {
+      if (isWrite(c) && fail) throw new TypeError('Load failed')
+      return {}
+    })
+    const { result } = await mount()
+    act(() => void result.current.addItem({ name: 'a', category_id: null }))
+    await settle()
+    expect(result.current.pendingCount).toBe(1)
+    expect(result.current.dropped).toBe(0)
+    fail = false
+    await wait(2000)
+    expect(writes()).toHaveLength(2)
+    expect(result.current.pendingCount).toBe(0)
+  })
+})
