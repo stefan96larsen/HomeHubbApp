@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { addDays, isoDay, isoWeek, mondayOf, parseDay } from '../../core/dates'
+import { addDays, isoDay, isoWeek, mondayOf, parseDay, weekOnNewDay } from '../../core/dates'
 import { useHome } from '../../core/home'
 import { useToday } from '../../core/today'
 import type { ModuleProps } from '../../core/module'
@@ -59,7 +59,7 @@ export function MealsPage({ householdId }: ModuleProps) {
   const [seenToday, setSeenToday] = useState(today)
   if (seenToday !== today) {
     setSeenToday(today)
-    if (monday === isoDay(mondayOf(parseDay(seenToday)))) setMonday(isoDay(mondayOf(parseDay(today))))
+    setMonday(weekOnNewDay(monday, seenToday, today))
   }
   /** Days being planned or cleared right now: shown as busy and not tappable, so nothing is sent twice. */
   const [pending, setPending] = useState<ReadonlyMap<string, string | null>>(() => new Map())
