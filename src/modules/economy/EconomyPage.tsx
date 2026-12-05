@@ -41,7 +41,11 @@ const shortDate = (day: string) => parseDay(day).toLocaleDateString('da-DK', { d
 /** How often, from when (not started yet) and whether it can change, for a regular post's second line. */
 function regularText(it: EconomyItem, today: string): string {
   const parts = [it.every === 'month' || it.every === 'once' ? 'Hver måned' : `${kr(it.amount)} ${EVERY_TEXT[it.every]}`]
-  if (it.start_on > today) parts.push(`fra ${shortDate(it.start_on)}`)
+  if (it.pay_day === 'first_bank' || it.pay_day === 'last_bank')
+    parts.push(it.pay_day === 'first_bank' ? 'første bankdag' : 'sidste bankdag')
+  // A banking-day post starts on its month's 1st; say the day it is first paid.
+  const first = paymentIn(it, yearMonthOf(it.start_on)) ?? it.start_on
+  if (first > today) parts.push(`fra ${shortDate(first)}`)
   if (it.varies) parts.push('kan ændre sig')
   return parts.join(' · ')
 }

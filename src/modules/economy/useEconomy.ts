@@ -6,13 +6,24 @@ import { supabase } from '../../core/supabase'
 import { usePageShown } from '../../ui'
 
 const COLUMNS =
-  'id, household_id, account_id, to_account_id, owner_id, member_id, kind, name, category, amount, every, start_on, end_on, varies, created_by, created_at, updated_at'
+  'id, household_id, account_id, to_account_id, owner_id, member_id, kind, name, category, amount, every, start_on, pay_day, end_on, varies, created_by, created_at, updated_at'
 const ACCOUNT_COLUMNS = 'id, household_id, name, owner_id, created_at, updated_at'
 
 /** What the sheet saves; the database fills in the rest (household, author, times). */
 export type EconomyDraft = Pick<
   EconomyItem,
-  'account_id' | 'to_account_id' | 'owner_id' | 'member_id' | 'kind' | 'name' | 'category' | 'amount' | 'every' | 'start_on' | 'varies'
+  | 'account_id'
+  | 'to_account_id'
+  | 'owner_id'
+  | 'member_id'
+  | 'kind'
+  | 'name'
+  | 'category'
+  | 'amount'
+  | 'every'
+  | 'start_on'
+  | 'pay_day'
+  | 'varies'
 >
 
 /** What the account sheet saves. */

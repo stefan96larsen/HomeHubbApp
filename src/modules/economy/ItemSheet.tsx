@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { isoDay } from '../../core/dates'
-import { EVERY_MONTHS, type EconomyEvery, type EconomyItem, type EconomyKind } from '../../core/economy'
+import { EVERY_MONTHS, type EconomyEvery, type EconomyItem, type EconomyKind, type EconomyPayDay } from '../../core/economy'
 import { formatKr, krInput, parseKr } from '../../core/money'
 import { Button, Chips, Field, Segmented, Sheet, Toggle } from '../../ui'
 import type { EconomyDraft } from './useEconomy'
@@ -12,6 +12,12 @@ const EVERY_OPTIONS: { value: Regular; label: string }[] = [
   { value: 'quarter', label: 'Kvartal' },
   { value: 'half', label: 'Halvår' },
   { value: 'year', label: 'År' },
+]
+
+const PAY_DAY_OPTIONS: { value: EconomyPayDay; label: string }[] = [
+  { value: 'date', label: 'Fast dato' },
+  { value: 'first_bank', label: 'Første bankdag' },
+  { value: 'last_bank', label: 'Sidste bankdag' },
 ]
 
 /** Expense categories: few and broad, so the overview stays readable. */
@@ -55,6 +61,9 @@ export function ItemSheet({ item, accounts, account: startAccount, onSave, onDel
   const [amount, setAmount] = useState(item ? krInput(item.amount) : '')
   const [name, setName] = useState(item?.name ?? '')
   const [date, setDate] = useState(item?.start_on ?? isoDay(new Date()))
+  /** A regular post's day in the month: its date's day, or the month's first or last banking day. */
+  const [payDay, setPayDay] = useState<EconomyPayDay>(item?.pay_day ?? 'date')
+  const bankDay = regular && payDay !== 'date'
   const [varies, setVaries] = useState(item?.varies ?? false)
   const [category, setCategory] = useState<string | null>(item?.category ?? null)
   const [busy, setBusy] = useState(false)
@@ -62,16 +71,8 @@ export function ItemSheet({ item, accounts, account: startAccount, onSave, onDel
   const [confirming, setConfirming] = useState(false)
 
   const ore = parseKr(amount)
-  /**
-   * A regular income (salary on the last banking day, a quarterly benefit) needs no date: the overview counts it per
-   * month and nothing uses its day. It counts from the month it was added in (an edited one keeps an earlier start of its own).
-   * A regular transfer keeps its date, so a savings transfer can start next month.
-   */
-  const regularIncome = regular && mode === 'income'
-  const thisMonthStart = `${isoDay(new Date()).slice(0, 7)}-01`
-  // Never later than this month: with no date to change, a future start would keep it out of the total for good.
-  const kept = item && item.every !== 'once' ? item.start_on : thisMonthStart
-  const startOn = regularIncome ? (kept < thisMonthStart ? kept : thisMonthStart) : date
+  /** Every post has its date: a regular one's first payment (on a banking day only its month counts: the 1st). */
+  const startOn = bankDay ? `${date.slice(0, 7)}-01` : date
   // A transfer needs no name of its own ("Overførsel" when left empty), but two different accounts.
   const valid =
     ore !== null &&
@@ -99,6 +100,7 @@ export function ItemSheet({ item, accounts, account: startAccount, onSave, onDel
       amount: ore,
       every: regular ? every : 'once',
       start_on: startOn,
+      pay_day: regular ? payDay : 'date',
       // Aconto and Betalingsservice are bills; an income has no such switch.
       varies: regular && mode === 'expense' && varies,
       category: mode === 'expense' ? category : null,
@@ -224,12 +226,23 @@ export function ItemSheet({ item, accounts, account: startAccount, onSave, onDel
                 onChange={setEvery}
               />
             </div>
+            <div className="economy-form__group">
+              <span className="economy-form__label">Hvornår i måneden</span>
+              <Chips label="Hvornår i måneden" layout="wrap" options={PAY_DAY_OPTIONS} value={payDay} onChange={setPayDay} />
+            </div>
             {ore !== null && ore > 0 && months > 1 && (
               <p className="economy-form__hint">Svarer til {formatKr(Math.round(ore / months), true)} om måneden.</p>
             )}
           </>
         )}
-        {!regularIncome && (
+        {bankDay ? (
+          <Field
+            label={transfer ? 'Første måned med overførsel' : 'Første måned med betaling'}
+            type="month"
+            value={date.slice(0, 7)}
+            onChange={(e) => e.target.value && setDate(`${e.target.value}-01`)}
+          />
+        ) : (
           <Field
             label={regular ? (transfer ? 'Første overførsel' : 'Første betaling') : 'Dato'}
             type="date"
