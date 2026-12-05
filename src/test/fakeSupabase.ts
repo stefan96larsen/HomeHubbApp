@@ -123,9 +123,29 @@ function channel(name: string) {
   return api
 }
 
+/** A storage request, recorded and answered like a query (table `storage:<bucket>`, the path as an `eq` filter). */
+async function storageCall(call: Call) {
+  state.calls.push(call)
+  const reply = await state.respond(call)
+  const error = reply.error ?? null
+  return { data: error ? null : (reply.data ?? (call.action === 'select' ? [] : null)), error }
+}
+
+const storage = {
+  from: (bucket: string) => {
+    const table = `storage:${bucket}`
+    return {
+      list: (path: string) => storageCall({ table, action: 'select', filters: [['path', 'eq', path]] }),
+      remove: (paths: string[]) => storageCall({ table, action: 'delete', filters: [], payload: paths }),
+      upload: (path: string, body: unknown) => storageCall({ table, action: 'insert', filters: [['path', 'eq', path]], payload: body }),
+    }
+  },
+}
+
 /** The client `createClient` returns in tests. */
 export const fakeClient = {
   from: (table: string) => new Query(table),
+  storage,
   channel,
   removeChannel: (api: { ch: Channel }) => {
     api.ch.removed = true
