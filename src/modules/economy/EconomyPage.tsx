@@ -224,7 +224,7 @@ function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
         )}
 
         {toJoint.length > 0 && (
-          <Card title="Til fælleskontoen pr. måned" hint="Står også på Fælles, hvor I begge kan se det." flush>
+          <Card title="Til fælleskontoen pr. måned" hint="Står også på Fælles, hvor de voksne kan se det." flush>
             {toJoint.map((it) => (
               <NavRow
                 key={it.id}
