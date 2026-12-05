@@ -12,11 +12,24 @@ const ACCOUNT_COLUMNS = 'id, household_id, name, owner_id, created_at, updated_a
 /** What the sheet saves; the database fills in the rest (household, author, times). */
 export type EconomyDraft = Pick<
   EconomyItem,
-  'account_id' | 'to_account_id' | 'kind' | 'name' | 'category' | 'amount' | 'every' | 'start_on' | 'varies'
+  'account_id' | 'to_account_id' | 'owner_id' | 'member_id' | 'kind' | 'name' | 'category' | 'amount' | 'every' | 'start_on' | 'varies'
 >
 
 /** What the account sheet saves. */
 export type AccountDraft = Pick<EconomyAccount, 'name' | 'owner_id'>
+
+/**
+ * Oldest first; accounts made in the same moment (0030 made Fælles and one per adult at once) with the joint ones
+ * first, then by name, so Fælles leads and the order never shuffles.
+ */
+function sortAccounts(list: EconomyAccount[]): EconomyAccount[] {
+  return [...list].sort(
+    (a, b) =>
+      a.created_at.localeCompare(b.created_at) ||
+      Number(a.owner_id !== null) - Number(b.owner_id !== null) ||
+      a.name.localeCompare(b.name, 'da'),
+  )
+}
 
 const OFFLINE = 'Kræver internet. Prøv igen, når du har forbindelse.'
 
@@ -30,7 +43,10 @@ export function useEconomy(householdId: string) {
   const [items, setItems] = useState<EconomyItem[]>(() => load(cacheKey, []))
   const accountsKey = `economy-accounts:${householdId}`
   const [accounts, setAccounts] = useState<EconomyAccount[]>(() => load(accountsKey, []))
-  const [loaded, setLoaded] = useState(() => load<EconomyItem[] | null>(cacheKey, null) !== null)
+  // Both cached (an app from before 0030 cached posts only: it shows "Henter…", not "no accounts", until the first load).
+  const [loaded, setLoaded] = useState(
+    () => load<EconomyItem[] | null>(cacheKey, null) !== null && load<EconomyAccount[] | null>(accountsKey, null) !== null,
+  )
   /** The last load failed (no signal): with nothing cached, the page says so instead of loading forever. */
   const [failed, setFailed] = useState(false)
   // Only what the server has confirmed is kept for offline (never the empty start before the first load).
@@ -57,7 +73,7 @@ export function useEconomy(householdId: string) {
     setFailed(false)
     if (changeSeq.current !== seq) return
     setItems(posts.data)
-    setAccounts(accs.data)
+    setAccounts(sortAccounts(accs.data))
     setLoaded(true)
   }, [householdId])
 
@@ -189,11 +205,12 @@ export function useEconomy(householdId: string) {
         .single()
       if (error?.code === '23505') {
         // Either this account already got in (answer lost) or another one has the name.
-        const { data: mine } = await supabase.from('economy_accounts').select('id').eq('id', id)
-        if (mine?.length) return updateAccount(id, draft)
+        const { data: mine, error: checkError } = await supabase.from('economy_accounts').select('id').eq('id', id)
+        if (checkError) return settleAccounts(checkError, (list) => list)
+        if (mine.length) return updateAccount(id, draft)
         return 'Der findes allerede en konto med det navn.'
       }
-      return settleAccounts(error, (list) => (data ? [...list.filter((a) => a.id !== id), data] : list))
+      return settleAccounts(error, (list) => (data ? sortAccounts([...list.filter((a) => a.id !== id), data]) : list))
     },
     [householdId, settleAccounts, updateAccount],
   )

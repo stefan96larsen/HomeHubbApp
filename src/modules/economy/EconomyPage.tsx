@@ -112,7 +112,7 @@ export function AccountPage({ householdId }: ModuleProps) {
   const open = (item?: EconomyItem) => setSheet({ item })
 
   let body
-  if (!loaded && items.length === 0 && accounts.length === 0) {
+  if (!loaded && accounts.length === 0) {
     body = <Loading failed={failed} />
   } else if (!shown || !sum) {
     body = (

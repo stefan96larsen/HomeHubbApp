@@ -85,6 +85,9 @@ export function ItemSheet({ item, accounts, account: startAccount, onSave, onDel
     const draft: EconomyDraft = {
       account_id: account,
       to_account_id: transfer ? to : null,
+      // Legacy (pre-0030) fields: cleared on every save, so a post no longer hangs on a person's user account.
+      owner_id: null,
+      member_id: null,
       kind: mode,
       name: name.trim() || 'Overførsel',
       amount: ore,
