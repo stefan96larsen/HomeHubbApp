@@ -45,6 +45,7 @@ const ALLOWED = {
   ui: ['ui', 'core'],
   app: ['app', 'core', 'ui', 'module-index'],
   main: ['app', 'core', 'ui', 'main'],
+  test: ['test', 'core'],
 }
 for (const f of code) {
   const from = layerOf(f)

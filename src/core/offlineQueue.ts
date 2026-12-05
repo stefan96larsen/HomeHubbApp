@@ -14,7 +14,11 @@ export type SendError = { code?: string; message?: string } | null
 export interface QueueOptions<Op> {
   /** Sends one change; resolves with the server's error, if any. A thrown error counts as a network error. */
   send: (op: Op) => Promise<SendError>
-  /** A refused change sent again in another form (up to twice), e.g. without a reference deleted meanwhile; null = no. */
+  /**
+   * A change the server refused for good, sent again in another form (up to twice), e.g. without a reference deleted
+   * meanwhile; null = drop it. Never called for a passing error (that one waits and is sent unchanged), but it must
+   * still check the error itself (Liste: only 23503).
+   */
   repair?: (op: Op, error: NonNullable<SendError>) => Op | null
   /** A change the server accepted: put it in the server copy in the same render as it leaves the queue (no flicker). */
   onSaved: (op: Op) => void
@@ -74,7 +78,7 @@ export function createOfflineQueue<Op>(
           const { repair, onSaved, onDropped } = options()
           let op = queue[0]
           let error = await sendSafely(op)
-          for (let tries = 0; error && repair && tries < 2; tries++) {
+          for (let tries = 0; error && repair && !isRetryable(error) && tries < 2; tries++) {
             const fixed = repair(op, error)
             if (!fixed) break
             op = fixed

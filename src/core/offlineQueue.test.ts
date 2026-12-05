@@ -63,6 +63,24 @@ describe('createOfflineQueue', () => {
     expect(saved).toEqual([{ n: 1, fixed: 1 }])
   })
 
+  it('never repairs a change that failed for a passing reason: it waits and is sent unchanged', async () => {
+    let online = false
+    const sent: Op[] = []
+    const { queue, saved } = make({
+      send: (op) => {
+        sent.push(op)
+        return Promise.resolve(online ? null : { message: 'TypeError: Load failed' })
+      },
+      repair: (op) => ({ ...op, fixed: 1 }),
+    })
+    queue.enqueue({ n: 1 })
+    await vi.advanceTimersByTimeAsync(0)
+    online = true
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(sent).toEqual([{ n: 1 }, { n: 1 }])
+    expect(saved).toEqual([{ n: 1 }])
+  })
+
   it('treats a thrown error as a passing network error: kept and tried again', async () => {
     let fail = true
     const { queue, saved, seen } = make({

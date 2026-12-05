@@ -13,8 +13,8 @@ src/
   app/         the shell: App (top bar, tabs), LoginPage, SettingsPage, modules.ts (registry)
   modules/
     shopping/  one folder per feature
-  main.tsx     entry point
   test/        test support only (fakeSupabase: a fake client for hook tests); only *.test.ts may import it [CI]
+  main.tsx     entry point
 supabase/migrations/   numbered SQL migrations (never edit an applied one; add a new file)
 docs/          this file and the UI guide
 scripts/       guardrails and the module scaffold
