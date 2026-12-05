@@ -79,6 +79,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
   vi.useRealTimers()
 })
 
