@@ -458,13 +458,20 @@ describe('useShopping: live changes and the kept copy', () => {
     expect(result.current.stores.map((s) => s.name)).toEqual(['Butik'])
   })
 
-  it('without a family: no channel, no reads', async () => {
-    renderHook(() => useShopping(null, ME))
+  it('without a family: no channel, no reads, never "Gemmer…"', async () => {
+    const shown: string[] = []
+    renderHook(() => {
+      const hook = useShopping(null, ME)
+      shown.push(hook.syncState)
+      return hook
+    })
     await settle()
     act(() => resume())
+    await settle()
     await act(() => requestRefresh())
     expect(subscriptions()).toEqual([])
     expect(calls()).toEqual([])
+    expect(shown).not.toContain('syncing')
   })
 
   it('does not read when the app goes to the background, and nothing once the page is gone', async () => {
