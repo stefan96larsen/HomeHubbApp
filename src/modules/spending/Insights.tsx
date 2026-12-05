@@ -5,7 +5,7 @@ import { formatKr } from './receipt'
 import { WEEKDAYS, roughOre, type Bar, type Pace, type Step, type StoreBasket, type Weekdays } from './stats'
 import { capitalize } from '../../core/text'
 
-// The Forbrug insight cards (docs/HOMIE-PLAN.md phase 8). Each is shown only when its numbers hold
+// The Forbrug insight cards (docs/archive/HOMIE-PLAN.md phase 8). Each is shown only when its numbers hold
 // (stats.ts decides); the page puts them in order.
 
 const kr = (ore: number) => formatKr(ore, true)

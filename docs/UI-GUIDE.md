@@ -78,6 +78,14 @@ Rules marked **[CI]** are enforced automatically; the rest are checked in review
 Utility classes available everywhere: `muted`, `small`, `tiny`, `error`, `spacer`, `row`, `stack`.
 Need something the kit doesn't have? Add it to `src/ui` (with its `.ui-*` styles) so every module gets it, rather than building a one-off.
 
+## The toast mascot
+
+- No points or competitions between family members, and no haptics (iOS web apps can't vibrate).
+- The toast appears when the list is empty, something is finished, something loads, something fails, or
+  you tap it. Never in the middle of the list while shopping.
+- One mascot animation at a time; every animation under 1 s; nothing moves with "Reducér bevægelse".
+- Amber still only means "tap here". Confetti uses member colours.
+
 ## Styling rules [CI]
 
 - **Colours only from tokens** (`var(--bg)`, `--surface`, `--surface-2`, `--surface-3`, `--text`, `--muted`, `--line`, `--accent`,

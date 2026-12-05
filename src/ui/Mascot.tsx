@@ -4,7 +4,7 @@
  * come from the --toast-* tokens via .ui-mascot classes, so the drawing itself holds no colour literals. Decorative by default (aria-hidden); pass `label` when
  * the figure itself carries meaning.
  *
- * Where it may appear (docs/HOMIE-PLAN.md): empty, finished, loading, failed, or when tapped.
+ * Where it may appear (docs/UI-GUIDE.md → The toast mascot): empty, finished, loading, failed, or when tapped.
  * Never in the middle of the list while shopping, except as the small avatar.
  */
 import { useHolidayHat } from '../core/holiday'

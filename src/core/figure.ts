@@ -3,7 +3,7 @@ export type Figure = 'toast' | 'papa' | 'mama' | 'dreng' | 'pige' | 'teen-dreng'
 export type FigureSex = 'mand' | 'kvinde' | 'andet'
 
 /**
- * A member's figure from gender and birth year (owner's table in docs/HOMIE-PLAN.md).
+ * A member's figure from gender and birth year (owner's table in docs/archive/HOMIE-PLAN.md).
  * Age is counted in whole years by calendar year, so the figure changes on 1 January.
  * Nothing chosen yet (or an impossible year) → the plain toast.
  */

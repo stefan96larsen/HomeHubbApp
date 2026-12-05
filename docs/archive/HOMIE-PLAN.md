@@ -1,4 +1,4 @@
-# Homie rebrand: build plan
+# Homie rebrand: build plan (done, archived)
 
 Owner's go-ahead 30 Nov 2026. Concepts live on the "Homie – rebrand" design canvas (claude.ai artifact).
 Build **one phase per PR**, in this order; every PR ships on its own (`npm run check`, screenshots, one
@@ -93,9 +93,6 @@ review agent before and one on the PR, merge when green). Tick a phase off here 
    1.5× are taken as another size under the same name and ignored. `core/listCache.addToList`.)
 10. **Later** — Madplan i kroner (ingredient ↔ receipt-line matching), Easter decoration.
 
-## Mascot rules (also for future features)
+## Mascot rules
 
-- The toast appears when the list is empty, something is finished, something loads, something fails, or
-  you tap it. Never in the middle of the list while shopping.
-- One mascot animation at a time; every animation under 1 s; nothing moves with "Reducér bevægelse".
-- Amber still only means "tap here". Confetti uses member colours.
+Moved to `docs/UI-GUIDE.md` → The toast mascot.

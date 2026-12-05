@@ -59,11 +59,12 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    (`core/onList.ts`, for `addItem` and `addToList`) and `capitalize` (`core/text.ts`, every copy in the app; the Worker keeps its own). ✅ `useOnResume` (`core/refresh.ts`; ShoppersNow, and
    `useRefetchOn`'s resume) and `useToday({ active, every })` (`core/today.ts`; Opgaver every minute, Madplan just
    after midnight, which also moves the shown week if it was the current one).
-6. **Template, guardrails, docs**: `new:module` generates the new pattern; `check-architecture.mjs` refuses
+6. ✅ **Template, guardrails, docs**: `new:module` generates the new pattern; `check-architecture.mjs` refuses
    `visibilitychange`, `localStorage` and `supabase.channel` in modules (use the core parts); ARCHITECTURE.md data
    patterns updated; finished plans archived (mascot rules move to UI-GUIDE.md).
    ✅ Template and guardrails (`new:module` makes a hook on `useCachedState` + `useRefetchOn`; rule 5 in
-   `check-architecture.mjs`; ARCHITECTURE.md → Data patterns).
+   `check-architecture.mjs`; ARCHITECTURE.md → Data patterns). ✅ Finished plans archived in `docs/archive/` (the Homie plan; Økonomi stays active until phase 5); mascot rules in
+   UI-GUIDE.md → The toast mascot.
 7. **(Optional) generated database types** (`createClient<Database>`), stamped with the last migration number so
    `check-migrations.mjs` can tell when they are stale. jsonb columns and RPC arguments keep their domain types.
 

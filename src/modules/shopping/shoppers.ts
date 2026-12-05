@@ -1,6 +1,6 @@
 import type { ShoppingItem } from '../../core/types'
 
-/** Ticks this recent count as "shopping now" (docs/HOMIE-PLAN.md phase 7: no new table, just checked_at). */
+/** Ticks this recent count as "shopping now" (docs/archive/HOMIE-PLAN.md phase 7: no new table, just checked_at). */
 export const SHOPPING_WINDOW_MS = 10 * 60_000
 /** One tick can be tidying the list at home; two in the window means someone is in a shop. */
 const MIN_TICKS = 2

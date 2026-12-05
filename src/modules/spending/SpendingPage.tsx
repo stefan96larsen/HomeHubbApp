@@ -91,7 +91,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const diff = summary.total_ore - before
   const biggest = Math.max(1, ...summary.categories.map((c) => c.ore), summary.unassigned_ore)
   const todayKey = isoDay(today) // a new day recomputes the insights
-  // Insights (docs/HOMIE-PLAN.md phase 8): each appears only once there is enough data for it.
+  // Insights (docs/archive/HOMIE-PLAN.md phase 8): each appears only once there is enough data for it.
   const insights = useMemo(() => {
     const now = new Date(`${todayKey}T12:00:00`)
     const r = { start: range.start, end: range.end }

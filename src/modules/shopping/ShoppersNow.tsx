@@ -16,7 +16,7 @@ function joinNames(names: string[]): string {
 }
 
 /**
- * "Mama-Toast handler lige nu": someone else is ticking items off (docs/HOMIE-PLAN.md phase 7), so
+ * "Mama-Toast handler lige nu": someone else is ticking items off (docs/archive/HOMIE-PLAN.md phase 7), so
  * whoever is at home knows there is still time to add things. Built from checked_by/checked_at only.
  * The live region is always there, so screen readers hear it when someone starts shopping.
  */

@@ -238,7 +238,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
         const list = visibleRef.current
         const othersOpen = list.some((i) => !i.checked && i.id !== item.id)
         if (!othersOpen) {
-          // The last item, ticked on this phone: confetti, then "Alt er i kurven" (docs/HOMIE-PLAN.md phase 4).
+          // The last item, ticked on this phone: confetti, then "Alt er i kurven" (docs/archive/HOMIE-PLAN.md phase 4).
           window.clearTimeout(finishTimer.current)
           finishTimer.current = window.setTimeout(() => {
             // Check again: another phone may have added something, or the row was deleted meanwhile.

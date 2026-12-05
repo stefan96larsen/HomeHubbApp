@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-// Højtidspynt (docs/HOMIE-PLAN.md phase 7): a Santa hat on every toast in December. Per phone, on by default, and like the theme it survives signing out
+// Højtidspynt (docs/archive/HOMIE-PLAN.md phase 7): a Santa hat on every toast in December. Per phone, on by default, and like the theme it survives signing out
 // (an 'hh-' key, not the cleared 'homehubb:' cache).
 
 export type Hat = 'nissehue'
