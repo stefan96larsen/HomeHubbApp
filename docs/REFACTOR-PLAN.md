@@ -39,7 +39,7 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
 4. ✅ **Small data parts in core**: `useCachedState(key, fallback, { keep, read, write })` and `isKept(key)` (`core/storage.ts`),
    `useRefetchOn(fetch, { mount, resume, refresh })` (`core/refresh.ts`; a page that stays mounted keeps `usePageShown`
    from ui, since core can't import ui), `householdChannel(...)` with the unfiltered-DELETE handling, and a pure,
-   tested `liveLog` (Liste's replay of live events that arrive during a read) as the one stale-answer guard. Each page
+   tested `liveLog` (Liste's replay of live events that arrive during a read) for Liste's stale answers (Opgaver, Økonomi and Forbrug keep their own `changeSeq` check). Each page
    keeps exactly the triggers it has today. Økonomi, Forbrug, Madplan, one per PR. ✅ Økonomi (#60, 9
    characterisation tests in `useEconomy.test.ts`). ✅ Forbrug (#61, `useSpending` and `useListKeys`, 10 tests in
    `useSpending.test.ts`; `useCachedState` got `read`/`write` for its trimmed copy and old receipts' defaults; the
