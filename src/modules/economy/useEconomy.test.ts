@@ -2,9 +2,11 @@
 // Characterisation tests of Økonomi's data hook (docs/REFACTOR-PLAN.md step 4): when it reads, what it keeps on the
 // phone and when, so moving its parts into core can't change them unnoticed.
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EconomyAccount, EconomyItem } from '../../core/economy'
 import { requestRefresh } from '../../core/refresh'
+import { PageActive } from '../../ui'
 import { NETWORK, calls, deferred, fakeClient, resetFake, resume, setOnline, type Call } from '../../test/fakeSupabase'
 import { useEconomy, type EconomyDraft } from './useEconomy'
 
@@ -144,6 +146,21 @@ describe('useEconomy', () => {
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
     await act(() => requestRefresh())
     expect(reads()).toHaveLength(6)
+  })
+
+  it('reads again when swiped back to (the page stays mounted), not when swiped away', async () => {
+    let active = true
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(PageActive.Provider, { value: active }, children)
+    const { rerender } = renderHook(() => useEconomy(HH), { wrapper })
+    await settle()
+    active = false
+    rerender()
+    await settle()
+    expect(reads()).toHaveLength(2)
+    active = true
+    rerender()
+    await settle()
+    expect(reads()).toHaveLength(4)
   })
 
   it('stops reading once the page is gone', async () => {

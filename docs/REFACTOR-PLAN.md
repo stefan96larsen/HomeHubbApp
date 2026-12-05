@@ -40,8 +40,9 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    `useRefetchOn(fetch, { mount, resume, refresh })` (`core/refresh.ts`; a page that stays mounted keeps `usePageShown`
    from ui, since core can't import ui), `householdChannel(...)` with the unfiltered-DELETE handling, and a pure,
    tested `liveLog` (Liste's replay of live events that arrive during a read) as the one stale-answer guard. Each page
-   keeps exactly the triggers it has today. Økonomi, Forbrug, Madplan, one per PR. ✅ Økonomi (8
-   characterisation tests in `useEconomy.test.ts`, then moved onto `useCachedState` and `useRefetchOn`).
+   keeps exactly the triggers it has today. Økonomi, Forbrug, Madplan, one per PR. ✅ Økonomi (9
+   characterisation tests in `useEconomy.test.ts`, then moved onto `useCachedState` and `useRefetchOn`). Forbrug's PR adds `read`/`write` options to `useCachedState`
+   (its kept copy is trimmed with `forCache` and old receipts get defaults; Madplan's dishes get `withRecipeDefaults`).
 5. **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
    as a fallback; `useStoreSettings` stays online-only), the shared "is it already on the list" lookup for
    `addItem` and `addToList` (only the lookup: their patches differ), `capitalize` (no trim), `useOnResume`,

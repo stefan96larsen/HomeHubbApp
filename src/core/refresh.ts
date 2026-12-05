@@ -25,7 +25,8 @@ export async function requestRefresh(): Promise<void> {
 /**
  * Reads a page's data again on the triggers it asks for: `mount` (now, and whenever `load` changes), `resume` (the app
  * comes back to the front; iOS freezes it in the background) and `refresh` (pull down to refresh, which waits for it).
- * Coming back to a page that stayed mounted is `usePageShown` from ui (core can't import ui).
+ * Coming back to a page that stayed mounted is `usePageShown` from ui (core can't import ui). `load` must be stable
+ * (`useCallback`): a new one reads again and registers again.
  */
 export function useRefetchOn(load: Loader, on: { mount?: boolean; resume?: boolean; refresh?: boolean }) {
   const { mount = false, resume = false, refresh = false } = on
