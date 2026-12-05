@@ -28,17 +28,23 @@ export const ${id}Module: HubModule = {
 }
 `,
   [`${dir}/${Name}Page.tsx`]: `import type { ModuleProps } from '../../core/module'
-import { Card, EmptyState } from '../../ui'
+import { Card, EmptyState, Notice, Toaster } from '../../ui'
 import { describe${Name} } from './${id}'
 import { use${Name} } from './use${Name}'
 
 export function ${Name}Page({ householdId }: ModuleProps) {
-  const { items, loaded, error } = use${Name}(householdId)
+  const { items, loaded, failed } = use${Name}(householdId)
 
   return (
     <main className="${id}-page">
-      {error && <p className="error small">{error}</p>}
-      {!loaded && <EmptyState title="Henter…" />}
+      {!loaded &&
+        (failed ? (
+          <Notice mood="sover" title="Kunne ikke hente ${title.toLowerCase()}" alert>
+            Tjek forbindelsen, og træk ned for at prøve igen.
+          </Notice>
+        ) : (
+          <Toaster mode="loading" caption="Henter…" />
+        ))}
       {loaded && (
         <Card title="${title}" hint="Bygget med Homies UI-kit. Se docs/UI-GUIDE.md.">
           <EmptyState title={describe${Name}(items.length)} />
@@ -65,26 +71,28 @@ export interface ${Name}Item {
  * Opgaver's useTodo.ts is the small example of both.
  */
 export function use${Name}(householdId: string) {
-  const key = \`${id}:\${householdId}\`
+  // Its own name space: a plain word (\`plan:\`, \`queue:\`, …) may already be another page's kept copy.
+  const key = \`${id}-items:\${householdId}\`
   const [loaded, setLoaded] = useState(() => isKept(key))
   const [items, setItems] = useCachedState<${Name}Item[]>(key, [], { keep: loaded })
-  const [error, setError] = useState<string | null>(null)
+  /** The last read failed (no signal): with nothing kept, the page says so instead of loading forever. */
+  const [failed, setFailed] = useState(false)
 
   const fetchAll = useCallback(async () => {
     // const { data, error } = await supabase.from('${id}_items').select('id, name').eq('household_id', householdId)
     const { data, error } = await Promise.resolve({ data: [] as ${Name}Item[], error: null as { message: string } | null })
+    setFailed(!!error)
     if (error) {
-      setError(error.message)
+      console.warn('Could not load ${id}', error) // what is shown (and kept) stays as it was
       return
     }
-    setError(null)
     setItems(data)
     setLoaded(true)
   }, [setItems])
 
   useRefetchOn(fetchAll, { mount: true, resume: true, refresh: true })
 
-  return { items, loaded, error, reload: fetchAll }
+  return { items, loaded, failed, reload: fetchAll }
 }
 `,
   [`${dir}/${id}.ts`]: `/** Pure logic for the ${id} module goes here (no React, no Supabase); add a ${id}.test.ts once it has rules worth guarding. */
