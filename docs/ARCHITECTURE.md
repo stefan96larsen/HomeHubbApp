@@ -49,7 +49,7 @@ Register it in `src/app/modules.ts`. Easiest: `npm run new:module -- <id> "<Titl
 
 ## Data patterns
 
-- **Hooks own data.** `use<Thing>(householdId)` loads, subscribes to realtime (`postgres_changes` filtered by `household_id`), and exposes actions. Every Supabase call is awaited or `void`ed and its `error` handled.
+- **Hooks own data.** `use<Thing>(householdId)` loads, subscribes to realtime with `householdChannel` (`core/realtime.ts`: changes filtered by `household_id`, deletes by id since Realtime can't filter them, a read on every (re)connect; Madplan's `useMeals.ts` is the example), and exposes actions. Every Supabase call is awaited or `void`ed and its `error` handled.
 - **Offline first where it matters in the store.** Keep a copy with `useCachedState` (`core/storage.ts`; `keep: false` until the first read has worked) and queue writes with `useOfflineQueue` (`core/offlineQueue.ts`: sent in order, retried with backoff, refused changes counted; client-generated ids, idempotent inserts, updates as `update`, never `upsert`). Opgaver (`useTodo.ts`) is the small example of the queue; Økonomi (`useEconomy.ts`) of the kept copy.
 - **Refetch on resume.** iOS freezes web apps in the background: `useRefetchOn(fetchAll, { mount, resume, refresh })` (`core/refresh.ts`) reads again on mount, when the app comes back and on pull to refresh; also on realtime `SUBSCRIBED`, and `usePageShown` (ui) for a page that stays mounted. Økonomi (`useEconomy.ts`) is the small example.
 

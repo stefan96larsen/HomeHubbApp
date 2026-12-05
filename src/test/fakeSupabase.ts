@@ -28,7 +28,7 @@ export interface Reply {
 }
 
 type Respond = (call: Call) => Reply | Promise<Reply>
-type Handler = { event: string; table: string; cb: (payload: unknown) => void }
+type Handler = { event: string; table: string; filter?: string; cb: (payload: unknown) => void }
 type Channel = { name: string; handlers: Handler[]; status?: (status: string) => void; removed: boolean }
 
 const state = {
@@ -110,8 +110,8 @@ function channel(name: string) {
   const ch: Channel = { name, handlers: [], removed: false }
   state.channels.push(ch)
   const api = {
-    on(_type: string, filter: { event: string; table: string }, cb: (payload: unknown) => void) {
-      ch.handlers.push({ event: filter.event, table: filter.table, cb })
+    on(_type: string, filter: { event: string; table: string; filter?: string }, cb: (payload: unknown) => void) {
+      ch.handlers.push({ event: filter.event, table: filter.table, filter: filter.filter, cb })
       return api
     },
     subscribe(status?: (status: string) => void) {
@@ -180,12 +180,20 @@ export const renewedBeforeFirstWrite = () => {
   return first !== -1 && state.sessionAt.some((at) => at <= first)
 }
 
-/** Plays a realtime event on every live channel that listens to it. */
+/**
+ * Plays a realtime event on every live channel that listens to it. As on the server (tables without replica identity
+ * full), a delete reaches only listeners without a filter: the deleted row carries no household to filter on.
+ */
 export function emit(table: string, event: 'INSERT' | 'UPDATE' | 'DELETE', payload: { new?: unknown; old?: unknown }) {
   for (const ch of state.channels.filter((c) => !c.removed))
     for (const h of ch.handlers)
-      if (h.table === table && (h.event === '*' || h.event === event)) h.cb({ eventType: event, new: {}, old: {}, ...payload })
+      if (h.table === table && (h.event === '*' || h.event === event) && !(event === 'DELETE' && h.filter))
+        h.cb({ eventType: event, new: {}, old: {}, ...payload })
 }
+
+/** What the live channels listen to, as `event table filter` (filter `-` when there is none). */
+export const subscriptions = () =>
+  state.channels.filter((c) => !c.removed).flatMap((c) => c.handlers.map((h) => `${h.event} ${h.table} ${h.filter ?? '-'}`))
 
 /** Tells every live channel it has (re)connected, as Realtime does after a reconnect. */
 export function reconnect() {
