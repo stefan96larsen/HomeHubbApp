@@ -13,11 +13,13 @@ export function load<T>(key: string, fallback: T): T {
   }
 }
 
-export function save(key: string, value: unknown): void {
+/** Keeps `value` under `key`; false if the phone refused (storage full or unavailable). */
+export function save(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value))
+    return true
   } catch {
-    /* storage full or unavailable: ignore */
+    return false
   }
 }
 
@@ -69,8 +71,7 @@ export function useCachedState<T>(
   })
   useEffect(() => {
     if (!keep) return
-    save(key, write ? write(value) : value)
-    if (formerKey) forget(formerKey)
+    if (save(key, write ? write(value) : value) && formerKey) forget(formerKey)
   }, [key, value, keep, write, formerKey])
   return [value, setValue] as const
 }

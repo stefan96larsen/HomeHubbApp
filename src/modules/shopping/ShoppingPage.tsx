@@ -75,7 +75,7 @@ export function ShoppingPage({ householdId }: ModuleProps) {
   const [finished, setFinished] = useState<number | null>(null) // items in the basket when the last one was ticked here
   // The list's view: a store's id (its items + those without a store, in its walking order), "all" or "none".
   const [storeId, setStoreId] = useState<string | null>(() => load(`store:${householdId}`, null))
-  useEffect(() => save(`store:${householdId}`, storeId), [householdId, storeId])
+  useEffect(() => void save(`store:${householdId}`, storeId), [householdId, storeId])
   const view = resolveView(storeId, shop.stores)
   const store = shop.stores.find((s) => s.id === view) ?? null
   const storeIds = useMemo(() => new Set(shop.stores.map((s) => s.id)), [shop.stores])

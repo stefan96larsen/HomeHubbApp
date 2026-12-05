@@ -166,7 +166,7 @@ export function useOfflineQueue<Op>(storageKey: string, options: QueueOptions<Op
     createOfflineQueue<Op>(queue, options, { queue: setQueue, flushing: setFlushing, dropped: () => setDropped((n) => n + 1) }),
   )
   useEffect(() => engine.setOptions(options))
-  useEffect(() => save(storageKey, queue), [storageKey, queue])
+  useEffect(() => void save(storageKey, queue), [storageKey, queue])
   useEffect(() => {
     engine.start()
     return () => engine.stop()

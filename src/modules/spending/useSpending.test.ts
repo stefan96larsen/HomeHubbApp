@@ -118,6 +118,19 @@ describe('useSpending', () => {
     expect([kept('spending-categories'), kept('spending-stores')]).toEqual([null, null])
   })
 
+  it("keeps Forbrug's old copy if the phone refuses to save the shared one", async () => {
+    localStorage.setItem(`homehubb:spending-stores:${HH}`, JSON.stringify([store]))
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('full')
+    })
+    resetFake(() => NETWORK)
+    const { result } = renderHook(() => useSpending(HH))
+    await settle()
+    setItem.mockRestore()
+    expect(result.current.stores).toEqual([store])
+    expect(kept('spending-stores')).toEqual([store])
+  })
+
   it('shows the kept copy at once, filling in what receipts kept by an older app lack', () => {
     const old = { ...receipt('r1', '2026-03-01') } as Partial<SpendingReceipt>
     delete old.photo_paths
