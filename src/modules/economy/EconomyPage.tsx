@@ -51,14 +51,15 @@ const genitive = (name: string) => (/[sxz]$/i.test(name) ? `${name}'` : `${name}
 
 /**
  * The accounts the adults share: the joint one, each adult's own, then the account of anyone who still has posts but is
- * no longer an adult (their posts stay visible, movable and in the totals).
+ * no longer an adult but still has posts or pays into the joint account (they stay visible, editable and in the totals).
  */
 function accounts(adults: Member[], members: Member[], items: EconomyItem[], me: string): Account[] {
   const person = (id: string, name: string): Account => ({ id, name, whose: id === me ? 'din konto' : `${genitive(name)} konto` })
   const list: Account[] = [{ id: null, name: 'Fælles', whose: 'fælleskontoen' }, ...adults.map((m) => person(m.user_id, m.display_name))]
-  for (const it of items) {
-    if (it.owner_id && !list.some((a) => a.id === it.owner_id))
-      list.push(person(it.owner_id, members.find((m) => m.user_id === it.owner_id)?.display_name ?? 'Tidligere voksen'))
+  // Their own posts, or what they still pay into the joint account (an overførsel names them).
+  for (const id of items.flatMap((it) => [it.owner_id, it.member_id])) {
+    if (id && !list.some((a) => a.id === id))
+      list.push(person(id, members.find((m) => m.user_id === id)?.display_name ?? 'Tidligere voksen'))
   }
   return list
 }
