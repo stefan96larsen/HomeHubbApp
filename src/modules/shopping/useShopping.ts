@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { useOfflineQueue, type SendError } from '../../core/offlineQueue'
 import { supabase } from '../../core/supabase'
-import { load, save } from '../../core/storage'
+import { isKept, useCachedState } from '../../core/storage'
 import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
 import { nameKey, normaliseAmount } from '../../core/amount'
 import { ITEM_COLUMNS, itemsCacheKey, queueCacheKey } from '../../core/listCache'
-import { onRefresh } from '../../core/refresh'
+import { householdChannel } from '../../core/realtime'
+import { useRefetchOn } from '../../core/refresh'
 import { nextSortOrder, renumber, sortFavorites } from './favorites'
 import { applyOps, upsertById, withoutMissingRef, type Op } from './queue'
 
@@ -26,14 +26,15 @@ export type SyncState = 'synced' | 'syncing' | 'offline'
 
 export function useShopping(householdId: string | null, userId: string | null) {
   const key = householdId ?? 'none'
-  const [serverItems, setServerItems] = useState<ShoppingItem[]>(() => load(itemsCacheKey(key), []))
-  const [categories, setCategories] = useState<Category[]>(() => load(`categories:${key}`, []))
-  const [history, setHistory] = useState<HistoryEntry[]>(() => load(`history:${key}`, []))
-  const [stores, setStores] = useState<Store[]>(() => load(`stores:${key}`, []))
-  const [favorites, setFavorites] = useState<Favorite[]>(() => load(`favorites:${key}`, []))
-  const [defaults, setDefaults] = useState<ItemDefault[]>(() => load(`defaults:${key}`, []))
+  const [loaded, setLoaded] = useState(() => isKept(itemsCacheKey(key)))
+  // The list is kept on the phone only once a fetch has succeeded: an unfetched list must not look like an empty one.
+  const [serverItems, setServerItems] = useCachedState<ShoppingItem[]>(itemsCacheKey(key), [], { keep: loaded })
+  const [categories, setCategories] = useCachedState<Category[]>(`categories:${key}`, [])
+  const [history, setHistory] = useCachedState<HistoryEntry[]>(`history:${key}`, [])
+  const [stores, setStores] = useCachedState<Store[]>(`stores:${key}`, [])
+  const [favorites, setFavorites] = useCachedState<Favorite[]>(`favorites:${key}`, [])
+  const [defaults, setDefaults] = useCachedState<ItemDefault[]>(`defaults:${key}`, [])
   const [online, setOnline] = useState(() => navigator.onLine)
-  const [loaded, setLoaded] = useState(() => load<ShoppingItem[] | null>(itemsCacheKey(key), null) !== null)
 
   // Latest server copy for callbacks that must see changes made earlier in the
   // same tap (e.g. a pending delete committed just before re-adding an item).
@@ -49,21 +50,14 @@ export function useShopping(householdId: string | null, userId: string | null) {
   const seqRef = useRef(0)
   /** Start sequence of every fetch still running: events are kept until the oldest of them has used them. */
   const fetchStartsRef = useRef<number[]>([])
-  const live = useCallback((apply: (list: ShoppingItem[]) => ShoppingItem[]) => {
-    seqRef.current += 1
-    if (fetchStartsRef.current.length) liveRef.current = [...liveRef.current, { seq: seqRef.current, apply }]
-    setServerItems(apply)
-  }, [])
-
-  // Persist the offline copy, but only once a fetch has succeeded: an unfetched list must not look like an empty one.
-  useEffect(() => {
-    if (loaded) save(itemsCacheKey(key), serverItems)
-  }, [key, serverItems, loaded])
-  useEffect(() => save(`categories:${key}`, categories), [key, categories])
-  useEffect(() => save(`history:${key}`, history), [key, history])
-  useEffect(() => save(`stores:${key}`, stores), [key, stores])
-  useEffect(() => save(`favorites:${key}`, favorites), [key, favorites])
-  useEffect(() => save(`defaults:${key}`, defaults), [key, defaults])
+  const live = useCallback(
+    (apply: (list: ShoppingItem[]) => ShoppingItem[]) => {
+      seqRef.current += 1
+      if (fetchStartsRef.current.length) liveRef.current = [...liveRef.current, { seq: seqRef.current, apply }]
+      setServerItems(apply)
+    },
+    [setServerItems],
+  )
 
   // ---------------------------------------------------------------- fetching
   const fetchAll = useCallback(async () => {
@@ -106,7 +100,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
     if (!shops.error) setStores(shops.data)
     if (!favs.error) setFavorites(favs.data)
     if (!defs.error) setDefaults(defs.data)
-  }, [householdId])
+  }, [householdId, setCategories, setDefaults, setFavorites, setHistory, setServerItems, setStores])
 
   // ---------------------------------------------------------------- flushing
   // The queue (core/offlineQueue), kept on the phone: sent in order whenever there is signal. Unlike Opgaver, a run
@@ -128,64 +122,43 @@ export function useShopping(householdId: string | null, userId: string | null) {
   useEffect(() => {
     if (!householdId) return
     // Async fetch: state is only set after the network call resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchAll().then(() => flush())
 
-    const channel = supabase
-      .channel(`shopping:${householdId}:${crypto.randomUUID()}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'shopping_items', filter: `household_id=eq.${householdId}` },
-        (payload) => {
-          if (payload.eventType === 'DELETE') return // handled below
-          const row = payload.new as ShoppingItem
-          live((list) => upsertById(list, row))
+    const settings = { onChange: () => void fetchAll() } // a setting changed on another phone: read everything again
+    const close = householdChannel(
+      'shopping',
+      householdId,
+      {
+        shopping_items: {
+          onChange: (change) => live((list) => upsertById(list, change.new as unknown as ShoppingItem)),
+          onDelete: (id) => live((list) => list.filter((i) => i.id !== id)),
         },
-      )
-      // Realtime can't filter deletes (the old row carries only its id), so listen to all of them
-      // and drop the ids we have; ids from other households simply match nothing here.
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'shopping_items' }, (payload) => {
-        const id = (payload.old as { id?: string }).id
-        if (id) live((list) => list.filter((i) => i.id !== id))
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories', filter: `household_id=eq.${householdId}` }, () => {
-        void fetchAll()
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `household_id=eq.${householdId}` }, () => {
-        void fetchAll()
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'favorites', filter: `household_id=eq.${householdId}` }, () => {
-        void fetchAll()
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'item_defaults', filter: `household_id=eq.${householdId}` }, () => {
-        void fetchAll()
-      })
-      .subscribe((status) => {
-        // After a reconnect we may have missed events: reload everything.
-        if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) void fetchAll()
-      })
+        categories: settings,
+        stores: settings,
+        favorites: settings,
+        item_defaults: settings,
+      },
+      () => void fetchAll(), // after a reconnect we may have missed events: read everything again
+    )
 
     const goOnline = () => {
       setOnline(true)
       void flush().then(fetchAll)
     }
     const goOffline = () => setOnline(false)
-    // iOS freezes web apps in the background; catch up when the app is opened again.
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void flush().then(fetchAll)
-    }
     window.addEventListener('online', goOnline)
     window.addEventListener('offline', goOffline)
-    document.addEventListener('visibilitychange', onVisible)
-    // Pull down to refresh: save what's queued first, then load the newest list.
-    const offRefresh = onRefresh(() => flush().then(fetchAll))
     return () => {
-      offRefresh()
-      void supabase.removeChannel(channel)
+      close()
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
-      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [householdId, fetchAll, flush, live])
+  // iOS freezes web apps in the background: when the app is opened again, and on pull down to refresh, save what's
+  // queued first, then load the newest list.
+  const sendThenRead = useCallback(() => flush().then(fetchAll), [flush, fetchAll])
+  useRefetchOn(sendThenRead, { resume: !!householdId, refresh: !!householdId })
 
   // ---------------------------------------------------------------- actions
   const items = useMemo(() => applyOps(serverItems, queue), [serverItems, queue])
@@ -250,7 +223,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       })
       return item.id
     },
-    [householdId, userId, enqueue, current],
+    [householdId, userId, enqueue, current, setHistory],
   )
 
   const toggleItem = useCallback(
@@ -290,7 +263,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       const { error } = await supabase.from('item_history').delete().eq('household_id', householdId).eq('name_key', key)
       if (error) await fetchAll() // put it back if the server refused
     },
-    [householdId, fetchAll],
+    [householdId, fetchAll, setHistory],
   )
 
   // ------------------------------------------------- favourites & default amounts
@@ -325,7 +298,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       const { error } = await supabase.from('favorites').insert(insert)
       return settle(error)
     },
-    [householdId, favorites, settle],
+    [householdId, favorites, settle, setFavorites],
   )
 
   const removeFavorite = useCallback(
@@ -334,7 +307,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       const { error } = await supabase.from('favorites').delete().eq('id', id)
       return settle(error)
     },
-    [settle],
+    [settle, setFavorites],
   )
 
   /** After dragging the favourites into a new order. */
@@ -346,7 +319,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       const results = await Promise.all(changed.map((f) => supabase.from('favorites').update({ sort_order: f.sort_order }).eq('id', f.id)))
       return settle(results.find((r) => r.error)?.error ?? null)
     },
-    [settle],
+    [settle, setFavorites],
   )
 
   /** A store's walking route: the category ids in the order you meet them. */
@@ -356,7 +329,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       const { error } = await supabase.from('stores').update({ category_order: categoryIds }).eq('id', storeId)
       return settle(error)
     },
-    [settle],
+    [settle, setStores],
   )
 
   /** Remember an amount for an item (added without asking next time), or forget it (null). */
@@ -377,7 +350,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       const { error } = await supabase.from('item_defaults').delete().eq('household_id', householdId).eq('name_key', k)
       return settle(error)
     },
-    [householdId, settle],
+    [householdId, settle, setDefaults],
   )
 
   const defaultFor = useCallback((itemName: string) => defaults.find((d) => d.name_key === nameKey(itemName))?.quantity ?? null, [defaults])

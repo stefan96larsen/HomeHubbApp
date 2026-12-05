@@ -17,6 +17,7 @@ import {
   resetFake,
   resume,
   setOnline,
+  subscriptions,
   writes,
   type Call,
 } from '../../test/fakeSupabase'
@@ -65,6 +66,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
   vi.useRealTimers()
 })
 
@@ -369,5 +371,121 @@ describe('useShopping: changed on purpose by the shared queue (docs/REFACTOR-PLA
     await wait(2000)
     expect(writes()).toHaveLength(2)
     expect(result.current.pendingCount).toBe(0)
+  })
+})
+
+describe('useShopping: live changes and the kept copy', () => {
+  it('listens to the list and its settings, filtered by household, and to every list delete it cannot filter', () => {
+    renderHook(() => useShopping(HH, ME))
+    expect(subscriptions().sort()).toEqual(
+      [
+        `* shopping_items household_id=eq.${HH}`,
+        'DELETE shopping_items -',
+        `* categories household_id=eq.${HH}`,
+        `* stores household_id=eq.${HH}`,
+        `* favorites household_id=eq.${HH}`,
+        `* item_defaults household_id=eq.${HH}`,
+      ].sort(),
+    )
+  })
+
+  it('shows an item added or changed on another phone and drops one deleted there; a delete in another family changes nothing', async () => {
+    resetFake((c) => (c.table === 'shopping_items' && c.action === 'select' ? { data: [row('r1', 'Mælk')] } : {}))
+    const { result } = await mount()
+    act(() => emit('shopping_items', 'INSERT', { new: row('r2', 'Brød') }))
+    act(() => emit('shopping_items', 'UPDATE', { new: row('r1', 'Mælk', { checked: true }) }))
+    expect(result.current.items.map((i) => [i.name, i.checked])).toEqual([
+      ['Mælk', true],
+      ['Brød', false],
+    ])
+    act(() => emit('shopping_items', 'DELETE', { old: { id: 'other-family' } }))
+    expect(result.current.items).toHaveLength(2)
+    act(() => emit('shopping_items', 'DELETE', { old: { id: 'r2' } }))
+    expect(result.current.items.map((i) => i.name)).toEqual(['Mælk'])
+  })
+
+  it('a delete that arrives during a read is put back on top of the (older) answer', async () => {
+    let holding = false
+    const reads: ReturnType<typeof deferred>[] = []
+    resetFake((c) => {
+      if (c.table !== 'shopping_items' || c.action !== 'select') return {}
+      if (!holding) return { data: [row('r1', 'Mælk')] }
+      const d = deferred()
+      reads.push(d)
+      return d.promise
+    })
+    const { result } = await mount()
+    holding = true
+    void requestRefresh()
+    await settle()
+    act(() => emit('shopping_items', 'DELETE', { old: { id: 'r1' } }))
+    reads[0].resolve({ data: [row('r1', 'Mælk')] }) // read before the delete: still has the row
+    await settle()
+    expect(result.current.items).toEqual([])
+    reads[1]?.resolve({ data: [] })
+    await settle()
+    expect(result.current.items).toEqual([])
+  })
+
+  it('keeps the list on the phone only once a read has worked; the settings always', async () => {
+    let ok = false
+    resetFake((c) => {
+      if (c.action !== 'select') return {}
+      if (c.table === 'shopping_items' && !ok) return NETWORK
+      return { data: c.table === 'shopping_items' ? [row('r1', 'Mælk')] : [] }
+    })
+    const { result } = await mount()
+    expect(result.current.loaded).toBe(false)
+    expect(localStorage.getItem(`homehubb:items:${HH}`)).toBeNull()
+    for (const k of ['categories', 'history', 'stores', 'favorites', 'defaults'])
+      expect([k, localStorage.getItem(`homehubb:${k}:${HH}`)]).toEqual([k, '[]'])
+    ok = true
+    await act(() => requestRefresh())
+    expect(result.current.loaded).toBe(true)
+    expect((JSON.parse(localStorage.getItem(`homehubb:items:${HH}`)!) as ShoppingItem[]).map((i) => i.name)).toEqual(['Mælk'])
+  })
+
+  it('shows the kept copy at once, and counts as loaded', () => {
+    localStorage.setItem(`homehubb:items:${HH}`, JSON.stringify([row('r1', 'Mælk')]))
+    localStorage.setItem(
+      `homehubb:stores:${HH}`,
+      JSON.stringify([{ id: 's1', household_id: HH, name: 'Butik', category_order: [], sort_order: 1 }]),
+    )
+    resetFake(() => NETWORK)
+    const { result } = renderHook(() => useShopping(HH, ME))
+    expect(result.current.loaded).toBe(true)
+    expect(result.current.items.map((i) => i.name)).toEqual(['Mælk'])
+    expect(result.current.stores.map((s) => s.name)).toEqual(['Butik'])
+  })
+
+  it('without a family: no channel, no reads, never "Gemmer…"', async () => {
+    const shown: string[] = []
+    renderHook(() => {
+      const hook = useShopping(null, ME)
+      shown.push(hook.syncState)
+      return hook
+    })
+    await settle()
+    act(() => resume())
+    await settle()
+    await act(() => requestRefresh())
+    expect(subscriptions()).toEqual([])
+    expect(calls()).toEqual([])
+    expect(shown).not.toContain('syncing')
+  })
+
+  it('does not read when the app goes to the background, and nothing once the page is gone', async () => {
+    const { unmount } = await mount()
+    const before = calls().length
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    act(() => resume())
+    await settle()
+    expect(calls()).toHaveLength(before)
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    unmount()
+    expect(subscriptions()).toEqual([])
+    act(() => resume())
+    await act(() => requestRefresh())
+    expect(calls()).toHaveLength(before)
   })
 })

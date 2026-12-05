@@ -45,10 +45,11 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    `useSpending.test.ts`; `useCachedState` got `read`/`write` for its trimmed copy and old receipts' defaults; the
    known bug below is pinned by a test and kept as it is). ✅ Madplan (#62, `useMeals`, 9 tests in `useMeals.test.ts`; the
    first user of `householdChannel` in `core/realtime.ts`; its dishes get `withRecipeDefaults` via `read`). ✅ Opgaver
-   (`householdChannel`, `useCachedState` with `keep: loaded`, `useRefetchOn` for send-then-read; 5 more tests in
-   `useTodo.test.ts`: live changes, deletes by id and other families' ignored, the kept copy). Still to do before step
-   6's guardrail, in its own PR: Liste onto `householdChannel` (and its replay of live events into the pure `liveLog`),
-   with characterisation tests of its deletes first.
+   (#63, `householdChannel`, `useCachedState` with `keep: loaded`, `useRefetchOn` for send-then-read; 5 more tests in
+   `useTodo.test.ts`: live changes, deletes by id and other families' ignored, the kept copy). ✅ Liste
+   (#64, `householdChannel`, `useCachedState`, `useRefetchOn`; 7 more tests in `useShopping.test.ts`: subscriptions, live
+   changes and deletes incl. a delete replayed over an older read, the kept copy, no family). Last part of step 4, in
+   its own PR: Liste's replay of live events into the pure, tested `liveLog`.
 5. **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
    as a fallback; `useStoreSettings` stays online-only), the shared "is it already on the list" lookup for
    `addItem` and `addToList` (only the lookup: their patches differ), `capitalize` (no trim), `useOnResume`,
