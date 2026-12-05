@@ -62,6 +62,8 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
 
 - **Forbrug** saves its offline copy before the first read has worked: a first start without signal stores `[]`, and
   the next start shows "Ingen kvitteringer endnu" instead of loading.
+- **Madplan** has the same: a first start without signal keeps `[]` as its dishes, so the next start shows the empty
+  page at once instead of loading (pinned by a test in `useMeals.test.ts`; the fix is `keep: loaded`).
 - **Liste**: a change the queue just saved goes straight into the server copy, bypassing the live-event log, so a
   read that started before it can show the old row for a moment.
 
