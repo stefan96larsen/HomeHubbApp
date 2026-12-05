@@ -105,8 +105,8 @@ doesn't show.
   `owner_id` = the account: null = fælles, set = that person's own. The household's admins (= "the adults",
   `private.is_admin`) read and write every account, the other adult's too (owner, 5 Dec; 0029); anyone else only their
   own rows. `owner_id` and `member_id` must be people of the household; a post can move account (`owner_id` updatable),
-  `household_id`/`created_by` can't. A fælles income's `member_id` = who pays it in, taken off their account as "Til
-  fælleskontoen". Pages: Konto (one account, picked at the top) and Oversigt (all). Month math in `src/core/economy.ts`
+  `household_id`/`created_by` can't. An overførsel (the add sheet's third kind) is stored as a fælles income whose `member_id` = who
+  sends it, taken off their account as "Til fælleskontoen"; never as an expense on their own account. Pages: Konto (one account, picked at the top) and Oversigt (all). Month math in `src/core/economy.ts`
   (tested).
 - **Opgaver (0027, 0028):** `todo_items` = one shared list per household (name, done, optional `note`, `due_on` date
   and `assignee_id`); every member, children too. The assignee must be in the same household (insert/update policies,

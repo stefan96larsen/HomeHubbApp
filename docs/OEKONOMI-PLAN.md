@@ -38,6 +38,9 @@ earn its place. One phase per PR, same review loop as `HOMIE-PLAN.md`.
    family and anon) — the adults share every account. Page Konto: pick Fælles or an adult at the top, the summary
    follows; the add sheet's Konto chips (Fælles + each adult) also move a post. Page Oversigt: every account's month
    and what is left in all. Own accounts (opsparing …) only if missed in use.
+   ✅ **Overførsel** (no migration) — the add sheet's third kind (Udgift / Indtægt / Overførsel): "fra hvis konto"
+   → Fælles, stored as a fælles income with `member_id`. Owner had entered his transfer as an expense on his own
+   account, which left Fælles without the money; the old "Hvem sætter ind" chips are gone.
 5. **Økonomi: Regninger** (M) — all fixed posts by category, the year chart (C), edit a post; aconto: "Kun denne gang" /
    "Fra nu af", årsopgørelse as a one-off.
 

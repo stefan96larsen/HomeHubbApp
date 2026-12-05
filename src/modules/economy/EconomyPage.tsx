@@ -311,9 +311,9 @@ export function AccountPage({ householdId }: ModuleProps) {
       {sheet && (
         <ItemSheet
           item={sheet.item}
-          adults={adults}
           accounts={list}
           account={owner}
+          me={myId}
           onSave={(id, draft) => (sheet.item ? update(id, draft, sheet.item.updated_at) : add(id, draft))}
           onDelete={sheet.item ? () => remove(sheet.item!.id) : undefined}
           onClose={() => setSheet(null)}
