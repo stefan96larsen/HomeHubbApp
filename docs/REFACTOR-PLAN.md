@@ -47,7 +47,7 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    first user of `householdChannel` in `core/realtime.ts`; its dishes get `withRecipeDefaults` via `read`). ✅ Opgaver
    (#63, `householdChannel`, `useCachedState` with `keep: loaded`, `useRefetchOn` for send-then-read; 5 more tests in
    `useTodo.test.ts`: live changes, deletes by id and other families' ignored, the kept copy). ✅ Liste
-   (`householdChannel`, `useCachedState`, `useRefetchOn`; 7 more tests in `useShopping.test.ts`: subscriptions, live
+   (#64, `householdChannel`, `useCachedState`, `useRefetchOn`; 7 more tests in `useShopping.test.ts`: subscriptions, live
    changes and deletes incl. a delete replayed over an older read, the kept copy, no family). Last part of step 4, in
    its own PR: Liste's replay of live events into the pure, tested `liveLog`.
 5. **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
