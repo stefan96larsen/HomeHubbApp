@@ -4,24 +4,32 @@
 //
 //   npm run shots                       → .shots/current/*.png
 //   npm run shots -- --compare main     → also builds `main` in a temporary worktree, shoots it into .shots/base,
-//                                         and lists every screen that differs (diff images in .shots/diff). Exit 1 on a difference.
+//                                         and lists every screen that differs (diff images in .shots/diff). Exit 1 on a difference, 2 if the harness fails.
 //   npm run shots -- --only liste       → only screens whose name contains "liste"
 //   npm run shots -- --scale 2          → sharper pictures (for people to look at)
 //
 // Needs Playwright with Chromium (pre-installed in Claude's cloud sessions; it is not a dependency of the app).
 // Not part of `npm run check`: Cloudflare builds have no browser.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { loadEnv } from 'vite'
 import { NOW, TABLES, storedSession } from './shots/fixtures.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? 'https://wxhxahlpatcsiteurcza.supabase.co'
+/** The VITE_ variables this checkout builds with (.env files included); the base build gets the same ones. */
+const BUILD_ENV = { ...loadEnv('production', ROOT, 'VITE_'), ...process.env }
+const SUPABASE_URL = BUILD_ENV.VITE_SUPABASE_URL ?? 'https://wxhxahlpatcsiteurcza.supabase.co'
 const PROJECT_REF = new URL(SUPABASE_URL).hostname.split('.')[0]
-/** Wait after the screen has loaded, so delayed labels (e.g. "Gemmer…" after 1.2 s) settle the same way every run. */
-const SETTLE_MS = 1800
+/**
+ * Wait after the screen has loaded, so delayed labels settle the same way every run: "Gemmer…" shows after 1.2 s, and
+ * Liste's offline banner 2 s after the signal drops (useSettledFlag in ShoppingPage.tsx), so offline waits well past it.
+ */
+const SETTLE_MS = { online: 1800, offline: 4500, loading: 1800 }
+/** Tables the app shell needs before any page shows: answered even in the "loading" screens. */
+const SHELL_TABLES = new Set(['members', 'households', 'app_owners'])
 
 // ---------------------------------------------------------------- arguments
 const args = process.argv.slice(2)
@@ -31,6 +39,10 @@ const opt = (name, fallback = null) => {
 }
 const OUT = resolve(ROOT, opt('out', '.shots'))
 const COMPARE = opt('compare')
+if (args.includes('--compare') && (!COMPARE || COMPARE.startsWith('--'))) {
+  console.error('✗ --compare needs a git ref, e.g. --compare main')
+  process.exit(2)
+}
 const ONLY = opt('only')
 const SCALE = Number(opt('scale', '1'))
 
@@ -39,7 +51,7 @@ function playwright() {
     return createRequire(import.meta.url)('playwright')
   } catch {
     console.error(
-      '✗ Playwright is not installed here. In a Claude cloud session it is pre-installed; elsewhere: npm i -g playwright && npx playwright install chromium',
+      '✗ Playwright is not installed here. In a Claude cloud session it is pre-installed; elsewhere: npm i -g playwright, npx playwright install chromium, and set NODE_PATH to the global node_modules',
     )
     process.exit(2)
   }
@@ -57,7 +69,7 @@ const PAGES = [
   { name: 'hjem', place: place('indkoeb', 'shopping'), tap: 'Hjem' },
   { name: 'indstillinger', place: place('indkoeb', 'shopping'), tap: 'Indstillinger' },
 ]
-/** online: loaded and settled. offline: loaded, then the signal drops. loading: the server never answers, nothing cached. */
+/** online: loaded and settled. offline: loaded, then the signal drops. loading: nothing cached and the page's own data never arrives. */
 const SCENARIOS = [
   { mode: 'online', pages: PAGES.map((p) => p.name) },
   { mode: 'offline', pages: ['liste', 'opgaver', 'forbrug'] },
@@ -142,7 +154,6 @@ function answer(request, mode) {
     unknownRequests.add(`${method} ${path}`)
     return json({})
   }
-  if (mode === 'loading') return null
   if (path === '/functions/v1/admin-users') {
     // Settings reads the family's people ahead of the Administrér familien sheet; nothing else is answered.
     const action = request.postDataJSON()?.action
@@ -159,13 +170,15 @@ function answer(request, mode) {
     return json({ error: 'not available in the screenshot harness' }, 400)
   }
   // Forbrug's photo sweep: no photos in the fixtures.
-  if (path.startsWith('/storage/v1/object/list/')) return json([])
+  if (path.startsWith('/storage/v1/object/list/')) return mode === 'loading' ? null : json([])
   if (path.startsWith('/rest/v1/rpc/')) {
+    if (mode === 'loading') return null
     unknownRequests.add(`${method} ${path}`)
     return json(null)
   }
   if (path.startsWith('/rest/v1/')) {
     const table = path.slice('/rest/v1/'.length)
+    if (mode === 'loading' && !SHELL_TABLES.has(table)) return null
     if (method === 'GET' || method === 'HEAD') {
       if (!(table in TABLES)) unknownRequests.add(`GET ${table} (no fixture: answered [])`)
       const rows = selectRows(table, url.searchParams)
@@ -217,7 +230,11 @@ function fakeRealtime(ws) {
 function build(srcDir, outDir) {
   console.log(`… building ${srcDir === ROOT ? 'this checkout' : srcDir}`)
   rmSync(outDir, { recursive: true, force: true })
-  execFileSync('npx', ['vite', 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], { cwd: srcDir, stdio: 'inherit' })
+  execFileSync('npx', ['vite', 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], {
+    cwd: srcDir,
+    stdio: 'inherit',
+    env: BUILD_ENV,
+  })
 }
 
 async function serve(outDir) {
@@ -233,6 +250,7 @@ async function serve(outDir) {
 
 // ---------------------------------------------------------------- shooting
 async function shoot(browser, appUrl, outDir) {
+  rmSync(outDir, { recursive: true, force: true }) // pictures from an earlier run must never be compared
   mkdirSync(outDir, { recursive: true })
   for (const shot of SHOTS) {
     const context = await browser.newContext({
@@ -285,7 +303,7 @@ async function shoot(browser, appUrl, outDir) {
     if (shot.tap) await page.getByRole('button', { name: shot.tap, exact: true }).click()
     if (shot.mode === 'offline') await context.setOffline(true)
     await page.evaluate(() => document.fonts.ready)
-    await page.waitForTimeout(SETTLE_MS)
+    await page.waitForTimeout(SETTLE_MS[shot.mode])
     await page.screenshot({ path: join(outDir, shot.file), animations: 'disabled', caret: 'hide' })
     if (errors.length) console.warn(`  ! ${shot.file}: ${errors.join(' | ')}`)
     await context.close()
@@ -298,12 +316,10 @@ async function compare(browser, baseDir, currentDir, diffDir) {
   rmSync(diffDir, { recursive: true, force: true })
   const page = await browser.newPage()
   const changed = []
-  for (const file of readdirSync(currentDir)
-    .filter((f) => f.endsWith('.png'))
-    .sort()) {
+  for (const { file } of SHOTS) {
     const basePath = join(baseDir, file)
-    if (!existsSync(basePath)) {
-      changed.push(`${file}: new screen`)
+    if (!existsSync(basePath) || !existsSync(join(currentDir, file))) {
+      changed.push(`${file}: missing in ${existsSync(basePath) ? 'this checkout' : 'the base'}`)
       continue
     }
     const a = readFileSync(basePath)
@@ -359,9 +375,24 @@ async function compare(browser, baseDir, currentDir, diffDir) {
 }
 
 // ---------------------------------------------------------------- main
+// Exit codes: 0 = done (and identical), 1 = screens differ, 2 = the harness itself failed.
 const { chromium } = playwright()
 const browser = await chromium.launch()
 let identical = true
+let worktree = null
+const removeWorktree = () => {
+  if (!worktree) return
+  try {
+    execFileSync('git', ['worktree', 'remove', '--force', worktree], { cwd: ROOT, stdio: 'ignore' })
+  } catch {
+    execFileSync('git', ['worktree', 'prune'], { cwd: ROOT, stdio: 'ignore' })
+  }
+  worktree = null
+}
+process.on('SIGINT', () => {
+  removeWorktree()
+  process.exit(2)
+})
 try {
   const currentBuild = join(OUT, 'build-current')
   build(ROOT, currentBuild)
@@ -373,7 +404,8 @@ try {
   }
 
   if (COMPARE) {
-    const worktree = join(tmpdir(), `homehubb-shots-${Date.now()}`)
+    // The base is built with this checkout's node_modules: across a dependency bump, both sides use the new versions.
+    worktree = join(tmpdir(), `homehubb-shots-${Date.now()}`)
     execFileSync('git', ['worktree', 'add', '--detach', worktree, COMPARE], { cwd: ROOT, stdio: 'ignore' })
     try {
       symlinkSync(join(ROOT, 'node_modules'), join(worktree, 'node_modules'), 'dir')
@@ -386,10 +418,15 @@ try {
         await base.close()
       }
     } finally {
-      execFileSync('git', ['worktree', 'remove', '--force', worktree], { cwd: ROOT, stdio: 'ignore' })
+      removeWorktree()
     }
     identical = await compare(browser, join(OUT, 'base'), join(OUT, 'current'), join(OUT, 'diff'))
   }
+} catch (e) {
+  console.error(`✗ The screenshot harness failed: ${e instanceof Error ? e.message : e}`)
+  removeWorktree()
+  await browser.close()
+  process.exit(2)
 } finally {
   await browser.close()
 }
