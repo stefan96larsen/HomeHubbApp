@@ -39,8 +39,8 @@ export function isKept(key: string): boolean {
 /**
  * State kept on the phone under `key`: starts from the kept copy (else `fallback`) and is saved again on every change
  * while `keep` is true (pass false until the server has answered, so an empty start never overwrites a good copy).
- * `read` fixes up a kept copy (e.g. fields an older app version didn't keep); `write` trims what is kept. Both must
- * be stable (module-level functions). The kept copy is read once: a page whose key changes must remount (pages are
+ * `read` fixes up a kept copy (e.g. fields an older app version didn't keep); `write` trims what is kept and must
+ * be stable (a module-level function), or it saves again on every render. The kept copy is read once: a page whose key changes must remount (pages are
  * keyed by household in App.tsx).
  */
 export function useCachedState<T>(

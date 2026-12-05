@@ -78,7 +78,11 @@ describe('useSpending', () => {
   it('reads receipts, categories, stores and cards on mount, and keeps them on the phone', async () => {
     resetFake(
       server({
-        spending_receipts: [receipt('r1', '2026-03-01', [line('l2', 2), line('l1', 1)]), receipt('r0', '2024-06-01')],
+        spending_receipts: [
+          receipt('r1', '2026-03-01', [line('l2', 2), line('l1', 1)]),
+          receipt('r2', '2025-02-10'), // 394 days back: kept
+          receipt('r0', '2025-01-30'), // 405 days back: past the 400 the copy keeps
+        ],
         categories: [category],
         stores: [store],
         payment_cards: [card],
@@ -89,12 +93,12 @@ describe('useSpending', () => {
     await settle()
     expect(TABLES.map((t) => reads(t).length)).toEqual([1, 1, 1, 1])
     expect(result.current.loaded).toBe(true)
-    expect(result.current.receipts.map((r) => r.id)).toEqual(['r1', 'r0'])
+    expect(result.current.receipts.map((r) => r.id)).toEqual(['r1', 'r2', 'r0'])
     expect(result.current.receipts[0].lines.map((l) => l.position)).toEqual([1, 2])
     expect([result.current.categories, result.current.stores, result.current.cards]).toEqual([[category], [store], [card]])
     // The kept copy: about 13 months, without the raw printed text.
     const copy = kept<SpendingReceipt[]>('receipts')
-    expect(copy.map((r) => r.id)).toEqual(['r1'])
+    expect(copy.map((r) => r.id)).toEqual(['r1', 'r2'])
     expect(copy[0].lines.map((l) => l.raw_text)).toEqual([null, null])
     expect(result.current.receipts[0].lines[0].raw_text).toBe('VARE 1 10,00') // only the copy loses it
     expect([kept('spending-categories'), kept('spending-stores'), kept('spending-cards')]).toEqual([[category], [store], [card]])
