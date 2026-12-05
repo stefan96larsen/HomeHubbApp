@@ -3,7 +3,7 @@ import { addDays, isoDay } from './periods'
 import type { SpendingLine, SpendingReceipt } from './types'
 
 /**
- * Forbrug v2 (docs/HOMIE-PLAN.md phase 9): what each item cost and how often it is bought, from the
+ * Forbrug v2 (docs/archive/HOMIE-PLAN.md phase 9): what each item cost and how often it is bought, from the
  * receipt lines. Items match by their read name (the receipt reader writes plain Danish names, so the
  * same product reads the same) plus unit: per kg and per litre never mix with per piece.
  * Pure and tested (items.test.ts). Better no insight than a wrong one.

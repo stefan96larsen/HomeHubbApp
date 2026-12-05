@@ -1,7 +1,7 @@
 # Homie (technical name: homehubb) — agent brief
 
 Audience: agents only; there is no README. Read with `docs/ARCHITECTURE.md` (folders, layers, module contract, RLS
-template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Rebrand work: follow `docs/HOMIE-PLAN.md` phase by phase; several families: `docs/FAMILIES-PLAN.md`; Økonomi and the Hjem screen: `docs/OEKONOMI-PLAN.md`; the shared data layer refactor: `docs/REFACTOR-PLAN.md`.
+template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Active plans: several families `docs/FAMILIES-PLAN.md`; the shared data layer refactor `docs/REFACTOR-PLAN.md`. Finished plans (their decisions and history) are in `docs/archive/`: the Homie rebrand and Økonomi with the Hjem screen.
 Details live in the code and `supabase/migrations/`; this file holds only decisions, invariants and facts the code
 doesn't show.
 
@@ -170,4 +170,5 @@ doesn't show.
   order drifts); fix with a `plan_update` op (migration, needs approval). "Mest købt" counts receipt lines, not units;
   self-service password change for members; `meals_save_dish` update-only flag so a stale editor can't recreate a dish
   deleted elsewhere; two-step login for everyone, then restrictive RLS that requires `aal2` for people who turned it on
-  (and admins); migration needs approval.
+  (and admins); migration needs approval. Later ideas from the archived plans: Madplan i kroner (ingredient ↔ receipt-line
+  matching), Easter decoration, Økonomi amount history per post (only if missed in use).

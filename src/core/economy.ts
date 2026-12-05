@@ -1,5 +1,5 @@
 // Økonomi: the month math behind the overview, the bills list and "Mig" (pure, no React or Supabase).
-// Amounts in øre; dates as local YYYY-MM-DD strings. See docs/OEKONOMI-PLAN.md.
+// Amounts in øre; dates as local YYYY-MM-DD strings. See docs/archive/OEKONOMI-PLAN.md.
 import { addDays, isoDay, parseDay } from './dates'
 
 /** A transfer moves money from `account_id` to `to_account_id` (0030). */

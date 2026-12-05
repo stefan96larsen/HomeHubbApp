@@ -4,7 +4,7 @@ import { buyDays, itemHistories, itemReadiness } from './items'
 import type { SpendingReceipt } from './types'
 
 /**
- * Forbrug insights (docs/HOMIE-PLAN.md phase 8). Pure functions, tested in stats.test.ts.
+ * Forbrug insights (docs/archive/HOMIE-PLAN.md phase 8). Pure functions, tested in stats.test.ts.
  * Rule: better no insight than a wrong one. Each one needs enough data, and "normal" only counts
  * periods that started after the first scanned receipt (a half-scanned month would look cheap).
  */
