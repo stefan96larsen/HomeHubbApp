@@ -29,7 +29,7 @@ export function householdChannel(
   for (const [table, { onChange, onDelete }] of Object.entries(tables)) {
     if (onChange)
       channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `household_id=eq.${householdId}` }, (change) => {
-        // Never sent: a filtered listener gets no deletes (the tables keep the default replica identity).
+        // Not expected (a filtered listener gets no deletes while the table keeps the default replica identity): dropped in case.
         if (change.eventType !== 'DELETE') onChange(change)
       })
     if (onDelete)

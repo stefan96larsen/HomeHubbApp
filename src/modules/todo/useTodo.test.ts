@@ -64,6 +64,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
   vi.useRealTimers()
 })
 
@@ -363,7 +364,7 @@ describe('useTodo: edges the shared engine must keep', () => {
   })
 })
 
-describe('useTodo: live changes and the kept copy (before the move onto core parts)', () => {
+describe('useTodo: live changes and the kept copy', () => {
   it('listens to new and changed tasks of the family, and to every delete it cannot filter', () => {
     renderHook(() => useTodo(HH, ME))
     // One listener for every change of the family's tasks: a filtered listener never gets a delete, so it hears the
