@@ -13,6 +13,7 @@ import {
   fakeClient,
   getSessionCalls,
   reconnect,
+  renewedBeforeFirstWrite,
   resetFake,
   resume,
   setOnline,
@@ -135,9 +136,11 @@ describe('useShopping offline queue', () => {
     const { result, unmount } = await mount()
     act(() => void result.current.addItem({ name: 'a', category_id: null }))
     await settle()
+    const sessions = getSessionCalls()
     unmount()
     await wait(120_000)
     expect(writes()).toHaveLength(1)
+    expect(getSessionCalls()).toBe(sessions) // no retry timer left running
   })
 
   it('a change made while the list is read again after sending joins the same run', async () => {
@@ -194,6 +197,7 @@ describe('useShopping offline queue', () => {
     act(() => void result.current.addItem({ name: 'a', category_id: null }))
     await settle()
     expect(getSessionCalls()).toBe(1)
+    expect(renewedBeforeFirstWrite()).toBe(true)
   })
 
   it('keeps the item when its store was deleted on another phone (23503): sent again without the store', async () => {
@@ -283,10 +287,12 @@ describe('useShopping: edges the shared engine must keep', () => {
     await settle()
     expect(writes()).toHaveLength(1)
     const before = calls().length
+    const sessions = getSessionCalls()
     unmount()
     held.resolve(NETWORK)
     await wait(120_000)
     expect(calls()).toHaveLength(before)
+    expect(getSessionCalls()).toBe(sessions) // no retry scheduled for the closed page
   })
 
   it('a saved change goes into the shown list at once, before the list is read again', async () => {

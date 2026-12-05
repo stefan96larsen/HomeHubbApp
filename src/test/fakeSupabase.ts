@@ -36,6 +36,8 @@ const state = {
   calls: [] as Call[],
   channels: [] as Channel[],
   getSessionCalls: 0,
+  /** How many queries had been sent at each getSession() call: tells whether the login was renewed before a write. */
+  sessionAt: [] as number[],
 }
 
 class Query implements PromiseLike<{ data: unknown; error: FakeError | null }> {
@@ -132,6 +134,7 @@ export const fakeClient = {
   auth: {
     getSession: () => {
       state.getSessionCalls += 1
+      state.sessionAt.push(state.calls.length)
       return Promise.resolve({ data: { session: null }, error: null })
     },
   },
@@ -143,6 +146,7 @@ export function resetFake(respond: Respond = () => ({})) {
   state.calls = []
   state.channels = []
   state.getSessionCalls = 0
+  state.sessionAt = []
 }
 
 /** Every query sent so far, in order. */
@@ -150,6 +154,11 @@ export const calls = () => state.calls
 /** Only the writes (insert, upsert, update, delete), in the order they were sent. */
 export const writes = () => state.calls.filter((c) => c.action !== 'select')
 export const getSessionCalls = () => state.getSessionCalls
+/** Whether the login was renewed before the first write was sent. */
+export const renewedBeforeFirstWrite = () => {
+  const first = state.calls.findIndex((c) => c.action !== 'select')
+  return first !== -1 && state.sessionAt.some((at) => at <= first)
+}
 
 /** Plays a realtime event on every live channel that listens to it. */
 export function emit(table: string, event: 'INSERT' | 'UPDATE' | 'DELETE', payload: { new?: unknown; old?: unknown }) {
