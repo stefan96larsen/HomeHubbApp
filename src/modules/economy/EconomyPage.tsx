@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { load, save } from '../../core/storage'
+import type { Member } from '../../core/types'
 import { isoDay, parseDay } from '../../core/dates'
-import { jointMonth, paymentIn, perMonth, personalMonth, runsIn, upcomingBills, yearMonthOf, type EconomyItem } from '../../core/economy'
+import { accountMonth, paymentIn, perMonth, runsIn, upcomingBills, yearMonthOf, type EconomyItem } from '../../core/economy'
 import { useHome } from '../../core/home'
 import type { ModuleProps } from '../../core/module'
 import { formatKr } from '../../core/money'
@@ -8,6 +10,7 @@ import {
   Avatar,
   Button,
   Card,
+  Chips,
   EmptyState,
   Icon,
   Mascot,
@@ -34,35 +37,57 @@ function regularText(it: EconomyItem, today: string): string {
   return parts.join(' · ')
 }
 
-/** Økonomi → Fælles: the joint account. */
-export function JointPage({ householdId }: ModuleProps) {
-  return <AccountPage householdId={householdId} mine={false} />
+/** The joint account in the picker (a person's account is their user id). */
+const JOINT = 'joint'
+
+/** "Mads" → "Mads'", "Mor" → "Mors" (Danish genitive). */
+const genitive = (name: string) => (/[sxz]$/i.test(name) ? `${name}'` : `${name}s`)
+
+/** The accounts the adults share: the joint one, then each adult's own. */
+function accounts(adults: Member[], me: string): { id: string | null; name: string; whose: string }[] {
+  return [
+    { id: null, name: 'Fælles', whose: 'fælleskontoen' },
+    ...adults.map((m) => ({
+      id: m.user_id,
+      name: m.display_name,
+      whose: m.user_id === me ? 'din konto' : `${genitive(m.display_name)} konto`,
+    })),
+  ]
 }
 
-/** Økonomi → Mig: your own account (only you see it), with what you pay into the joint account taken off. */
-export function MinePage({ householdId }: ModuleProps) {
-  return <AccountPage householdId={householdId} mine />
-}
-
-/** What is left on the account this month, this month's one-offs, the coming bills, the fixed posts. */
-function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
+/**
+ * Økonomi → Konto: one account at a time, picked at the top (Fælles or an adult's own; the adults see them all, 0029).
+ * What is left on it this month, this month's one-offs, the coming bills, the fixed posts.
+ */
+export function AccountPage({ householdId }: ModuleProps) {
   const { items, loaded, failed, add, update, remove } = useEconomy(householdId)
   const { members, me } = useHome()
   const [sheet, setSheet] = useState<{ item?: EconomyItem } | null>(null)
+  const pickKey = `economy:account:${householdId}`
+  const [picked, setPicked] = useState<string>(() => load(pickKey, JOINT))
 
   const today = isoDay(new Date())
   const ym = yearMonthOf(today)
   const monthName = parseDay(today).toLocaleDateString('da-DK', { month: 'long' })
   const myId = me?.user_id ?? ''
-  const own = items.filter((it) => it.owner_id === (mine ? myId : null))
-  const personal = personalMonth(items, myId, ym)
-  const sum = mine ? personal : jointMonth(own, ym)
-  // Mig: what you pay into the joint account (fælles incomes that name you; edited on Fælles, opened from here too).
-  const toJoint = mine
-    ? items.filter(
-        (it) => it.owner_id === null && it.kind === 'income' && it.member_id === myId && (runsIn(it, ym) || paymentIn(it, ym) !== null),
-      )
-    : []
+  const adults = members.filter((m) => m.role === 'admin')
+  const list = accounts(adults, myId)
+  // Someone who is no longer an adult: back to the joint account.
+  const shown = list.find((a) => (a.id ?? JOINT) === picked) ?? list[0]
+  const owner = shown.id
+  const pick = (value: string) => {
+    setPicked(value)
+    save(pickKey, value)
+  }
+  const own = items.filter((it) => it.owner_id === owner)
+  const sum = accountMonth(items, owner, ym)
+  // A person's account: what they pay into the joint account (fælles incomes that name them; also on Fælles).
+  const toJoint =
+    owner === null
+      ? []
+      : items.filter(
+          (it) => it.owner_id === null && it.kind === 'income' && it.member_id === owner && (runsIn(it, ym) || paymentIn(it, ym) !== null),
+        )
   // One-offs of this month and planned ones (later): the rest belong to past months.
   const once = own
     .filter((it) => it.every === 'once' && (paymentIn(it, ym) || it.start_on > today))
@@ -74,15 +99,14 @@ function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
   const byMonth = (a: EconomyItem, b: EconomyItem) => perMonth(b) - perMonth(a)
   const incomes = running.filter((it) => it.kind === 'income').sort(byMonth)
   const expenses = running.filter((it) => it.kind === 'expense').sort(byMonth)
-  const adults = members.filter((m) => m.role === 'admin')
   const who = (id: string | null) => members.find((m) => m.user_id === id)
   const spread = running.some((it) => it.kind === 'expense' && it.every !== 'month')
 
   // What goes out of the account, in the bar and its legend (tones 1–2; 3 is what is left).
-  const out: { label: string; value: number; tone: ShareTone }[] = mine
+  const out: { label: string; value: number; tone: ShareTone }[] = owner
     ? [
-        { label: 'Til fælleskontoen', value: personal.toJoint, tone: 1 },
-        { label: 'Dine udgifter', value: sum.fixed + sum.once, tone: 2 },
+        { label: 'Til fælleskontoen', value: sum.toJoint, tone: 1 },
+        { label: 'Egne udgifter', value: sum.fixed + sum.once, tone: 2 },
       ]
     : [
         { label: 'Faste udgifter', value: sum.fixed, tone: 1 },
@@ -101,9 +125,9 @@ function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
       <Toaster mode="loading" caption="Henter…" />
     )
   } else if (own.length === 0 && toJoint.length === 0) {
-    body = mine ? (
-      <EmptyState mascot="sover" title="Her kommer din egen økonomi">
-        Start med din løn og dine egne faste udgifter, fx mobil og fritid. Kun du kan se dem.
+    body = owner ? (
+      <EmptyState mascot="sover" title={`Her kommer ${shown.whose}`}>
+        Start med løn og egne faste udgifter, fx mobil og fritid.
       </EmptyState>
     ) : (
       <EmptyState mascot="sover" title="Her kommer jeres budget">
@@ -117,7 +141,7 @@ function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
           <div className="economy-hero__top">
             <div>
               <p className="economy-hero__label">
-                {mine ? 'Tilbage på din konto' : 'Tilbage på fælleskontoen'} i {monthName}
+                Tilbage på {shown.whose} i {monthName}
               </p>
               <p className={`economy-hero__left${sum.left < 0 ? ' is-negative' : ''}`}>{kr(sum.left)}</p>
             </div>
@@ -129,7 +153,7 @@ function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
           />
           <dl className="economy-sum">
             <div>
-              <dt>{mine ? 'Ind på din konto' : 'Ind på fælleskontoen'}</dt>
+              <dt>Ind på {shown.whose}</dt>
               <dd>{kr(sum.income)}</dd>
             </div>
             {out.map(({ label, value, tone }) => (
@@ -155,8 +179,8 @@ function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
         {once.length > 0 && (
           <Card title="Enkeltposter" flush>
             {once.map((it) => {
-              // Mig: always you, so no face.
-              const by = mine ? undefined : who(it.created_by)
+              // Who wrote it, on the joint account (a person's own: the face would mostly be theirs).
+              const by = owner ? undefined : who(it.created_by)
               return (
                 <NavRow
                   key={it.id}
@@ -224,7 +248,7 @@ function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
         )}
 
         {toJoint.length > 0 && (
-          <Card title="Til fælleskontoen pr. måned" hint="Står også på Fælles, hvor de voksne kan se det." flush>
+          <Card title="Til fælleskontoen pr. måned" hint="Står også på Fælles." flush>
             {toJoint.map((it) => (
               <NavRow
                 key={it.id}
@@ -264,6 +288,9 @@ function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
 
   return (
     <main className="economy-page">
+      {adults.length > 0 && (
+        <Chips label="Konto" options={list.map((a) => ({ value: a.id ?? JOINT, label: a.name }))} value={owner ?? JOINT} onChange={pick} />
+      )}
       {body}
       <PageBar>
         <div className="economy-bar-bottom">
@@ -277,17 +304,78 @@ function AccountPage({ householdId, mine }: ModuleProps & { mine: boolean }) {
         <ItemSheet
           item={sheet.item}
           adults={adults}
-          me={myId}
-          mine={mine}
-          onSave={(id, draft) => {
-            if (!sheet.item) return add(id, draft)
-            const { owner_id: _owner, ...rest } = draft
-            return update(id, rest, sheet.item.updated_at)
-          }}
+          account={owner}
+          onSave={(id, draft) => (sheet.item ? update(id, draft, sheet.item.updated_at) : add(id, draft))}
           onDelete={sheet.item ? () => remove(sheet.item!.id) : undefined}
           onClose={() => setSheet(null)}
         />
       )}
     </main>
   )
+}
+
+/**
+ * Økonomi → Oversigt: every account's month side by side, and what is left in all. Money paid into the joint account
+ * is counted once (it leaves a person's account and arrives on the joint one).
+ */
+export function OverviewPage({ householdId }: ModuleProps) {
+  const { items, loaded, failed } = useEconomy(householdId)
+  const { members, me } = useHome()
+
+  const today = isoDay(new Date())
+  const ym = yearMonthOf(today)
+  const monthName = parseDay(today).toLocaleDateString('da-DK', { month: 'long' })
+  const adults = members.filter((m) => m.role === 'admin')
+  const rows = accounts(adults, me?.user_id ?? '').map((a) => ({ ...a, sum: accountMonth(items, a.id, ym) }))
+  const left = rows.reduce((total, r) => total + r.sum.left, 0)
+
+  let body
+  if (!loaded && items.length === 0) {
+    body = failed ? (
+      <Notice mood="sover" title="Kunne ikke hente jeres økonomi" alert>
+        Tjek forbindelsen, og træk ned for at prøve igen.
+      </Notice>
+    ) : (
+      <Toaster mode="loading" caption="Henter…" />
+    )
+  } else if (items.length === 0) {
+    body = (
+      <EmptyState mascot="sover" title="Her kommer jeres overblik">
+        Tilføj løn og udgifter på siden Konto, så ser I her, hvad der er tilbage på hver konto.
+      </EmptyState>
+    )
+  } else {
+    body = (
+      <>
+        <section className="economy-hero" aria-label={`Tilbage i alt i ${monthName}`}>
+          <div className="economy-hero__top">
+            <div>
+              <p className="economy-hero__label">Tilbage i alt i {monthName}</p>
+              <p className={`economy-hero__left${left < 0 ? ' is-negative' : ''}`}>{kr(left)}</p>
+            </div>
+            <Mascot mood={left < 0 ? 'braendt' : 'glad'} size={64} />
+          </div>
+        </section>
+
+        <Card title="Pr. konto denne måned" flush>
+          {rows.map((r) => (
+            <NavRow
+              key={r.id ?? JOINT}
+              label={
+                <span className="economy-row">
+                  {r.name}
+                  <span className="economy-row__sub">
+                    Ind {kr(r.sum.income)} · Ud {kr(r.sum.income - r.sum.left)}
+                  </span>
+                </span>
+              }
+              value={kr(r.sum.left)}
+            />
+          ))}
+        </Card>
+      </>
+    )
+  }
+
+  return <main className="economy-page">{body}</main>
 }

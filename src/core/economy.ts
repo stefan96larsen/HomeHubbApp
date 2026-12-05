@@ -150,6 +150,11 @@ export function personalMonth(items: EconomyItem[], me: string, ym: YearMonth): 
   return { ...own, toJoint, left: own.left - toJoint }
 }
 
+/** One account's month: the joint one (`owner` null; nothing paid in to take off) or a person's own. */
+export function accountMonth(items: EconomyItem[], owner: string | null, ym: YearMonth): PersonalSummary {
+  return owner === null ? { ...jointMonth(items, ym), toJoint: 0 } : personalMonth(items, owner, ym)
+}
+
 export interface Bill {
   item: EconomyItem
   day: string

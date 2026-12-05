@@ -17,7 +17,7 @@ export type EconomyDraft = Pick<
 const OFFLINE = 'Kræver internet. Prøv igen, når du har forbindelse.'
 
 /**
- * The family's economy posts that this person may see (RLS: fælles for the adults, personal for their owner).
+ * The family's economy posts that this person may see (RLS 0029: the adults see every account, anyone their own).
  * Changes need the internet (rare, deliberate edits: no offline queue); the posts are cached for viewing offline.
  * No realtime: the page reads them again when it comes back on screen, on resume and on pull to refresh.
  */
@@ -89,7 +89,7 @@ export function useEconomy(householdId: string) {
    * (or you're no longer an adult): the list is read again and the sheet says so, instead of overwriting.
    */
   const saveOver = useCallback(
-    async (id: string, draft: Omit<EconomyDraft, 'owner_id'>, version: string | null): Promise<string | null> => {
+    async (id: string, draft: EconomyDraft, version: string | null): Promise<string | null> => {
       let query = supabase.from('economy_items').update(draft).eq('id', id)
       if (version) query = query.eq('updated_at', version)
       const { data, error } = await query.select(COLUMNS)
@@ -115,10 +115,7 @@ export function useEconomy(householdId: string) {
         .insert({ ...draft, id, household_id: householdId })
         .select(COLUMNS)
         .single()
-      if (error?.code === '23505') {
-        const { owner_id: _owner, ...rest } = draft
-        return saveOver(id, rest, null)
-      }
+      if (error?.code === '23505') return saveOver(id, draft, null)
       return settle(error, (list) => (data ? [...list.filter((it) => it.id !== id), data] : list))
     },
     [householdId, saveOver, settle],

@@ -8,7 +8,7 @@ doesn't show.
 ## Goal and hard constraints
 
 - Private family hub (all iPhones, Denmark, **Danish UI**) in areas: **Indkøb** (Liste, Forbrug, Madplan),
-  **Økonomi** (Fælles; only for admins = the adults) and **Opgaver** (the family's to-do list; everyone). Hjem (area tiles) only for someone who sees more than one area; the app reopens where it was left.
+  **Økonomi** (Konto, Oversigt; only for admins = the adults) and **Opgaver** (the family's to-do list; everyone). Hjem (area tiles) only for someone who sees more than one area; the app reopens where it was left.
 - **No paid Apple Developer account** → PWA only (Safari → Add to Home Screen). No App Store, TestFlight or sideloading.
 - **Free tier first** (limits below). Then privacy (no tracking, zero-retention AI, nothing sold or used for training),
   then performance (small, fast app).
@@ -101,11 +101,13 @@ doesn't show.
 
 ## Data invariants (non-obvious; schema in migrations)
 
-- **Økonomi (0026):** `economy_items` = every income/expense, once or regular (`every`, `start_on` = first payment).
-  `owner_id` null = fælles, readable/writable only by the household's admins (= "the adults", `private.is_admin`);
-  set = personal, only that person (not even the other adult). A fælles income's `member_id` = who pays it in, shown on
-  their own page as "Til fælleskontoen". `owner_id`/`household_id`/`created_by` can't be updated (column grant). Month
-  math in `src/core/economy.ts` (tested).
+- **Økonomi (0026, 0029):** `economy_items` = every income/expense, once or regular (`every`, `start_on` = first payment).
+  `owner_id` = the account: null = fælles, set = that person's own. The household's admins (= "the adults",
+  `private.is_admin`) read and write every account, the other adult's too (owner, 5 Dec; 0029); anyone else only their
+  own rows. `owner_id` and `member_id` must be people of the household; a post can move account (`owner_id` updatable),
+  `household_id`/`created_by` can't. A fælles income's `member_id` = who pays it in, taken off their account as "Til
+  fælleskontoen". Pages: Konto (one account, picked at the top) and Oversigt (all). Month math in `src/core/economy.ts`
+  (tested).
 - **Opgaver (0027, 0028):** `todo_items` = one shared list per household (name, done, optional `note`, `due_on` date
   and `assignee_id`); every member, children too. The assignee must be in the same household (insert/update policies,
   like `economy_items.member_id`). Open tasks sort by deadline (nearest first), then newest; the row shows the days
