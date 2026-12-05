@@ -6,6 +6,7 @@ import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store
 import { nameKey, normaliseAmount } from '../../core/amount'
 import { ITEM_COLUMNS, itemsCacheKey, queueCacheKey } from '../../core/listCache'
 import { householdChannel } from '../../core/realtime'
+import { createLiveLog } from '../../core/liveLog'
 import { useRefetchOn } from '../../core/refresh'
 import { nextSortOrder, renumber, sortFavorites } from './favorites'
 import { applyOps, upsertById, withoutMissingRef, type Op } from './queue'
@@ -42,34 +43,20 @@ export function useShopping(householdId: string | null, userId: string | null) {
   useEffect(() => {
     serverRef.current = serverItems
   }, [serverItems])
-  /**
-   * Realtime changes with a sequence number. A refetch that started before a change arrived
-   * returns the older state; the changes it missed are applied again on top of it.
-   */
-  const liveRef = useRef<{ seq: number; apply: (list: ShoppingItem[]) => ShoppingItem[] }[]>([])
-  const seqRef = useRef(0)
-  /** Start sequence of every fetch still running: events are kept until the oldest of them has used them. */
-  const fetchStartsRef = useRef<number[]>([])
+  /** Live changes that a read which started before them must not undo (core/liveLog.ts). */
+  const [liveLog] = useState(() => createLiveLog<ShoppingItem[]>())
   const live = useCallback(
     (apply: (list: ShoppingItem[]) => ShoppingItem[]) => {
-      seqRef.current += 1
-      if (fetchStartsRef.current.length) liveRef.current = [...liveRef.current, { seq: seqRef.current, apply }]
+      liveLog.record(apply)
       setServerItems(apply)
     },
-    [setServerItems],
+    [liveLog, setServerItems],
   )
 
   // ---------------------------------------------------------------- fetching
   const fetchAll = useCallback(async () => {
     if (!householdId) return
-    const startSeq = seqRef.current
-    fetchStartsRef.current = [...fetchStartsRef.current, startSeq]
-    const done = () => {
-      const i = fetchStartsRef.current.indexOf(startSeq)
-      fetchStartsRef.current = fetchStartsRef.current.filter((_, j) => j !== i)
-      const oldest = Math.min(...fetchStartsRef.current)
-      liveRef.current = liveRef.current.filter((e) => e.seq > oldest) // empty when no fetch is left (min of [] = Infinity)
-    }
+    const read = liveLog.begin()
     const all = await Promise.all([
       supabase.from('shopping_items').select(ITEM_COLUMNS).eq('household_id', householdId).order('created_at'),
       supabase.from('categories').select('id, household_id, name, emoji, sort_order').eq('household_id', householdId).order('sort_order'),
@@ -87,12 +74,11 @@ export function useShopping(householdId: string | null, userId: string | null) {
       supabase.from('favorites').select('id, household_id, name, name_key, sort_order').eq('household_id', householdId).order('sort_order'),
       supabase.from('item_defaults').select('household_id, name_key, quantity').eq('household_id', householdId),
     ]).catch(() => null) // a thrown network error must still end this fetch's claim on the event log
-    const missed = liveRef.current.filter((e) => e.seq > startSeq)
-    done()
+    const missed = liveLog.end(read)
     if (!all) return
     const [items, cats, hist, shops, favs, defs] = all
     if (!items.error) {
-      setServerItems(missed.reduce((list, e) => e.apply(list), items.data as ShoppingItem[]))
+      setServerItems(missed(items.data))
       setLoaded(true)
     }
     if (!cats.error) setCategories(cats.data)
@@ -100,7 +86,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
     if (!shops.error) setStores(shops.data)
     if (!favs.error) setFavorites(favs.data)
     if (!defs.error) setDefaults(defs.data)
-  }, [householdId, setCategories, setDefaults, setFavorites, setHistory, setServerItems, setStores])
+  }, [householdId, liveLog, setCategories, setDefaults, setFavorites, setHistory, setServerItems, setStores])
 
   // ---------------------------------------------------------------- flushing
   // The queue (core/offlineQueue), kept on the phone: sent in order whenever there is signal. Unlike Opgaver, a run

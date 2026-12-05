@@ -36,7 +36,7 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    change, named in the PR:** a thrown error in Liste's send (rare: supabase-js returns network errors) used to reject
    the run, and nothing retried it until the next trigger; the engine now retries it like a returned network error, as
    Opgaver did.
-4. **Small data parts in core**: `useCachedState(key, fallback, { keep, read, write })` and `isKept(key)` (`core/storage.ts`),
+4. ✅ **Small data parts in core**: `useCachedState(key, fallback, { keep, read, write })` and `isKept(key)` (`core/storage.ts`),
    `useRefetchOn(fetch, { mount, resume, refresh })` (`core/refresh.ts`; a page that stays mounted keeps `usePageShown`
    from ui, since core can't import ui), `householdChannel(...)` with the unfiltered-DELETE handling, and a pure,
    tested `liveLog` (Liste's replay of live events that arrive during a read) as the one stale-answer guard. Each page
@@ -48,8 +48,8 @@ offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture revie
    (#63, `householdChannel`, `useCachedState` with `keep: loaded`, `useRefetchOn` for send-then-read; 5 more tests in
    `useTodo.test.ts`: live changes, deletes by id and other families' ignored, the kept copy). ✅ Liste
    (#64, `householdChannel`, `useCachedState`, `useRefetchOn`; 7 more tests in `useShopping.test.ts`: subscriptions, live
-   changes and deletes incl. a delete replayed over an older read, the kept copy, no family). Last part of step 4, in
-   its own PR: Liste's replay of live events into the pure, tested `liveLog`.
+   changes and deletes incl. a delete replayed over an older read, the kept copy, no family). ✅ `liveLog` (`core/liveLog.ts`, pure, 5
+   tests): Liste's replay of live changes over an older read.
 5. **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
    as a fallback; `useStoreSettings` stays online-only), the shared "is it already on the list" lookup for
    `addItem` and `addToList` (only the lookup: their patches differ), `capitalize` (no trim), `useOnResume`,
