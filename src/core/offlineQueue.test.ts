@@ -98,6 +98,18 @@ describe('createOfflineQueue', () => {
     expect(seen.dropped).toBe(0)
   })
 
+  it('waits and tries again when renewing the login throws', async () => {
+    const renew = vi.spyOn(fakeClient.auth, 'getSession').mockRejectedValueOnce(new TypeError('Load failed'))
+    const sent: Op[] = []
+    const { queue, saved, seen } = make({ send: (op) => Promise.resolve(void sent.push(op)).then(() => null) })
+    queue.enqueue({ n: 1 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect([sent, seen.queue]).toEqual([[], [{ n: 1 }]])
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(saved).toEqual([{ n: 1 }])
+    renew.mockRestore()
+  })
+
   it('runs with an empty queue only when asked to, and renews the login as configured', async () => {
     const reads = { n: 0 }
     const quiet = make({ reread: () => Promise.resolve(void reads.n++) })

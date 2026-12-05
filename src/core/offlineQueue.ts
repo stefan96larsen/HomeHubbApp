@@ -70,10 +70,17 @@ export function createOfflineQueue<Op>(
     report.flushing(true)
     let waiting = false // stopped on a passing error: try again later
     try {
-      // After iOS has frozen the app the login may have expired: getSession() renews it first.
-      if (options().renewLogin === 'always' || queue.length > 0) await supabase.auth.getSession()
+      // After iOS has frozen the app the login may have expired: getSession() renews it first. If that throws (no
+      // signal), the run waits and tries again like a failed send.
+      if (options().renewLogin === 'always' || queue.length > 0) {
+        try {
+          await supabase.auth.getSession()
+        } catch {
+          waiting = true
+        }
+      }
       // Changes queued while the list is read again below join this same run (callers get this run's promise).
-      for (;;) {
+      while (!waiting) {
         while (queue.length > 0 && alive) {
           const { repair, onSaved, onDropped } = options()
           let op = queue[0]

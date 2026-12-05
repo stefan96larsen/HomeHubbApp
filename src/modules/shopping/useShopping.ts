@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
-import { isRetryable, supabase } from '../../core/supabase'
+import { useOfflineQueue, type SendError } from '../../core/offlineQueue'
+import { supabase } from '../../core/supabase'
 import { load, save } from '../../core/storage'
 import type { Category, Favorite, HistoryEntry, ItemDefault, ShoppingItem, Store } from '../../core/types'
 import { nameKey, normaliseAmount } from '../../core/amount'
@@ -26,32 +27,20 @@ export type SyncState = 'synced' | 'syncing' | 'offline'
 export function useShopping(householdId: string | null, userId: string | null) {
   const key = householdId ?? 'none'
   const [serverItems, setServerItems] = useState<ShoppingItem[]>(() => load(itemsCacheKey(key), []))
-  const [queue, setQueue] = useState<Op[]>(() => load(queueCacheKey(key), []))
   const [categories, setCategories] = useState<Category[]>(() => load(`categories:${key}`, []))
   const [history, setHistory] = useState<HistoryEntry[]>(() => load(`history:${key}`, []))
   const [stores, setStores] = useState<Store[]>(() => load(`stores:${key}`, []))
   const [favorites, setFavorites] = useState<Favorite[]>(() => load(`favorites:${key}`, []))
   const [defaults, setDefaults] = useState<ItemDefault[]>(() => load(`defaults:${key}`, []))
   const [online, setOnline] = useState(() => navigator.onLine)
-  const [flushing, setFlushing] = useState(false)
   const [loaded, setLoaded] = useState(() => load<ShoppingItem[] | null>(itemsCacheKey(key), null) !== null)
 
-  // Source of truth for the flush loop; kept in sync by enqueue() and flush().
-  const queueRef = useRef(queue)
   // Latest server copy for callbacks that must see changes made earlier in the
   // same tap (e.g. a pending delete committed just before re-adding an item).
   const serverRef = useRef(serverItems)
   useEffect(() => {
     serverRef.current = serverItems
   }, [serverItems])
-  /** The running flush, shared: a second caller (pull to refresh) waits for it instead of skipping. */
-  const flushingRef = useRef<Promise<void> | null>(null)
-  /** Retry after the server refused a change for a passing reason (weak signal): backs off 2 s → 30 s. */
-  /** The latest flush(), for the retry timer (set after flush is created below). */
-  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve())
-  /** False once the page is gone: a drain still waiting on the network must not schedule retries for a dead copy. */
-  const aliveRef = useRef(true)
-  const retryRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; delay: number }>({ timer: null, delay: 2000 })
   /**
    * Realtime changes with a sequence number. A refetch that started before a change arrived
    * returns the older state; the changes it missed are applied again on top of it.
@@ -65,14 +54,11 @@ export function useShopping(householdId: string | null, userId: string | null) {
     if (fetchStartsRef.current.length) liveRef.current = [...liveRef.current, { seq: seqRef.current, apply }]
     setServerItems(apply)
   }, [])
-  /** Changes the server refused for good (not a network problem): the page tells the user. */
-  const [dropped, setDropped] = useState(0)
 
   // Persist the offline copy, but only once a fetch has succeeded: an unfetched list must not look like an empty one.
   useEffect(() => {
     if (loaded) save(itemsCacheKey(key), serverItems)
   }, [key, serverItems, loaded])
-  useEffect(() => save(queueCacheKey(key), queue), [key, queue])
   useEffect(() => save(`categories:${key}`, categories), [key, categories])
   useEffect(() => save(`history:${key}`, history), [key, history])
   useEffect(() => save(`stores:${key}`, stores), [key, stores])
@@ -123,90 +109,24 @@ export function useShopping(householdId: string | null, userId: string | null) {
   }, [householdId])
 
   // ---------------------------------------------------------------- flushing
-  /** Send the queued writes in order (call flush(), which runs one drain at a time). */
-  const drain = useCallback(async () => {
-    setFlushing(true)
-    let waiting = false // stopped on a passing error: try again later
-    try {
-      // After iOS has frozen the app the login token may have expired:
-      // getSession() refreshes it first, so the queued writes are accepted.
-      if (queueRef.current.length > 0) await supabase.auth.getSession()
-      // Changes queued while we refetch below join this same run (callers get this run's promise).
-      for (;;) {
-        while (queueRef.current.length > 0 && aliveRef.current) {
-          let op = queueRef.current[0]
-          let error = await send(op)
-          // A category or store deleted on another phone meanwhile: keep the item, without it (both may be gone).
-          for (let tries = 0; error?.code === '23503' && tries < 2; tries++) {
-            const stripped = withoutMissingRef(op, error.message ?? '')
-            if (!stripped) break
-            op = stripped
-            error = await send(op)
-          }
-          if (error && isRetryable(error)) {
-            waiting = true
-            break
-          }
-          if (error) {
-            console.warn('Dropped change the server refused:', error)
-            setDropped((n) => n + 1)
-          }
-          // Move the saved change into the server copy in the same render as it
-          // leaves the queue, so the row never flickers back to its old state
-          // while we wait for the realtime echo / refetch.
-          const saved = op
-          if (!error) setServerItems((list) => applyOps(list, [saved]))
-          const next = queueRef.current.slice(1)
-          queueRef.current = next
-          setQueue(next)
-        }
-        if (waiting || !aliveRef.current) break
-        await fetchAll()
-        if (queueRef.current.length === 0) break
-      }
-    } finally {
-      setFlushing(false)
-    }
-    const retry = retryRef.current
-    if (retry.timer) clearTimeout(retry.timer)
-    retry.timer = null
-    if (waiting && aliveRef.current) {
-      retry.timer = setTimeout(() => {
-        retry.timer = null
-        void flushRef.current()
-      }, retry.delay)
-      retry.delay = Math.min(retry.delay * 2, 30_000)
-    } else retry.delay = 2000
-  }, [fetchAll])
-
-  const flush = useCallback((): Promise<void> => {
-    if (flushingRef.current) return flushingRef.current
-    if (!navigator.onLine) return Promise.resolve()
-    const run = drain().finally(() => {
-      flushingRef.current = null
-    })
-    flushingRef.current = run
-    return run
-  }, [drain])
-  useEffect(() => {
-    flushRef.current = flush
-  }, [flush])
-
-  const enqueue = useCallback(
-    (op: Op) => {
-      const next = [...queueRef.current, op]
-      queueRef.current = next
-      setQueue(next)
-      void flush()
-    },
-    [flush],
-  )
+  // The queue (core/offlineQueue), kept on the phone: sent in order whenever there is signal. Unlike Opgaver, a run
+  // starts even with nothing queued (pull to refresh and resume show "Gemmer…" while everything is read again).
+  const { queue, flushing, dropped, enqueue, flush, current } = useOfflineQueue<Op>(queueCacheKey(key), {
+    send,
+    // A category or store deleted on another phone meanwhile: keep the item, without it (both may be gone).
+    repair: (op, error) => (error.code === '23503' ? withoutMissingRef(op, error.message ?? '') : null),
+    // Into the server copy in the same render as it leaves the queue, so the row never flickers back to its old state
+    // while we wait for the realtime echo / refetch.
+    onSaved: (op) => setServerItems((list) => applyOps(list, [op])),
+    onDropped: (_op, error) => console.warn('Dropped change the server refused:', error),
+    reread: fetchAll,
+    runWhenEmpty: true,
+    renewLogin: 'when-queued',
+  })
 
   // ---------------------------------------------------------------- lifecycle
   useEffect(() => {
     if (!householdId) return
-    const retry = retryRef.current
-    aliveRef.current = true
     // Async fetch: state is only set after the network call resolves.
     void fetchAll().then(() => flush())
 
@@ -264,9 +184,6 @@ export function useShopping(householdId: string | null, userId: string | null) {
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
       document.removeEventListener('visibilitychange', onVisible)
-      aliveRef.current = false
-      if (retry.timer) clearTimeout(retry.timer)
-      retry.timer = null
     }
   }, [householdId, fetchAll, flush, live])
 
@@ -286,9 +203,9 @@ export function useShopping(householdId: string | null, userId: string | null) {
       const now = new Date().toISOString()
       // Look at the very latest state (server copy + every queued change, including
       // ones queued moments ago in this same tap), not the last render's.
-      const current = applyOps(serverRef.current, queueRef.current)
+      const latest = applyOps(serverRef.current, current())
       // Same item already on the list (not bought)? Don't add a duplicate.
-      const existing = current.find((i) => !i.checked && nameKey(i.name) === k)
+      const existing = latest.find((i) => !i.checked && nameKey(i.name) === k)
       if (existing) {
         const patch: Partial<ShoppingItem> = {}
         if (quantity && quantity !== existing.quantity) patch.quantity = quantity
@@ -297,7 +214,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
         return null
       }
       // Already bought earlier (still in "Bought")? Put it back on the list.
-      const bought = current.find((i) => i.checked && nameKey(i.name) === k)
+      const bought = latest.find((i) => i.checked && nameKey(i.name) === k)
       if (bought) {
         enqueue({
           kind: 'update',
@@ -333,7 +250,7 @@ export function useShopping(householdId: string | null, userId: string | null) {
       })
       return item.id
     },
-    [householdId, userId, enqueue],
+    [householdId, userId, enqueue, current],
   )
 
   const toggleItem = useCallback(
@@ -505,8 +422,6 @@ export function useShopping(householdId: string | null, userId: string | null) {
     refresh: fetchAll,
   }
 }
-
-type SendError = { code?: string; message?: string } | null
 
 /** Sends one queued change; resolves with the server's error, if any. */
 async function send(op: Op): Promise<SendError> {
