@@ -101,14 +101,16 @@ doesn't show.
 
 ## Data invariants (non-obvious; schema in migrations)
 
-- **Økonomi (0026, 0029, 0030):** `economy_accounts` = accounts the family makes (name, unique per household; owner:
+- **Økonomi (0026, 0029–0031):** `economy_accounts` = accounts the family makes (name, unique per household; owner:
   null = fælles, else one person). `economy_items` = every income/expense/transfer, once or regular (`every`,
   `start_on` = first payment), on an account (`account_id`, composite FK so same household; an account with posts can't
   be deleted). A transfer (`kind = 'transfer'`) goes from `account_id` to `to_account_id`: taken off one, added to the
   other, so the family's total counts it once. The household's admins (= "the adults", `private.is_admin`) read and
   write every account and post (owner, 5 Dec); nobody else sees accounts. `owner_id`/`member_id` on posts are legacy
   (pre-0030; a before-insert trigger puts old phones' posts on the matching account); the app doesn't write them.
-  Pages: Konto (one account, picked at the top) and Oversigt (all accounts; add/rename/re-own/delete). Month math
+  Removing a person keeps their posts and accounts (owner set null, 0031; owner wants data recoverable). Children's
+  access to posts (0029's own-rows branch) is undecided by the owner: leave it. A regular post's `pay_day`: `date`
+  (start_on's day), `first_bank` / `last_bank` (weekends + Danish bank holidays skipped, `bankDay`, tested). Pages: Konto (one account, picked at the top) and Oversigt (all accounts; add/rename/re-own/delete). Month math
   `accountMonth` in `src/core/economy.ts` (tested).
 - **Opgaver (0027, 0028):** `todo_items` = one shared list per household (name, done, optional `note`, `due_on` date
   and `assignee_id`); every member, children too. The assignee must be in the same household (insert/update policies,

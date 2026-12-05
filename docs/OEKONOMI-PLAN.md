@@ -45,6 +45,10 @@ earn its place. One phase per PR, same review loop as `HOMIE-PLAN.md`.
    adult, member, another family and anon) — `economy_accounts` (name + owner); every post on an account; transfers
    from any account to any other. Existing posts moved onto a Fælles account and one per adult. Oversigt adds,
    renames, re-owns and deletes accounts (only empty ones).
+   ✅ **Bankdage** (migration `0031_economy_keep_and_bank_days.sql`, applied 5 Dec after a rolled-back dry run): a
+   regular post falls on a fixed date or on the month's first or last banking day (weekends and Danish bank holidays:
+   New Year, Maundy Thursday to Easter Monday, Ascension + the Friday after, Whit Monday, 5 June, 24–26 and 31 Dec). A
+   fixed date is not moved. The same migration keeps posts when a person is removed and puts Fælles first.
 5. **Økonomi: Regninger** (M) — all fixed posts by category, the year chart (C), edit a post; aconto: "Kun denne gang" /
    "Fra nu af", årsopgørelse as a one-off.
 

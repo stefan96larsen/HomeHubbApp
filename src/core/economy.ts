@@ -5,6 +5,8 @@ import { addDays, isoDay, parseDay } from './dates'
 /** A transfer moves money from `account_id` to `to_account_id` (0030). */
 export type EconomyKind = 'income' | 'expense' | 'transfer'
 export type EconomyEvery = 'once' | 'month' | 'quarter' | 'half' | 'year'
+/** Where in the month a regular post falls: start_on's day, or the month's first or last banking day (0031). */
+export type EconomyPayDay = 'date' | 'first_bank' | 'last_bank'
 
 /** An account the family made (0030): a name and an owner (null = fælles). Every post is on one. */
 export interface EconomyAccount {
@@ -32,8 +34,10 @@ export interface EconomyItem {
   category: string | null
   amount: number
   every: EconomyEvery
-  /** 'once': the day it was paid. Otherwise the first payment (its day of the month, and its month). */
+  /** 'once': the day it was paid. Otherwise the first payment (its month, and its day of the month for 'date'). */
   start_on: string
+  /** A regular post's day in the month (missing in posts cached before 0031: 'date'). */
+  pay_day?: EconomyPayDay
   /** Stopped: no payments after this day. */
   end_on: string | null
   /** Aconto / Betalingsservice: the amount can change. */
@@ -68,18 +72,69 @@ export function addMonths(ym: YearMonth, n: number): YearMonth {
   return { year: Math.floor(i / 12), month: (((i % 12) + 12) % 12) + 1 }
 }
 
+/** Easter Sunday as a local date (Gregorian; Meeus/Jones/Butcher). */
+function easter(year: number): Date {
+  const a = year % 19
+  const b = Math.floor(year / 100)
+  const c = year % 100
+  const f = Math.floor((b + 8) / 25)
+  const g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - Math.floor(b / 4) - g + 15) % 30
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const n = h + l - 7 * m + 114
+  return new Date(year, Math.floor(n / 31) - 1, (n % 31) + 1)
+}
+
+const holidayCache = new Map<number, Set<string>>()
 /**
- * The day it is paid in this month, or null when it isn't. A regular payment falls on its first payment's day of the
- * month (the 31st becomes the last day of a shorter month), in every month, every 3rd, 6th or 12th month counted from
- * the first payment, and never before the first payment or after `end_on`.
+ * The days Danish banks are closed besides weekends: New Year's Day, Maundy Thursday, Good Friday, Easter Monday,
+ * Ascension Day and the Friday after, Whit Monday, Constitution Day (5 June), 24–26 and 31 December.
  */
-export function paymentIn(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on'>, ym: YearMonth): string | null {
+function bankHolidays(year: number): Set<string> {
+  let days = holidayCache.get(year)
+  if (!days) {
+    const e = easter(year)
+    const fixed = ['01-01', '06-05', '12-24', '12-25', '12-26', '12-31'].map((md) => `${year}-${md}`)
+    days = new Set([...fixed, ...[-3, -2, 1, 39, 40, 50].map((n) => isoDay(addDays(e, n)))])
+    holidayCache.set(year, days)
+  }
+  return days
+}
+
+/** Whether banks are open: a weekday that isn't a Danish bank holiday. */
+export function isBankDay(day: string): boolean {
+  const weekday = parseDay(day).getDay()
+  return weekday !== 0 && weekday !== 6 && !bankHolidays(parts(day)[0]).has(day)
+}
+
+/** The month's first or last banking day. */
+export function bankDay(ym: YearMonth, which: 'first' | 'last'): string {
+  const days = daysIn(ym)
+  for (let i = 0; i < days; i++) {
+    const day = iso(ym, which === 'first' ? 1 + i : days - i)
+    if (isBankDay(day)) return day
+  }
+  return iso(ym, which === 'first' ? 1 : days) // never reached: every month has banking days
+}
+
+/**
+ * The day it is paid in this month, or null when it isn't. A regular payment falls in every month, every 3rd, 6th or
+ * 12th month counted from the first payment's month, never before the first payment or after `end_on`; in that month
+ * on the first payment's day (the 31st becomes the last day of a shorter month) or on the first or last banking day.
+ */
+export function paymentIn(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on' | 'pay_day'>, ym: YearMonth): string | null {
   const start = yearMonthOf(item.start_on)
   const startDay = parts(item.start_on)[2]
   if (item.every === 'once') return monthIndex(start) === monthIndex(ym) ? item.start_on : null
   const diff = monthIndex(ym) - monthIndex(start)
   if (diff < 0 || diff % EVERY_MONTHS[item.every] !== 0) return null
-  const day = iso(ym, Math.min(startDay, daysIn(ym)))
+  const day =
+    item.pay_day === 'first_bank'
+      ? bankDay(ym, 'first')
+      : item.pay_day === 'last_bank'
+        ? bankDay(ym, 'last')
+        : iso(ym, Math.min(startDay, daysIn(ym)))
   if (item.end_on && day > item.end_on) return null
   return day
 }
@@ -90,7 +145,7 @@ export function perMonth(item: Pick<EconomyItem, 'every' | 'amount'>): number {
 }
 
 /** The last payment of a stopped regular post (null when none fell before it stopped). */
-function lastPayment(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on'>): string | null {
+function lastPayment(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on' | 'pay_day'>): string | null {
   if (!item.end_on) return null
   const first = monthIndex(yearMonthOf(item.start_on))
   for (let ym = yearMonthOf(item.end_on); monthIndex(ym) >= first; ym = addMonths(ym, -1)) {
@@ -104,7 +159,7 @@ function lastPayment(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on'>): 
  * Whether a regular post counts in this month's overview: from its first payment's month until the month of its last
  * payment, so a bill cancelled before this month's payment no longer takes money this month.
  */
-export function runsIn(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on'>, ym: YearMonth): boolean {
+export function runsIn(item: Pick<EconomyItem, 'every' | 'start_on' | 'end_on' | 'pay_day'>, ym: YearMonth): boolean {
   if (item.every === 'once') return false
   if (monthIndex(yearMonthOf(item.start_on)) > monthIndex(ym)) return false
   if (!item.end_on) return true

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountMonth, addMonths, paymentIn, perMonth, upcomingBills, type EconomyItem } from './economy'
+import { accountMonth, addMonths, bankDay, isBankDay, paymentIn, perMonth, upcomingBills, type EconomyItem } from './economy'
 
 let n = 0
 const post = (p: Partial<EconomyItem>): EconomyItem => ({
@@ -149,5 +149,37 @@ describe('upcomingBills', () => {
     const p = post({ start_on: '2026-01-04' })
     expect(upcomingBills([p], '2026-12-04', 3).map((b) => b.day)).toEqual(['2026-12-04'])
     expect(upcomingBills([p], '2026-12-05', 3)).toEqual([])
+  })
+})
+
+describe('bank days', () => {
+  it('skips weekends and Danish bank holidays', () => {
+    // Easter 2026 is 5 April; Ascension 14 May.
+    expect(['2026-04-02', '2026-04-03', '2026-04-06', '2026-05-14', '2026-05-15', '2026-05-25'].map(isBankDay)).toEqual(
+      Array(6).fill(false),
+    )
+    expect(['2026-06-05', '2026-12-24', '2026-12-31', '2027-01-01', '2026-12-05'].some(isBankDay)).toBe(false)
+    expect(['2026-04-01', '2026-04-07', '2026-05-13', '2026-12-30'].every(isBankDay)).toBe(true)
+    // Easter 2025 was 20 April, 2027 is 28 March.
+    expect(isBankDay('2025-04-18')).toBe(false)
+    expect(isBankDay('2027-03-26')).toBe(false)
+    expect(isBankDay('2027-03-29')).toBe(false)
+  })
+
+  it('finds the first and last banking day of a month', () => {
+    expect(bankDay(ym(2026, 12), 'last')).toBe('2026-12-30') // 31st closed
+    expect(bankDay(ym(2027, 1), 'first')).toBe('2027-01-04') // New Year on a Friday, then a weekend
+    expect(bankDay(ym(2026, 5), 'last')).toBe('2026-05-29') // 30–31 May is a weekend
+    expect(bankDay(ym(2026, 2), 'first')).toBe('2026-02-02')
+  })
+
+  it('pays a regular post on its banking day, counted from its first month', () => {
+    const salary = post({ kind: 'income', pay_day: 'last_bank', start_on: '2026-11-01' })
+    expect(paymentIn(salary, ym(2026, 10))).toBeNull()
+    expect(paymentIn(salary, ym(2026, 12))).toBe('2026-12-30')
+    const rent = post({ every: 'quarter', pay_day: 'first_bank', start_on: '2026-10-01' })
+    expect(paymentIn(rent, ym(2027, 1))).toBe('2027-01-04')
+    expect(paymentIn(rent, ym(2027, 2))).toBeNull()
+    expect(paymentIn({ ...rent, end_on: '2027-01-02' }, ym(2027, 1))).toBeNull() // stopped before the 4th
   })
 })
