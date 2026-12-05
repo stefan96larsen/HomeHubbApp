@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'dev-dist', 'node_modules', 'coverage', 'supabase/functions'] }, // Edge Functions are Deno code
+  { ignores: ['dist', 'dev-dist', '.shots', 'node_modules', 'coverage', 'supabase/functions'] }, // Edge Functions are Deno code
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],

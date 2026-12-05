@@ -1,0 +1,53 @@
+# Refactor plan: a shared data layer (no visible change)
+
+Goal: new modules and changes take less time, without changing anything the family sees (screens, texts, timing,
+offline behaviour). Agreed with the owner 5 Dec 2026 after an architecture review and a second, independent review.
+**One PR per step, in this order**; every PR ships on its own.
+
+## Rules for every step
+
+- **No visible change.** `npm run shots -- --compare origin/main` (after `git fetch origin main`) must report every screen identical. A difference is either
+  fixed or named in the PR and approved by the owner.
+- **Tests before moving code.** Behaviour that is about to move gets characterisation tests on today's code first.
+- **One hook per PR** when moving data hooks; Liste (the shopping list) last and alone.
+- **Behaviour checklist in the PR** for each moved hook: when it reads again (resume, pull to refresh, page shown,
+  realtime reconnect, online), storage keys, when the offline copy is saved, `pending`/"Gemmer…" semantics, error texts.
+- Error texts stay word for word (there are four different "offline" texts on purpose; don't merge them).
+
+## Steps
+
+1. ✅ **Screenshot harness** — `npm run shots` (`scripts/shots.mjs`, made-up family in `scripts/shots/fixtures.mjs`):
+   fake Supabase (REST, auth, realtime), frozen clock, seeded `Math.random`, dark + light, online / offline / loading;
+   `--compare <ref>` builds the ref in a temporary worktree and diffs every screen.
+2. **Characterisation tests of the offline queues** (today's `useShopping` and `useTodo`): send order, backoff
+   2 → 4 → … → 30 s and its reset, nothing scheduled after unmount, one shared flush, a change queued during the
+   re-read joins the same run, refused changes counted and not applied.
+3. **`createOfflineQueue`** (core, no React) with options for the real differences: flush with an empty queue
+   (Liste re-reads and shows "Gemmer…", Opgaver doesn't), `getSession()` only when something is queued or always,
+   `repair(op, error)` (Liste's 23503 retry without the missing category/store), thrown errors caught.
+   Opgaver first, then Liste in its own PR.
+4. **Small data parts in core**: `useCachedState(key, {serialize, deserialize})`, `useRefetchOn(fetch, {resume,
+refresh, pageShown, online})` (page visibility passed in: core can't import ui), `householdChannel(...)` with the
+   unfiltered-DELETE handling, and a pure, tested `liveLog` (Liste's replay of live events that arrive during a read)
+   as the one stale-answer guard. Each page keeps exactly the triggers it has today. Økonomi, Forbrug, Madplan, one per PR.
+5. **Shared categories and stores** (one cache, reading the old `spending-categories:` / `spending-stores:` keys once
+   as a fallback; `useStoreSettings` stays online-only), the shared "is it already on the list" lookup for
+   `addItem` and `addToList` (only the lookup: their patches differ), `capitalize` (no trim), `useOnResume`,
+   `useToday({ tick })` for Opgaver and Madplan only (Økonomi and Forbrug keep computing the date per render).
+6. **Template, guardrails, docs**: `new:module` generates the new pattern; `check-architecture.mjs` refuses
+   `visibilitychange`, `localStorage` and `supabase.channel` in modules (use the core parts); ARCHITECTURE.md data
+   patterns updated; finished plans archived (mascot rules move to UI-GUIDE.md).
+7. **(Optional) generated database types** (`createClient<Database>`), stamped with the last migration number so
+   `check-migrations.mjs` can tell when they are stale. jsonb columns and RPC arguments keep their domain types.
+
+## Known bugs found on the way (fixed only with the owner's OK, each in its own commit)
+
+- **Forbrug** saves its offline copy before the first read has worked: a first start without signal stores `[]`, and
+  the next start shows "Ingen kvitteringer endnu" instead of loading.
+- **Liste**: a change the queue just saved goes straight into the server copy, bypassing the live-event log, so a
+  read that started before it can show the old row for a moment.
+
+## Not doing
+
+React Query / Zustand (the offline queue is the hard part and stays ours), a router, a CSS rewrite, splitting big pages
+before they are touched for a feature, and re-reading fewer tables after Liste's queue drains (it changes timing).
