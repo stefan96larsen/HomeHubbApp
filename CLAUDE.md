@@ -1,7 +1,7 @@
 # Homie (technical name: homehubb) — agent brief
 
 Audience: agents only; there is no README. Read with `docs/ARCHITECTURE.md` (folders, layers, module contract, RLS
-template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Active plans: several families `docs/FAMILIES-PLAN.md`; Økonomi (phase 5, Regninger, is left) `docs/OEKONOMI-PLAN.md`; the shared data layer refactor `docs/REFACTOR-PLAN.md`. Finished plans (their decisions and history) are in `docs/archive/`: the Homie rebrand.
+template) and `docs/UI-GUIDE.md` (screens, kit, tokens). Active plans: several families `docs/FAMILIES-PLAN.md`; Økonomi (phase 5, Regninger, is left) `docs/OEKONOMI-PLAN.md`; the shared data layer refactor `docs/REFACTOR-PLAN.md`. Tilbud (offers; researched, waiting for the owner's answers) `docs/TILBUD-PLAN.md`. Finished plans (their decisions and history) are in `docs/archive/`: the Homie rebrand.
 Details live in the code and `supabase/migrations/`; this file holds only decisions, invariants and facts the code
 doesn't show.
 
@@ -128,8 +128,8 @@ doesn't show.
   list" = live contributions only (`liveKeys`: unbought row, same tag and name), never the raw contribution list. Ticking off a row clears `meal_tag` / `from_meal`
   (trigger), so old plans can't touch it. `removeDish()` never touches bought rows or amounts the family added.
 - **Offers are paused:** tables and `private.offers_tick()` kept; fetching runs in the DB via pg_net (Edge Functions get
-  401 from tjek). Re-enable: `select cron.schedule('fetch-offers', '*/5 5 * * 1,4', 'select private.offers_tick()');`
-  and restore the UI from git history before migration 0005.
+  401 from tjek). Re-enable: `select cron.schedule('fetch-offers', '*/5 5 * * 1,4', 'select private.offers_tick()');`.
+  The old UI is not in git history (squashed), so the UI is new work: `docs/TILBUD-PLAN.md`.
 
 ## Infrastructure and free-tier limits
 
