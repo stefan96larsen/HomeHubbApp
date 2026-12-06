@@ -31,15 +31,15 @@ export function CategorySheet({
   onMove: (lines: SpendingLine[], categoryId: string | null) => Promise<string | null>
   onClose: () => void
 }) {
-  const [picked, setPicked] = useState<{ group: string; key: string } | null>(null)
-  const group = picked && groups.find((g) => g.id === picked.group)
-  const item = group?.items.find((i) => i.key === picked?.key)
-  if (group && item)
+  // As tapped: saving a move takes the item out of this category at once, but its sheet must stay to show an error.
+  const [picked, setPicked] = useState<{ group: string; item: ItemTotal } | null>(null)
+  if (picked) {
+    const item = groups.find((g) => g.id === picked.group)?.items.find((i) => i.key === picked.item.key) ?? picked.item
     return (
       <ItemSheet
-        key={`${group.id}|${item.key}`}
+        key={`${picked.group}|${item.key}`}
         item={item}
-        categoryId={group.id}
+        categoryId={picked.group}
         period={period}
         categories={categories}
         onOpen={onOpen}
@@ -47,6 +47,7 @@ export function CategorySheet({
         onBack={() => setPicked(null)}
       />
     )
+  }
 
   const total = groups.reduce((s, g) => s + g.ore, 0)
   return (
@@ -69,7 +70,7 @@ export function CategorySheet({
               <ul className="spending-list">
                 {g.items.map((i) => (
                   <li key={i.key}>
-                    <button type="button" className="spending-row" onClick={() => setPicked({ group: g.id, key: i.key })}>
+                    <button type="button" className="spending-row" onClick={() => setPicked({ group: g.id, item: i })}>
                       <span className="spending-row__text">
                         <span>{i.name}</span>
                         {i.buys.length > 1 && <span className="spending-row__meta">{times(i.buys.length)}</span>}
@@ -186,11 +187,15 @@ export function UnassignedSheet({
     <Sheet title="Ikke fordelt" tall onClose={onClose}>
       <div className="spending-sheet">
         <p className="muted small">Den del af kvitteringerne {period}, der ikke er læst som varer. Åbn en kvittering for at se den.</p>
-        <ul className="spending-list">
-          {receipts.map((x) => (
-            <ReceiptRow key={x.receipt.id} receipt={x.receipt} amount={x.ore} onOpen={onOpen} />
-          ))}
-        </ul>
+        {receipts.length === 0 ? (
+          <EmptyState icon="receipt" title="Alt er fordelt" />
+        ) : (
+          <ul className="spending-list">
+            {receipts.map((x) => (
+              <ReceiptRow key={x.receipt.id} receipt={x.receipt} amount={x.ore} onOpen={onOpen} />
+            ))}
+          </ul>
+        )}
       </div>
     </Sheet>
   )

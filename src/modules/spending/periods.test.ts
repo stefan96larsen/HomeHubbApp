@@ -56,6 +56,7 @@ describe('periodName', () => {
   it('names past periods, with the year when it is another one', () => {
     expect(name('week', '2026-11-18')).toEqual({ title: 'Uge 47', sub: '16.–22. nov.', name: 'uge 47' })
     expect(name('week', '2025-12-30').sub).toBe('29. dec.–4. jan. 2026')
+    expect(name('week', '2025-11-18').name).toBe('uge 47, 2025')
     expect(name('month', '2026-10-10')).toEqual({ title: 'Oktober', sub: '2026', name: 'oktober' })
     expect(name('month', '2025-10-10')).toEqual({ title: 'Oktober', sub: '2025', name: 'oktober 2025' })
     expect(name('year', '2025-05-01')).toEqual({ title: '2025', sub: 'Hele året', name: '2025' })

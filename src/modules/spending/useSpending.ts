@@ -325,11 +325,16 @@ export function useSpending(householdId: string) {
             : r,
         ),
       )
-      const { error } = await supabase
-        .from('spending_lines')
-        .update({ category_id: categoryId })
-        .in('id', [...ids])
-      return settle(error)
+      const all = [...ids]
+      // In parts, so a whole year of one item stays a short request.
+      for (let i = 0; i < all.length; i += 200) {
+        const { error } = await supabase
+          .from('spending_lines')
+          .update({ category_id: categoryId })
+          .in('id', all.slice(i, i + 200))
+        if (error) return settle(error)
+      }
+      return null
     },
     [settle, local],
   )

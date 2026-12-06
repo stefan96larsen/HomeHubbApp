@@ -85,7 +85,11 @@ export function periodName(kind: PeriodKind, range: Range, today: Date): PeriodN
   const end = addDays(start, 6)
   const week = `uge ${isoWeek(start)}`
   const dates = `${shortDate(start, start.getMonth() !== end.getMonth())}–${shortDate(end)}${otherYear ? ` ${end.getFullYear()}` : ''}`
-  return { title: now ? 'Denne uge' : upper(week), sub: now ? `${upper(week)}, ${dates}` : dates, name: week }
+  return {
+    title: now ? 'Denne uge' : upper(week),
+    sub: now ? `${upper(week)}, ${dates}` : dates,
+    name: otherYear ? `${week}, ${end.getFullYear()}` : week,
+  }
 }
 
 /**

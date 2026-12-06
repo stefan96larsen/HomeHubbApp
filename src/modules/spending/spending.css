@@ -60,9 +60,6 @@
 .spending-bar__meter {
   grid-column: 1 / -1;
 }
-.spending-bar.is-muted {
-  color: var(--muted);
-}
 .spending-bar__name {
   min-width: 0;
   overflow: hidden;

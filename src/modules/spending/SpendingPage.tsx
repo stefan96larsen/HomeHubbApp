@@ -123,6 +123,9 @@ export function SpendingPage({ householdId }: ModuleProps) {
     const next = shiftPeriod(kind, at, n)
     setAnchor(isNow(periodRange(kind, next), today) ? null : isoDay(next))
   }
+  // Offline (or past 2,000 receipts) older receipts aren't on the phone: don't step into a period that is cut off.
+  const canPrev = !!earliest && range.start > earliest && (!s.historyFrom || previousRange(kind, range).start >= s.historyFrom)
+  const partial = !!s.historyFrom && range.start < s.historyFrom
   // This period so far against as far into the last one; a period that is over against the whole one before.
   const previous = current ? previousToDate(kind, today) : previousRange(kind, range)
   // Only when that stretch is fully loaded (offline, the phone keeps 400 days: last year may be cut).
@@ -239,7 +242,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
             onPrev={() => step(-1)}
             onNext={() => step(1)}
             onReset={current ? undefined : () => setAnchor(null)}
-            canPrev={earliest !== null && range.start > earliest}
+            canPrev={canPrev}
             canNext={!current}
           />
         )}
@@ -271,6 +274,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
                   ? `${formatKr(Math.abs(diff), true)} ${diff >= 0 ? 'mere' : 'mindre'} end ${compared}`
                   : `${summary.receipts.length} ${summary.receipts.length === 1 ? 'kvittering' : 'kvitteringer'}`}
               </p>
+              {partial && <p className="muted small">Ikke alle kvitteringer fra perioden er hentet, så tallet kan være for lavt.</p>}
               {kind === 'month' && current && <PaceLine pace={insights.pace} />}
             </section>
 
