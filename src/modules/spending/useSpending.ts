@@ -314,6 +314,31 @@ export function useSpending(householdId: string) {
     [settle, local],
   )
 
+  /** Puts lines (one item's purchases, from several receipts) in another category, in one update. */
+  const moveLines = useCallback(
+    async (lines: SpendingLine[], categoryId: string | null) => {
+      const ids = new Set(lines.map((l) => l.id))
+      local((list) =>
+        list.map((r) =>
+          r.lines.some((l) => ids.has(l.id))
+            ? { ...r, lines: r.lines.map((l) => (ids.has(l.id) ? { ...l, category_id: categoryId } : l)) }
+            : r,
+        ),
+      )
+      const all = [...ids]
+      // In parts, so a whole year of one item stays a short request.
+      for (let i = 0; i < all.length; i += 200) {
+        const { error } = await supabase
+          .from('spending_lines')
+          .update({ category_id: categoryId })
+          .in('id', all.slice(i, i + 200))
+        if (error) return settle(error)
+      }
+      return null
+    },
+    [settle, local],
+  )
+
   /** Undo for a deleted line: puts it back with its own id and position. */
   const restoreLine = useCallback(
     async (line: SpendingLine) => {
@@ -409,6 +434,7 @@ export function useSpending(householdId: string) {
     updateReceipt,
     deleteReceipt,
     updateLine,
+    moveLines,
     restoreLine,
     deleteLine,
     refresh: fetchAll,

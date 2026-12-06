@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bars, Button, Card, Meter, ProgressSteps } from '../../ui'
 import { everyText, type Cheapest, type Due, type PriceChange } from './items'
 import { formatKr } from './receipt'
-import { WEEKDAYS, roughOre, type Bar, type Pace, type Step, type StoreBasket, type Weekdays } from './stats'
+import { WEEKDAYS, roughOre, type Bar, type Pace, type Step, type StoreTotal, type Weekdays } from './stats'
 import { capitalize } from '../../core/text'
 
 // The Forbrug insight cards (docs/archive/HOMIE-PLAN.md phase 8). Each is shown only when its numbers hold
@@ -67,21 +67,21 @@ export function TrendCard({ title, bars }: { title: string; bars: Bar[] }) {
   )
 }
 
-/** Average basket per store. */
-export function StoresCard({ stores, period }: { stores: StoreBasket[]; period: string }) {
-  const biggest = Math.max(1, ...stores.map((s) => s.avg_ore))
+/** Every store in the period: what was spent there, and the average trip. */
+export function StoresCard({ stores, period }: { stores: StoreTotal[]; period: string }) {
+  const biggest = Math.max(1, ...stores.map((s) => s.ore))
   return (
-    <Card title="Butikker" hint={`Gennemsnitlig kurv pr. tur ${period}.`}>
+    <Card title="Butikker" hint={`Hvad I har handlet for ${period}.`}>
       <ul className="spending-stores">
         {stores.map((s) => (
           <li key={s.name} className="spending-store">
             <span className="spending-store__name">{s.name}</span>
             <span className="spending-store__amount">
-              <span className="spending-amount">{kr(s.avg_ore)}</span>
-              <span className="muted small">{s.trips} ture</span>
+              <span className="muted small">{s.trips === 1 ? '1 tur' : `${s.trips} ture · snit ${kr(s.avg_ore)}`}</span>
+              <span className="spending-amount">{kr(s.ore)}</span>
             </span>
             <span className="spending-store__meter">
-              <Meter value={s.avg_ore / biggest} label={`${s.name}: ${kr(s.avg_ore)} pr. tur`} />
+              <Meter value={s.ore / biggest} label={`${s.name}: ${kr(s.ore)}`} />
             </span>
           </li>
         ))}

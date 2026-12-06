@@ -60,9 +60,6 @@
 .spending-bar__meter {
   grid-column: 1 / -1;
 }
-.spending-bar.is-muted {
-  color: var(--muted);
-}
 .spending-bar__name {
   min-width: 0;
   overflow: hidden;
@@ -369,4 +366,32 @@
   flex: 1;
   min-width: 0;
   display: grid;
+}
+
+/* ---------- category rows open what was bought ---------- */
+.spending-bar {
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--text);
+}
+.spending-bar.is-muted {
+  color: var(--muted);
+}
+.spending-bar:active {
+  background: var(--surface-2);
+}
+.spending-bar__value .spending-chevron {
+  align-self: center;
+  margin-right: -0.25rem;
+}
+.spending-sheet {
+  display: grid;
+  gap: 1rem;
+}
+.spending-group {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
 }

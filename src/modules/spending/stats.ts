@@ -241,22 +241,30 @@ export function categoryDeltas(
   return { deltas, insight: { name: names.get(best[0]) ?? '', pct: best[1], top } }
 }
 
-export interface StoreBasket {
+export interface StoreTotal {
   name: string
   trips: number
+  /** Spent there in the range. */
+  ore: number
   /** Average receipt total per trip. */
   avg_ore: number
 }
 
-/** Average basket per store in a range, for stores visited at least twice; most visited first. Grouped by name, so a receipt matched to a store and one that wasn't still count as one store. */
-export function storeBaskets(
-  receipts: readonly Pick<SpendingReceipt, 'bought_on' | 'total_ore' | 'store_id' | 'store_name'>[],
+/** A receipt the reader found no shop name on. */
+export const NO_STORE = 'Anden butik'
+
+/**
+ * Every store shopped at in a range, most spent first. Grouped by name, so a receipt matched to a
+ * store and one that wasn't still count as one store; receipts without a name count as "Anden butik".
+ */
+export function storeTotals(
+  receipts: readonly Pick<SpendingReceipt, 'bought_on' | 'total_ore' | 'store_name'>[],
   range: Range,
-): StoreBasket[] {
+): StoreTotal[] {
   const by = new Map<string, { name: string; trips: number; ore: number }>()
   for (const r of receipts) {
-    const name = r.store_name?.trim()
-    if (!name || r.bought_on < range.start || r.bought_on >= range.end) continue
+    if (r.bought_on < range.start || r.bought_on >= range.end) continue
+    const name = r.store_name?.trim() || NO_STORE
     const key = name.toLocaleLowerCase('da')
     const s = by.get(key) ?? { name, trips: 0, ore: 0 }
     s.trips += 1
@@ -264,15 +272,8 @@ export function storeBaskets(
     by.set(key, s)
   }
   return [...by.values()]
-    .filter((s) => s.trips >= 2)
-    .sort((a, b) => b.trips - a.trips || a.name.localeCompare(b.name, 'da'))
-    .slice(0, 5)
-    .map((s) => ({ name: s.name, trips: s.trips, avg_ore: Math.round(s.ore / s.trips) }))
-}
-
-/** The stores card outside År: the last three calendar months (this one included). */
-export function storeWindow(today: Date): Range {
-  return { start: isoDay(monthStart(today, 2)), end: '9999-12-31' }
+    .sort((a, b) => b.ore - a.ore || b.trips - a.trips || a.name.localeCompare(b.name, 'da'))
+    .map((s) => ({ ...s, avg_ore: Math.round(s.ore / s.trips) }))
 }
 
 export const WEEKDAYS = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'] as const
@@ -309,7 +310,7 @@ export interface Step {
 
 /** "Toasten lærer jer at kende": which insights are ready, and when the rest come. */
 export function readiness(
-  receipts: readonly Pick<SpendingReceipt, 'bought_on' | 'total_ore' | 'store_id' | 'store_name' | 'lines'>[],
+  receipts: readonly Pick<SpendingReceipt, 'bought_on' | 'total_ore' | 'store_name' | 'lines'>[],
   today: Date,
 ): {
   weeks: number
@@ -331,11 +332,6 @@ export function readiness(
         label: 'Kategorier mod en normal måned',
         ready: linesRead,
         when: months >= 2 ? 'Når de fleste kvitteringer er læst med varer' : 'Efter 2 hele måneder',
-      },
-      {
-        label: 'Gennemsnitlig kurv pr. butik',
-        ready: storeBaskets(receipts, storeWindow(today)).length > 0,
-        when: 'Når I har handlet samme sted 2 gange',
       },
       { label: 'Hvornår I handler', ready: weekdays(receipts, today) !== null, when: 'Efter ca. 4 uger og 12 ture' },
       { label: 'Prisvagt', ready: items.prices, when: 'Når I har købt det samme 2 gange' },

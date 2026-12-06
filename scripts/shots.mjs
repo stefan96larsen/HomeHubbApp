@@ -62,6 +62,9 @@ const place = (area, page) => ({ area, pages: { [area]: page } })
 const PAGES = [
   { name: 'liste', place: place('indkoeb', 'shopping') },
   { name: 'forbrug', place: place('indkoeb', 'spending') },
+  { name: 'forbrug-forrige', place: place('indkoeb', 'spending'), tap: ['Forrige måned'] },
+  { name: 'forbrug-kategori', place: place('indkoeb', 'spending'), tap: [/^Mejeri/] },
+  { name: 'forbrug-vare', place: place('indkoeb', 'spending'), tap: [/^Mejeri/, /^Letmælk/] },
   { name: 'madplan', place: place('indkoeb', 'meals') },
   { name: 'konto', place: place('oekonomi', 'economy') },
   { name: 'oversigt', place: place('oekonomi', 'economy-overview') },
@@ -300,7 +303,8 @@ async function shoot(browser, appUrl, outDir) {
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     await page.goto(appUrl, { waitUntil: shot.mode === 'loading' ? 'load' : 'networkidle' })
-    if (shot.tap) await page.getByRole('button', { name: shot.tap, exact: true }).click()
+    // tap: a button's exact name, or several in turn (a RegExp matches the start of a longer name).
+    for (const name of [shot.tap ?? []].flat()) await page.getByRole('button', { name, exact: true }).first().click()
     if (shot.mode === 'offline') await context.setOffline(true)
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(SETTLE_MS[shot.mode])
