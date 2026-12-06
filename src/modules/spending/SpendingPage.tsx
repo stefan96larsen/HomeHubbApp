@@ -282,7 +282,7 @@ export function SpendingPage({ householdId }: ModuleProps) {
               <LearningCard weeks={insights.learning.weeks} receipts={shown.length} steps={insights.learning.steps} />
             )}
 
-            {insights.trend.length >= 2 && (
+            {current && insights.trend.length >= 2 && (
               <TrendCard
                 key={kind === 'year' ? 'months' : 'weeks'}
                 title={kind === 'year' ? 'Måned for måned' : 'Uge for uge'}
