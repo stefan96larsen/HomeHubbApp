@@ -3,7 +3,7 @@ import { addDays, isoDay, isoWeek, mondayOf, parseDay, weekOnNewDay } from '../.
 import { useHome } from '../../core/home'
 import { useToday } from '../../core/today'
 import type { ModuleProps } from '../../core/module'
-import { Button, EmptyState, Icon, IconButton, Pot, Toast, usePageActive } from '../../ui'
+import { Button, EmptyState, Icon, PeriodNav, Pot, Toast, usePageActive } from '../../ui'
 import { CookingView } from './CookingView'
 import { DaySheet } from './DaySheet'
 import { DishEditorSheet, type EditorSave } from './DishEditorSheet'
@@ -224,21 +224,15 @@ export function MealsPage({ householdId }: ModuleProps) {
           </section>
         )}
 
-        <div className="meals-week">
-          <IconButton label="Forrige uge" onClick={() => setMonday(isoDay(addDays(parseDay(monday), -7)))}>
-            <Icon name="chevron-left" size={20} />
-          </IconButton>
-          <button type="button" className="meals-week__label" onClick={() => setMonday(isoDay(mondayOf(new Date())))} disabled={thisWeek}>
-            <span>{thisWeek ? 'Denne uge' : weekLabel}</span>
-            <span className="meals-week__range">
-              {thisWeek ? `${weekLabel}, ` : ''}
-              {range}
-            </span>
-          </button>
-          <IconButton label="Næste uge" onClick={() => setMonday(isoDay(addDays(parseDay(monday), 7)))}>
-            <Icon name="chevron-right" size={20} />
-          </IconButton>
-        </div>
+        <PeriodNav
+          title={thisWeek ? 'Denne uge' : weekLabel}
+          sub={`${thisWeek ? `${weekLabel}, ` : ''}${range}`}
+          prevLabel="Forrige uge"
+          nextLabel="Næste uge"
+          onPrev={() => setMonday(isoDay(addDays(parseDay(monday), -7)))}
+          onNext={() => setMonday(isoDay(addDays(parseDay(monday), 7)))}
+          onReset={thisWeek ? undefined : () => setMonday(isoDay(mondayOf(new Date())))}
+        />
 
         <ul className="meals-days">
           {days.map((day) => {

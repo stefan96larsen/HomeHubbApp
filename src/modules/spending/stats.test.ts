@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Category } from '../../core/types'
-import { barAverage, categoryDeltas, isoWeek, monthBars, monthPace, readiness, roughOre, storeBaskets, weekBars, weekdays } from './stats'
+import { barAverage, categoryDeltas, isoWeek, monthBars, monthPace, readiness, roughOre, storeTotals, weekBars, weekdays } from './stats'
 import type { SpendingLine, SpendingReceipt } from './types'
 
 const day = (s: string) => new Date(`${s}T10:00:00`)
@@ -172,20 +172,23 @@ describe('categoryDeltas', () => {
   })
 })
 
-describe('storeBaskets', () => {
-  it('averages the basket per store visited at least twice, most visited first', () => {
+describe('storeTotals', () => {
+  it('lists every store in the range, most spent first, once per name', () => {
     const r = [
       receipt('2026-11-02', 200, { store_name: 'Netto' }),
       receipt('2026-11-09', 300, { store_name: 'netto ' }),
       receipt('2026-11-10', 400, { store_name: 'Netto', store_id: 's1' }), // matched to the store: still Netto
       receipt('2026-11-11', 500, { store_name: 'Meny', store_id: 's2' }),
       receipt('2026-11-12', 300, { store_name: 'Meny', store_id: 's2' }),
-      receipt('2026-11-13', 999, { store_name: 'Rema 1000' }),
-      receipt('2026-10-13', 999, { store_name: 'Rema 1000' }),
+      receipt('2026-11-13', 999, { store_name: 'Rema 1000' }), // one trip is enough to be listed
+      receipt('2026-11-14', 50, { store_name: null }),
+      receipt('2026-10-13', 999, { store_name: 'Lidl' }), // before the range
     ]
-    expect(storeBaskets(r, { start: '2026-11-01', end: '2026-12-01' })).toEqual([
-      { name: 'Netto', trips: 3, avg_ore: 30_000 },
-      { name: 'Meny', trips: 2, avg_ore: 40_000 },
+    expect(storeTotals(r, { start: '2026-11-01', end: '2026-12-01' })).toEqual([
+      { name: 'Rema 1000', trips: 1, ore: 99_900, avg_ore: 99_900 },
+      { name: 'Netto', trips: 3, ore: 90_000, avg_ore: 30_000 },
+      { name: 'Meny', trips: 2, ore: 80_000, avg_ore: 40_000 },
+      { name: 'Anden butik', trips: 1, ore: 5_000, avg_ore: 5_000 },
     ])
   })
 })
@@ -226,7 +229,6 @@ describe('readiness', () => {
       ['Uge for uge', true],
       ['Jeres tempo i måneden', false],
       ['Kategorier mod en normal måned', false],
-      ['Gennemsnitlig kurv pr. butik', true],
       ['Hvornår I handler', false],
       ['Prisvagt', false],
       ['Hvor er det billigst', false],

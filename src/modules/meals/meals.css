@@ -6,32 +6,6 @@
   gap: 1.1rem;
 }
 
-/* ---------- week switcher ---------- */
-.meals-week {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-.meals-week__label {
-  flex: 1;
-  display: grid;
-  justify-items: center;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font-weight: 600;
-  min-height: var(--tap);
-}
-.meals-week__label:disabled {
-  opacity: 1;
-  cursor: default;
-}
-.meals-week__range {
-  font-size: var(--text-label);
-  font-weight: 400;
-  color: var(--muted);
-}
-
 /* ---------- the week ---------- */
 .meals-days,
 .meals-list {

@@ -776,6 +776,32 @@ div.ui-navrow:active {
   font-weight: 600;
 }
 
+/* ---------- PeriodNav (‹ week / month / year ›) ---------- */
+.ui-period {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.ui-period__label {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  min-height: var(--tap);
+}
+.ui-period__label:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.ui-period__sub {
+  font-size: var(--text-label);
+  font-weight: 400;
+  color: var(--muted);
+}
+
 /* ---------- Dropdown ---------- */
 .ui-dropdown {
   position: relative;

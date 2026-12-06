@@ -199,6 +199,42 @@ describe('useSpending', () => {
     await act(() => requestRefresh())
     expect(reads('storage:receipt-photos')).toHaveLength(1)
   })
+
+  it('moves an item to another category in one update, shown at once; a refused one is read again', async () => {
+    const r2 = { ...receipt('r2', '2026-03-02', [{ ...line('l3', 1), receipt_id: 'r2' }]) }
+    resetFake(server({ spending_receipts: [receipt('r1', '2026-03-01', [line('l1', 1), line('l2', 2)]), r2] }))
+    const { result } = renderHook(() => useSpending(HH))
+    await settle()
+    const [l1] = result.current.receipts[0].lines
+    const l3 = result.current.receipts[1].lines[0]
+    let err: string | null = 'not run'
+    await act(async () => {
+      err = await result.current.moveLines([l1, l3], 'c1')
+    })
+    expect(err).toBeNull()
+    const updates = calls().filter((c) => c.action === 'update')
+    expect(updates).toEqual([
+      {
+        table: 'spending_lines',
+        action: 'update',
+        payload: { category_id: 'c1' },
+        filters: [['id', 'in', ['l1', 'l3']]],
+        options: undefined,
+      },
+    ])
+    expect(result.current.receipts.flatMap((r) => r.lines.map((l) => [l.id, l.category_id]))).toEqual([
+      ['l1', 'c1'],
+      ['l2', null],
+      ['l3', 'c1'],
+    ])
+
+    resetFake((c) => (c.action === 'update' ? { error: { message: 'nej' } } : server({ spending_receipts: [] })(c)))
+    await act(async () => {
+      err = await result.current.moveLines([l1], null)
+    })
+    expect(err).toBe('nej')
+    expect(reads()).toHaveLength(1) // read again, so the phone shows what was saved
+  })
 })
 
 describe('useListKeys', () => {

@@ -1,18 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ModuleProps } from '../../core/module'
-import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, PageBar, Segmented, Toast, usePageActive } from '../../ui'
+import { Button, Dropdown, EmptyState, Icon, IconButton, Meter, PageBar, PeriodNav, Segmented, Toast, usePageActive } from '../../ui'
 import { ArchiveSheet } from './ArchiveSheet'
 import { ALL_CARDS, NO_CARD, defaultCardId, filterByCard, validFilter, type CardFilter } from './cards'
 import { CardSheet } from './CardSheet'
 import { CaptureSheet, MAX_PHOTOS } from './CaptureSheet'
+import { CategorySheet, UnassignedSheet } from './CategorySheet'
 import { scanReceipt } from '../../core/image'
 import { addToList } from '../../core/listCache'
 import { nameKey } from '../../core/amount'
 import { useHome } from '../../core/home'
 import { CheapestCard, LearningCard, PaceLine, PriceWatchCard, RhythmCard, StoresCard, TrendCard, WeekdaysCard } from './Insights'
 import { buyDays, cheapest, dueItems, itemHistories, priceChanges, type Due } from './items'
-import { isoDay, periodRange, previousToDate, summarise, totalIn, type PeriodKind } from './periods'
-import { categoryDeltas, monthBars, monthPace, readiness, storeBaskets, storeWindow, weekBars, weekdays } from './stats'
+import {
+  categoryItems,
+  isNow,
+  isoDay,
+  periodName,
+  periodRange,
+  previousRange,
+  previousToDate,
+  shiftPeriod,
+  summarise,
+  totalIn,
+  unassigned,
+  type PeriodKind,
+  type SummaryCategory,
+} from './periods'
+import { categoryDeltas, monthBars, monthPace, readiness, storeTotals, weekBars, weekdays } from './stats'
 import { formatKr } from './receipt'
 import { ReceiptRow } from './ReceiptRow'
 import { ReceiptSheet } from './ReceiptSheet'
@@ -26,6 +41,12 @@ const PERIODS: { value: PeriodKind; label: string }[] = [
   { value: 'year', label: 'År' },
 ]
 const SAME_TIME: Record<PeriodKind, string> = { week: 'sidste uge', month: 'sidste måned', year: 'sidste år' }
+const THIS: Record<PeriodKind, string> = { week: 'denne uge', month: 'denne måned', year: 'i år' }
+const STEP: Record<PeriodKind, [string, string]> = {
+  week: ['Forrige uge', 'Næste uge'],
+  month: ['Forrige måned', 'Næste måned'],
+  year: ['Forrige år', 'Næste år'],
+}
 
 function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -47,6 +68,10 @@ export function SpendingPage({ householdId }: ModuleProps) {
   const { session } = useHome()
   const online = useOnline()
   const [kind, setKind] = useState<PeriodKind>('month')
+  /** A day in the period shown (kept when switching Uge/Måned/År); null = today, so it follows the date. */
+  const [anchor, setAnchor] = useState<string | null>(null)
+  /** The category row (or "Ikke fordelt") whose purchases are open in a sheet. */
+  const [openCat, setOpenCat] = useState<SummaryCategory | 'unassigned' | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -82,13 +107,28 @@ export function SpendingPage({ householdId }: ModuleProps) {
     void p.then((err) => err && setSheetWarning((w) => (w && !w.includes(err) ? `${w} ${err}` : err)))
 
   const today = new Date()
-  const range = periodRange(kind, today)
+  const at = anchor ? new Date(`${anchor}T12:00:00`) : today
+  const range = periodRange(kind, at)
+  const current = isNow(range, today)
+  const name = periodName(kind, range, today)
+  const inPeriod = current ? THIS[kind] : `i ${name.name}`
   const shown = useMemo(() => filterByCard(s.receipts, cardFilter), [s.receipts, cardFilter])
   const summary = useMemo(() => summarise(shown, s.categories, range), [shown, s.categories, range.start, range.end]) // eslint-disable-line react-hooks/exhaustive-deps
-  const previous = previousToDate(kind, today)
+  // The first receipt (any card): there is nothing to step back to before it.
+  const earliest = useMemo(
+    () => s.receipts.reduce<string | null>((min, r) => (!min || r.bought_on < min ? r.bought_on : min), null),
+    [s.receipts],
+  )
+  const step = (n: number) => {
+    const next = shiftPeriod(kind, at, n)
+    setAnchor(isNow(periodRange(kind, next), today) ? null : isoDay(next))
+  }
+  // This period so far against as far into the last one; a period that is over against the whole one before.
+  const previous = current ? previousToDate(kind, today) : previousRange(kind, range)
   // Only when that stretch is fully loaded (offline, the phone keeps 400 days: last year may be cut).
   const before = !s.historyFrom || previous.start >= s.historyFrom ? totalIn(shown, previous) : 0
   const diff = summary.total_ore - before
+  const compared = current ? `samme tid ${SAME_TIME[kind]}` : periodName(kind, previous, today).name
   const biggest = Math.max(1, ...summary.categories.map((c) => c.ore), summary.unassigned_ore)
   const todayKey = isoDay(today) // a new day recomputes the insights
   // Insights (docs/archive/HOMIE-PLAN.md phase 8): each appears only once there is enough data for it.
@@ -98,9 +138,8 @@ export function SpendingPage({ householdId }: ModuleProps) {
     return {
       pace: monthPace(shown, now),
       trend: kind === 'year' ? monthBars(shown, now) : weekBars(shown, now),
-      deltas: kind === 'year' ? null : categoryDeltas(shown, s.categories, r, now),
-      // A store needs a few trips to say anything: the last three months, or the whole year in År.
-      stores: storeBaskets(shown, kind === 'year' ? r : storeWindow(now)),
+      deltas: kind === 'year' || !isNow(r, now) ? null : categoryDeltas(shown, s.categories, r, now),
+      stores: storeTotals(shown, r),
       days: weekdays(shown, now),
       learning: readiness(shown, now),
     }
@@ -126,7 +165,6 @@ export function SpendingPage({ householdId }: ModuleProps) {
     else setNotice(result.error)
   }
 
-  const storesPeriod = kind === 'year' ? `i ${today.getFullYear()}` : 'de sidste tre måneder'
   const open = s.receipts.find((r) => r.id === openId) ?? null
 
   const addFiles = async (files: FileList | null) => {
@@ -192,6 +230,19 @@ export function SpendingPage({ householdId }: ModuleProps) {
     <>
       <main className="spending-page">
         <Segmented label="Periode" options={PERIODS} value={kind} onChange={setKind} />
+        {s.receipts.length > 0 && (
+          <PeriodNav
+            title={name.title}
+            sub={name.sub}
+            prevLabel={STEP[kind][0]}
+            nextLabel={STEP[kind][1]}
+            onPrev={() => step(-1)}
+            onNext={() => step(1)}
+            onReset={current ? undefined : () => setAnchor(null)}
+            canPrev={earliest !== null && range.start > earliest}
+            canNext={!current}
+          />
+        )}
         {s.cards.length > 0 && (
           <div className="spending-filter">
             <Dropdown
@@ -217,17 +268,13 @@ export function SpendingPage({ householdId }: ModuleProps) {
               <p className="spending-total__amount">{formatKr(summary.total_ore, true)}</p>
               <p className="muted small">
                 {before > 0
-                  ? `${formatKr(Math.abs(diff), true)} ${diff >= 0 ? 'mere' : 'mindre'} end samme tid ${SAME_TIME[kind]}`
-                  : kind === 'week'
-                    ? 'Denne uge'
-                    : kind === 'year'
-                      ? String(today.getFullYear())
-                      : today.toLocaleDateString('da-DK', { month: 'long' })}
+                  ? `${formatKr(Math.abs(diff), true)} ${diff >= 0 ? 'mere' : 'mindre'} end ${compared}`
+                  : `${summary.receipts.length} ${summary.receipts.length === 1 ? 'kvittering' : 'kvitteringer'}`}
               </p>
-              {kind === 'month' && <PaceLine pace={insights.pace} />}
+              {kind === 'month' && current && <PaceLine pace={insights.pace} />}
             </section>
 
-            {insights.learning.steps.some((x) => !x.ready) && (
+            {current && insights.learning.steps.some((x) => !x.ready) && (
               <LearningCard weeks={insights.learning.weeks} receipts={shown.length} steps={insights.learning.steps} />
             )}
 
@@ -246,30 +293,45 @@ export function SpendingPage({ householdId }: ModuleProps) {
                   {summary.categories.map((c) => {
                     const delta = insights.deltas?.deltas.get(c.key)
                     return (
-                      <li key={c.key} className="spending-bar">
-                        <span className="spending-bar__name">{c.name}</span>
-                        <span className="spending-bar__value">
-                          {delta !== undefined && (
-                            <span className="muted small" aria-label={`${Math.abs(delta)} % ${delta > 0 ? 'mere' : 'mindre'} end normalt`}>
-                              {delta > 0 ? '+' : '−'}
-                              {Math.abs(delta)} %
+                      <li key={c.key}>
+                        <button type="button" className="spending-bar" onClick={() => setOpenCat(c)}>
+                          <span className="spending-bar__name">{c.name}</span>
+                          <span className="spending-bar__value">
+                            {delta !== undefined && (
+                              <span
+                                className="muted small"
+                                aria-label={`${Math.abs(delta)} % ${delta > 0 ? 'mere' : 'mindre'} end normalt`}
+                              >
+                                {delta > 0 ? '+' : '−'}
+                                {Math.abs(delta)} %
+                              </span>
+                            )}
+                            <span className="spending-amount">{formatKr(c.ore, true)}</span>
+                            <span className="spending-chevron">
+                              <Icon name="chevron-right" size={16} strokeWidth={2} />
                             </span>
-                          )}
-                          <span className="spending-amount">{formatKr(c.ore, true)}</span>
-                        </span>
-                        <span className="spending-bar__meter">
-                          <Meter value={c.ore / biggest} label={c.name} />
-                        </span>
+                          </span>
+                          <span className="spending-bar__meter">
+                            <Meter value={c.ore / biggest} label={c.name} />
+                          </span>
+                        </button>
                       </li>
                     )
                   })}
                   {summary.unassigned_ore > 0 && (
-                    <li className="spending-bar is-muted">
-                      <span className="spending-bar__name">Ikke fordelt</span>
-                      <span className="spending-amount">{formatKr(summary.unassigned_ore, true)}</span>
-                      <span className="spending-bar__meter">
-                        <Meter value={summary.unassigned_ore / biggest} label="Ikke fordelt" />
-                      </span>
+                    <li>
+                      <button type="button" className="spending-bar is-muted" onClick={() => setOpenCat('unassigned')}>
+                        <span className="spending-bar__name">Ikke fordelt</span>
+                        <span className="spending-bar__value">
+                          <span className="spending-amount">{formatKr(summary.unassigned_ore, true)}</span>
+                          <span className="spending-chevron">
+                            <Icon name="chevron-right" size={16} strokeWidth={2} />
+                          </span>
+                        </span>
+                        <span className="spending-bar__meter">
+                          <Meter value={summary.unassigned_ore / biggest} label="Ikke fordelt" />
+                        </span>
+                      </button>
                     </li>
                   )}
                 </ul>
@@ -282,17 +344,17 @@ export function SpendingPage({ householdId }: ModuleProps) {
               </section>
             )}
 
-            {insights.stores.length > 0 && <StoresCard stores={insights.stores} period={storesPeriod} />}
+            {insights.stores.length > 0 && <StoresCard stores={insights.stores} period={inPeriod} />}
 
-            {insights.days && <WeekdaysCard days={insights.days} />}
+            {current && insights.days && <WeekdaysCard days={insights.days} />}
 
-            {itemInsights.due.length > 0 && (
+            {current && itemInsights.due.length > 0 && (
               <RhythmCard due={itemInsights.due} onList={onList} busy={adding} onAdd={(d) => void addDue(d)} />
             )}
 
-            {itemInsights.changes.length > 0 && <PriceWatchCard changes={itemInsights.changes} />}
+            {current && itemInsights.changes.length > 0 && <PriceWatchCard changes={itemInsights.changes} />}
 
-            {itemInsights.cheap.items.length > 0 && <CheapestCard cheap={itemInsights.cheap} />}
+            {current && itemInsights.cheap.items.length > 0 && <CheapestCard cheap={itemInsights.cheap} />}
 
             {summary.topItems.length > 0 && (
               <section className="spending-section">
@@ -417,6 +479,23 @@ export function SpendingPage({ householdId }: ModuleProps) {
           onRead={() => void read()}
           onClose={closeCapture}
         />
+      )}
+
+      {openCat === 'unassigned' ? (
+        <UnassignedSheet receipts={unassigned(shown, range)} period={inPeriod} onOpen={openReceipt} onClose={() => setOpenCat(null)} />
+      ) : (
+        openCat && (
+          <CategorySheet
+            title={openCat.name}
+            period={inPeriod}
+            // The row as it is now (moving an item can change what "Andet" holds), or as it was when opened.
+            groups={categoryItems(shown, s.categories, range, (summary.categories.find((c) => c.key === openCat.key) ?? openCat).ids)}
+            categories={s.categories}
+            onOpen={openReceipt}
+            onMove={s.moveLines}
+            onClose={() => setOpenCat(null)}
+          />
+        )
       )}
 
       {archiveOpen && <ArchiveSheet receipts={shown} onOpen={openReceipt} onClose={() => setArchiveOpen(false)} />}
