@@ -69,7 +69,7 @@ function Stats({ stats }: { stats: AppStats }) {
   const grown = growth(stats.days, stats.today, stats.db_bytes, LIMITS.dbBytes)
   return (
     <div className="app-stats">
-      <Card title="Gratis grænser" hint="Gul over 70 %: så er det tid til at rydde op eller skifte plan.">
+      <Card title="Gratis grænser" hint="Over 70 % skifter bjælken farve: så er det tid til at rydde op eller skifte plan.">
         <Limit label="Database" used={stats.db_bytes} limit={LIMITS.dbBytes} extra={grown ? growthText(grown) : undefined} />
         <Limit
           label="Billeder"
@@ -80,7 +80,9 @@ function Stats({ stats }: { stats: AppStats }) {
         <p className="small">
           <b>{count(receiptsToday)}</b> {receiptsToday === 1 ? 'kvittering scannet' : 'kvitteringer scannet'} i dag
         </p>
-        <p className="muted tiny">Hver scanning bruger Workers AI (10.000 neuroner om dagen, nulstilles kl. 1 om natten).</p>
+        <p className="muted tiny">
+          Hver scanning bruger Workers AI (10.000 neuroner om dagen, nulstilles kl. 1 om natten, kl. 2 om sommeren).
+        </p>
       </Card>
 
       <Card title="Se i dashboardet" hint="Egress og Worker-forbrug kræver en hemmelig nøgle, så de vises kun dér." flush>

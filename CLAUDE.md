@@ -97,7 +97,7 @@ doesn't show.
   `/auth/v1/user`. Recipe links: `safeUrl` (public http(s) only; no IPs/localhost/ports/credentials; every redirect
   re-checked, ≤ 3), 8 s / 3 MB, no cookies.
 - **Accepted advisor findings** (don't "fix"): `public.ping()` is anon-callable security definer (keep-alive);
-  leaked-password protection is off (Pro plan only); `private.heartbeat` / `private.offer_fetch` / `private.allowed_emails` have RLS
+  leaked-password protection is off (Pro plan only); `private.heartbeat` / `private.offer_fetch` / `private.allowed_emails` / `private.usage_daily` have RLS
   without policies (owner-only on purpose).
 
 ## Data invariants (non-obvious; schema in migrations)
@@ -119,6 +119,13 @@ doesn't show.
   like `economy_accounts.owner_id`). Open tasks sort by deadline (nearest first), then newest; the row shows the days
   left (`dueText`, tested). No repeats yet. Offline queue in `useTodo.ts` (ids made on the phone; a resent insert's
   `23505` counts as saved; updates as `update`, only the changed fields).
+- **Drift og brug (0032):** Settings → Drift og brug, app owners only (`public.app_stats()` → `private.app_stats()`,
+  checks `private.is_app_owner()`). Anonymous by construction: `private.usage_daily (day, metric, n)` has no household
+  or person, only counts (statement-level insert triggers on shopping_items, spending_receipts, meals_dishes,
+  todo_items, economy_items; a failed count never blocks the change) and a daily snapshot (pg_cron job `usage-snapshot`,
+  21:50 UTC, in the database: not one of Cloudflare's Cron Triggers). Never add a split by family or person, names,
+  items or amounts (owner, 7 Dec). Egress, Worker requests and Workers AI need secret keys: the sheet links to the
+  dashboards instead.
 - Amounts in øre. A receipt's total wins over its lines. `spending_receipts.card_id` → `payment_cards` via composite FK
   `(card_id, household_id)`, `on delete set null (card_id)`.
 - Meals change only through RPCs `meals_save_dish` (old 4-arg version kept for older phones) and `meals_apply` (one
