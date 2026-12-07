@@ -4,7 +4,8 @@
 -- approved totals knowing this).
 --
 --  1. private.usage_daily: one number per day and metric. No household_id, no user_id, so it holds no family or
---     person and survives a deleted family. Counts are of actions: an undo or an untick-and-tick counts again. RLS on, no policies, no grants: only the functions below touch it.
+--     person and survives a deleted family. Counts are of actions: an undo or an untick-and-tick counts again.
+--     RLS on, no policies, no grants: only the functions below touch it.
 --       counters (added to as things happen, kept forever, a few KB a year):
 --         items       rows added to a shopping list (bought rows are deleted, so they can only be counted as they come)
 --         receipts    receipts saved (every one is a scan, so this also tracks Workers AI use)
