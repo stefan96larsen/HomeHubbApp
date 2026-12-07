@@ -10,6 +10,9 @@ export const WARN_AT = 0.7
 /** No keep-alive ping for this long: something is wrong (the Worker pings daily, GitHub every 2nd day). */
 export const PING_LATE_HOURS = 50
 
+/** Bars in a chart: 7 fit the sheet at full tap width (44 px), so the newest (picked) bar is always in view. */
+export const CHART_BARS = 7
+
 export type Counter = 'items' | 'receipts' | 'dishes' | 'recipes' | 'todos' | 'todos_done' | 'economy'
 
 export interface AppStats {
@@ -70,7 +73,7 @@ export const count = (n: number | undefined) => (n ?? 0).toLocaleString('da-DK')
  * counting began). A missing day in between (the project paused) is 0. `todayValue` replaces today's snapshot
  * (taken late in the day) with the live number.
  */
-export function dayBars(days: AppStats['days'], pick: 'active' | 'db_bytes', today: string, todayValue: number, n = 30): StatBar[] {
+export function dayBars(days: AppStats['days'], pick: 'active' | 'db_bytes', today: string, todayValue: number, n = CHART_BARS): StatBar[] {
   const byDay = new Map(days.map((d) => [d.day, d[pick]]))
   byDay.set(today, todayValue)
   const end = parseDay(today)
@@ -85,8 +88,38 @@ export function dayBars(days: AppStats['days'], pick: 'active' | 'db_bytes', tod
   return out
 }
 
+/**
+ * How fast the database grows: from the oldest snapshot within `days` to now, and how many years the rest of the
+ * limit lasts at that pace (null when it doesn't grow, or there is less than a week to go on).
+ */
+export function growth(
+  snapshots: AppStats['days'],
+  today: string,
+  nowBytes: number,
+  limit: number,
+): { bytes: number; days: number; years: number | null } | null {
+  const first = snapshots.filter((d) => d.db_bytes !== null && d.day < today).sort((a, b) => (a.day < b.day ? -1 : 1))[0]
+  if (!first || first.db_bytes === null) return null
+  const days = Math.round((parseDay(today).getTime() - parseDay(first.day).getTime()) / 86_400_000)
+  const bytes = nowBytes - first.db_bytes
+  const perDay = bytes / days
+  const years = days >= 7 && perDay > 0 ? Math.max(0, limit - nowBytes) / perDay / 365 : null
+  return { bytes, days, years }
+}
+
+/** "Vokset 1,2 MB på 20 dage. I det tempo er der plads i ca. 3 år." */
+export function growthText(g: NonNullable<ReturnType<typeof growth>>): string {
+  const what = g.bytes >= 0 ? `Vokset ${formatBytes(g.bytes)}` : `Skrumpet ${formatBytes(-g.bytes)}`
+  const period = g.days === 1 ? 'på 1 dag' : `på ${g.days} dage`
+  if (g.years === null) return `${what} ${period}.`
+  const months = Math.max(1, Math.round(g.years * 12))
+  const left =
+    g.years >= 10 ? 'over 10 år' : g.years >= 1 ? `ca. ${Math.round(g.years)} år` : months === 1 ? 'ca. 1 måned' : `ca. ${months} måneder`
+  return `${what} ${period}. I det tempo er der plads i ${left}.`
+}
+
 /** Receipts per month for the last `n` months up to today's month, from the first month with any. */
-export function monthBars(months: AppStats['months'], today: string, n = 12): StatBar[] {
+export function monthBars(months: AppStats['months'], today: string, n = CHART_BARS): StatBar[] {
   const byMonth = new Map(months.map((m) => [m.month, m.receipts]))
   const [y, m] = today.split('-').map(Number)
   const out: StatBar[] = []

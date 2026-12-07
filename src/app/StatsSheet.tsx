@@ -9,6 +9,8 @@ import {
   dayText,
   formatBytes,
   formatShare,
+  growth,
+  growthText,
   monthBars,
   pingText,
   type AppStats,
@@ -64,10 +66,11 @@ function Stats({ stats }: { stats: AppStats }) {
   const ping = pingText(stats.keepalive_at, new Date())
   const receiptsToday = stats.today_counts.receipts ?? 0
   const recipes = stats.totals.recipes ?? 0
+  const grown = growth(stats.days, stats.today, stats.db_bytes, LIMITS.dbBytes)
   return (
     <div className="app-stats">
       <Card title="Gratis grænser" hint="Gul over 70 %: så er det tid til at rydde op eller skifte plan.">
-        <Limit label="Database" used={stats.db_bytes} limit={LIMITS.dbBytes} />
+        <Limit label="Database" used={stats.db_bytes} limit={LIMITS.dbBytes} extra={grown ? growthText(grown) : undefined} />
         <Limit
           label="Billeder"
           used={stats.storage_bytes}
@@ -112,15 +115,7 @@ function Stats({ stats }: { stats: AppStats }) {
           bars={dayBars(stats.days, 'active', stats.today, stats.active_day)}
           format={(v) => (v === 1 ? '1 person' : `${count(v)} personer`)}
           empty="Tallene samles én gang i døgnet, så grafen vokser fra i dag."
-        />
-      </Card>
-
-      <Card title="Database pr. dag">
-        <Chart
-          label="Databasens størrelse pr. dag"
-          bars={dayBars(stats.days, 'db_bytes', stats.today, stats.db_bytes)}
-          format={formatBytes}
-          empty="Tallene samles én gang i døgnet, så grafen vokser fra i dag."
+          axis="all"
         />
       </Card>
 
@@ -143,6 +138,7 @@ function Stats({ stats }: { stats: AppStats }) {
           bars={monthBars(stats.months, stats.today)}
           format={(v) => (v === 1 ? '1 kvittering' : `${count(v)} kvitteringer`)}
           empty="Ingen kvitteringer endnu."
+          axis="all"
         />
       </Card>
 
@@ -186,7 +182,19 @@ function Figure({ value, label }: { value: number; label: string }) {
 }
 
 /** A Bars chart with the picked (or last) bar spelled out above it. */
-function Chart({ label, bars, format, empty }: { label: string; bars: StatBar[]; format: (v: number) => string; empty: string }) {
+function Chart({
+  label,
+  bars,
+  format,
+  empty,
+  axis,
+}: {
+  label: string
+  bars: StatBar[]
+  format: (v: number) => string
+  empty: string
+  axis?: 'ends' | 'all'
+}) {
   const [picked, setPicked] = useState<string | null>(null)
   if (bars.length < 2) return <p className="muted small">{empty}</p>
   const selected = bars.find((b) => b.key === picked) ?? bars[bars.length - 1]
@@ -195,7 +203,7 @@ function Chart({ label, bars, format, empty }: { label: string; bars: StatBar[];
       <p className="app-stats__info small" aria-live="polite">
         {selected.label}: {format(selected.value)}
       </p>
-      <Bars label={label} bars={bars} selected={selected.key} onSelect={setPicked} format={format} />
+      <Bars label={label} bars={bars} selected={selected.key} onSelect={setPicked} format={format} axis={axis} />
     </>
   )
 }

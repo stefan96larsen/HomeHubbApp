@@ -255,7 +255,7 @@ async function serve(outDir) {
 }
 
 // ---------------------------------------------------------------- shooting
-async function shoot(browser, appUrl, outDir) {
+async function shoot(browser, appUrl, outDir, { base = false } = {}) {
   rmSync(outDir, { recursive: true, force: true }) // pictures from an earlier run must never be compared
   mkdirSync(outDir, { recursive: true })
   for (const shot of SHOTS) {
@@ -307,7 +307,19 @@ async function shoot(browser, appUrl, outDir) {
     page.on('pageerror', (e) => errors.push(e.message))
     await page.goto(appUrl, { waitUntil: shot.mode === 'loading' ? 'load' : 'networkidle' })
     // tap: a button's exact name, or several in turn (a RegExp matches the start of a longer name).
-    for (const name of [shot.tap ?? []].flat()) await page.getByRole('button', { name, exact: true }).first().click()
+    // The base may not have a screen this checkout adds: it is then left out there (compare lists it as new).
+    try {
+      for (const name of [shot.tap ?? []].flat())
+        await page
+          .getByRole('button', { name, exact: true })
+          .first()
+          .click(base ? { timeout: 5000 } : undefined)
+    } catch (e) {
+      if (!base) throw e
+      console.warn(`  ! ${shot.file}: not on the base`)
+      await context.close()
+      continue
+    }
     if (shot.mode === 'offline') await context.setOffline(true)
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(SETTLE_MS[shot.mode])
@@ -420,7 +432,7 @@ try {
       build(worktree, baseBuild)
       const base = await serve(baseBuild)
       try {
-        await shoot(browser, base.url, join(OUT, 'base'))
+        await shoot(browser, base.url, join(OUT, 'base'), { base: true })
       } finally {
         await base.close()
       }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dayBars, formatBytes, formatShare, monthBars, parseStats, pingText } from './stats'
+import { isoDay } from '../core/dates'
+import { dayBars, formatBytes, formatShare, growth, growthText, monthBars, parseStats, pingText } from './stats'
 
 describe('formatBytes', () => {
   it('uses powers of 1024 and Danish decimals', () => {
@@ -42,8 +43,9 @@ describe('dayBars', () => {
 
   it('shows only today before any snapshot, and no more than n days', () => {
     expect(dayBars([], 'db_bytes', '2026-12-07', 99).map((b) => b.value)).toEqual([99])
-    const many = Array.from({ length: 40 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, '0')}`, active: 1, db_bytes: 1 }))
+    const many = Array.from({ length: 40 }, (_, i) => ({ day: isoDay(new Date(2026, 9, 29 + i, 12)), active: 1, db_bytes: 1 }))
     expect(dayBars(many, 'active', '2026-12-07', 1, 30)).toHaveLength(30)
+    expect(dayBars(many, 'active', '2026-12-07', 1)).toHaveLength(7)
   })
 })
 
@@ -67,6 +69,29 @@ describe('monthBars', () => {
 
   it('is empty with no receipts at all', () => {
     expect(monthBars([], '2026-12-07')).toEqual([])
+  })
+})
+
+describe('growth', () => {
+  const MB = 1024 ** 2
+  const snap = (day: string, mb: number) => ({ day, active: 1, db_bytes: mb * MB })
+  it('measures from the oldest snapshot before today and says how long the rest lasts', () => {
+    const g = growth([snap('2026-12-07', 99), snap('2026-11-27', 10), snap('2026-12-01', 11)], '2026-12-07', 20 * MB, 500 * MB)
+    expect(g).toMatchObject({ bytes: 10 * MB, days: 10 })
+    // 1 MB a day, 480 MB left: 480 days ≈ 1,3 years.
+    expect(g?.years).toBeCloseTo(480 / 365)
+    expect(growthText(g!)).toBe('Vokset 10 MB på 10 dage. I det tempo er der plads i ca. 1 år.')
+  })
+
+  it('makes no forecast from under a week or when nothing grows', () => {
+    expect(growth([], '2026-12-07', MB, 500 * MB)).toBeNull()
+    const short = growth([snap('2026-12-05', 10)], '2026-12-07', 11 * MB, 500 * MB)
+    expect(short?.years).toBeNull()
+    expect(growthText(short!)).toBe('Vokset 1 MB på 2 dage.')
+    const shrunk = growth([snap('2026-11-27', 12)], '2026-12-07', 11 * MB, 500 * MB)
+    expect(growthText(shrunk!)).toBe('Skrumpet 1 MB på 10 dage.')
+    const fast = growth([snap('2026-11-27', 10)], '2026-12-07', 490 * MB, 500 * MB)
+    expect(growthText(fast!)).toBe('Vokset 480 MB på 10 dage. I det tempo er der plads i ca. 1 måned.')
   })
 })
 
