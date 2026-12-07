@@ -15,7 +15,8 @@ src/
     shopping/  one folder per feature
   test/        test support only (fakeSupabase: a fake client for hook tests); only *.test.ts may import it [CI]
   main.tsx     entry point
-supabase/migrations/   numbered SQL migrations (never edit an applied one; add a new file)
+supabase/migrations/   numbered SQL migrations (never edit an applied one; add a new file) [CI]
+supabase/tests/        pgTAP database tests, the two test families (_seed.sql), schema fingerprint [CI]
 docs/          this file and the UI guide
 scripts/       guardrails and the module scaffold
 ```
@@ -84,7 +85,11 @@ alter publication supabase_realtime add table public.<module>_things;
 - Tables are named `<module>_…` so it's obvious who owns them.
 - `security definer` functions live in the `private` schema (not exposed) and `set search_path = ''`.
 - Nothing is granted to `anon` except `public.ping()` (keep-alive).
+- Give the table rows for both test families in `supabase/tests/_seed.sql`: `households.test.sql` then tries to
+  read, add and move rows across families and evaluates every policy against the other family's rows, and
+  `catalog.test.sql` checks RLS, grants and functions, with no test to write. A rule beyond the template (admins
+  only, own rows, an RPC) gets its own `*.test.sql`.
 
 ## Quality gates
 
-`npm run check` = Prettier · ESLint · TypeScript · Vitest · DB guardrails · architecture guardrails · build. CI runs the same plus `npm audit` and gitleaks, and Claude reviews each pull request against `CLAUDE.md` → _Review guidelines_.
+`npm run check` = Prettier · ESLint · TypeScript · Vitest · DB guardrails · architecture guardrails · build. CI runs the same plus `npm audit` and gitleaks, and `npm run db:test` (every migration on a fresh Supabase database, then the pgTAP tests), and Claude reviews each pull request against `CLAUDE.md` → _Review guidelines_.
