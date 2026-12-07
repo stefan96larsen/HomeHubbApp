@@ -1,9 +1,10 @@
 -- Drift og brug (owner, 7 Dec 2026): the app owner sees how Homie is used and how much of the free tier is left,
--- across every family, anonymously: counts and sizes only. Never names, items, stores, amounts, or a split by family
--- or person.
+-- across every family: counts and sizes only. Never names, items, stores, amounts, or a split by family or person.
+-- Caveat: with only a few families, the owner can subtract their own family's activity from a total (the owner
+-- approved totals knowing this).
 --
---  1. private.usage_daily: one number per day and metric. No household_id, no user_id, so it is anonymous by
---     construction and survives a deleted family. RLS on, no policies, no grants: only the functions below touch it.
+--  1. private.usage_daily: one number per day and metric. No household_id, no user_id, so it holds no family or
+--     person and survives a deleted family. Counts are of actions: an undo or an untick-and-tick counts again. RLS on, no policies, no grants: only the functions below touch it.
 --       counters (added to as things happen, kept forever, a few KB a year):
 --         items       rows added to a shopping list (bought rows are deleted, so they can only be counted as they come)
 --         receipts    receipts saved (every one is a scan, so this also tracks Workers AI use)
@@ -240,7 +241,7 @@ begin
     'months', (
       select coalesce(jsonb_agg(jsonb_build_object('month', m.month, 'receipts', m.n) order by m.month), '[]')
       from (
-        select to_char(u.day, 'YYYY-MM') month, sum(u.n) n from private.usage_daily u
+        select to_char(u.day, 'YYYY-MM') as month, sum(u.n) as n from private.usage_daily u
         where u.metric = 'receipts' and u.day >= (date_trunc('month', today) - interval '11 months')::date
         group by 1
       ) m

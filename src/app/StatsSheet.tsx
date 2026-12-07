@@ -121,7 +121,11 @@ function Stats({ stats }: { stats: AppStats }) {
         />
       </Card>
 
-      <Card title="Gennem tiden" hint="Alle familier lagt sammen. Kun antal, aldrig hvad det er." flush>
+      <Card
+        title="Gennem tiden"
+        hint="Alle familier lagt sammen. Kun antal, aldrig hvad det er. Fortrudte og gentagne handlinger tæller med."
+        flush
+      >
         <NavRow icon="receipt" label="Kvitteringer scannet" value={count(stats.totals.receipts)} />
         <NavRow
           icon="basket"
@@ -151,7 +155,8 @@ function Stats({ stats }: { stats: AppStats }) {
       </Card>
 
       <p className="muted tiny">
-        Homie viser kun antal og størrelser på tværs af alle familier: aldrig navne, varer, butikker, beløb eller hvem der gjorde hvad.
+        Homie viser kun antal og størrelser for alle familier lagt sammen: aldrig navne, varer, butikker, beløb eller hvem der gjorde hvad.
+        Med få familier kan du dog regne jeres egen andel fra.
       </p>
     </div>
   )
