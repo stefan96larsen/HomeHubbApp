@@ -34,9 +34,10 @@ doesn't show.
   `execute_sql`: `begin; <migration>; rollback;` (catches what only real data breaks, e.g. a new constraint);
   (3) `apply_migration`; (4) `get_advisors` (security + performance), fix new findings; (5) the repo must match the
   database: run `supabase/tests/fingerprint.sql` with `execute_sql` and compare with `npm run db:test -- --fingerprint`
-  (same rows = no drift; production matched the repo exactly on 7 Dec, after 0032), and
+  (same rows = no drift in what it covers; production matched the repo exactly on 7 Dec, after 0032), and
   pull anything applied outside the repo. A migration that drops/truncates/deletes/retypes needs a
-  `-- destructive-ok: <why; owner approved, date>` line, and a `pg_dump` first (no backups on Free).
+  `-- destructive-ok: <why; owner approved, date>` line, and a `pg_dump` first (no backups on Free). Pull request
+  CI doesn't re-run when main moves: if main gained a migration since the last run, merge main in first.
 - **Edge Functions:** source in `supabase/functions/<name>/`, deployed with Supabase MCP `deploy_edge_function`. There
   is no `supabase/config.toml`: `admin-users` must be deployed with **`verify_jwt: false`** (it checks the token itself).
   `fetch-offers` is still deployed as a retired stub (no source in the repo).

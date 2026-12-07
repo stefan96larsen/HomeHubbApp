@@ -1,6 +1,6 @@
 -- The functions the app calls (RPCs), receipt photos, anon and app owners.
 begin;
-select plan(10);
+select plan(12);
 
 select throws_ok(
   tests.sql_as('a_admin', format($$select public.meals_apply(%L, '{}'::jsonb)$$, tests.id('hb'))),
@@ -40,8 +40,13 @@ select throws_ok(
 select lives_ok(tests.sql_as('anon', 'select public.ping()'), 'anon calls ping() (keep-alive)');
 select throws_ok(tests.sql_as('anon', 'select 1 from public.members'), '42501', null, 'anon reads no table');
 
--- an app owner sees the owner log, but still not another family's data
+-- an app owner sees the owner log and the usage stats, but still not another family's data
+select throws_ok(
+  tests.sql_as('a_admin', 'select public.app_stats()'), '42501', 'only the app owner can see this',
+  'app_stats() is for app owners only (it runs past RLS)'
+);
 insert into public.app_owners (user_id) values (tests.id('a_admin'));
+select lives_ok(tests.sql_as('a_admin', 'select public.app_stats()'), 'an app owner reads app_stats()');
 select is(tests.count_as('a_admin', 'select 1 from public.owner_log'), 2::bigint, 'an app owner reads the owner log');
 select is(
   tests.count_as('a_admin', format('select 1 from public.shopping_items where household_id = %L', tests.id('hb'))),

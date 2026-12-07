@@ -19,7 +19,8 @@ select is(
     select c.oid::regclass::text from pg_class c
     where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace)
       and c.relkind in ('r', 'p', 'v', 'm')
-      and has_table_privilege('anon', c.oid, 'select, insert, update, delete, truncate, references, trigger')
+      and (has_table_privilege('anon', c.oid, 'select, insert, update, delete, truncate, references, trigger')
+           or has_any_column_privilege('anon', c.oid, 'select, insert, update, references'))
     order by 1
   ),
   '{}'::text[],
@@ -44,7 +45,8 @@ select is(
   array(
     select c.oid::regclass::text from pg_class c
     where c.relnamespace = 'private'::regnamespace and c.relkind in ('r', 'p', 'v', 'm')
-      and has_table_privilege('authenticated', c.oid, 'select, insert, update, delete, truncate')
+      and (has_table_privilege('authenticated', c.oid, 'select, insert, update, delete, truncate')
+           or has_any_column_privilege('authenticated', c.oid, 'select, insert, update, references'))
     order by 1
   ),
   '{}'::text[],

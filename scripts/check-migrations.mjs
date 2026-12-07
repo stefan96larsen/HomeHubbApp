@@ -79,7 +79,9 @@ const strict = process.env.MIGRATIONS_STRICT === '1'
 const listing = git('ls-tree', base, `${MIGRATIONS}/`)
 let newFiles = []
 if (listing === null) {
-  notes.push(`skipped "applied migrations unchanged" and "destructive" (no ${base} here; git fetch origin main)`)
+  // CI must compare (fetch-depth: 2 gives HEAD^1); elsewhere (Cloudflare's build, a fresh clone) it's a note
+  if (strict) errors.push(`can't read the migrations on ${base} (checkout fetch-depth?)`)
+  else notes.push(`skipped "applied migrations unchanged" and "destructive" (no ${base} here; git fetch origin main)`)
 } else {
   const onBase = new Map(
     listing
@@ -116,21 +118,25 @@ if (listing === null) {
   }
 }
 
-// 7. Destructive statements in new migrations (outside function bodies) need a stated reason
+// 7. Destructive statements in new migrations need a stated reason. Function bodies run later (and
+// only touch what their callers pass), so they are skipped; `do $$ … $$` blocks run now, so they count.
+const COL = '("[^"]+"|\\w+)'
 const DESTRUCTIVE = [
   [/\bdrop\s+table\b/, 'drops a table'],
   [/\bdrop\s+column\b/, 'drops a column'],
   // `alter table t drop c` (COLUMN is optional) — but not drop constraint/default/not null/…
-  [/\balter\s+table\b[^;]*\bdrop\s+(?!column\b|constraint\b|default\b|not\s+null\b|expression\b|identity\b)\w/, 'drops a column'],
+  [/\balter\s+table\b[^;]*\bdrop\s+(?!column\b|constraint\b|default\b|not\s+null\b|expression\b|identity\b)\S/, 'drops a column'],
   [/\bdrop\s+schema\b/, 'drops a schema'],
   [/\btruncate\b(?!\s*,|\s+on\b)/, 'truncates a table'],
-  [/(^|;)\s*delete\s+from\b/m, 'deletes rows'],
-  [/\balter\s+column\s+\w+\s+(set\s+data\s+)?type\b/, "changes a column's type"],
+  [/\bdelete\s+from\b/, 'deletes rows'],
+  [new RegExp(`\\balter\\s+table\\b[^;]*\\balter\\s+(column\\s+)?${COL}\\s+(set\\s+data\\s+)?type\\b`), "changes a column's type"],
 ]
 for (const f of newFiles) {
   const { sql } = all.find((m) => m.file === f)
   const topLevel = stripComments(sql)
-    .replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, "''")
+    .replace(/\bas\s+\$(\w*)\$[\s\S]*?\$\1\$/gi, "as ''") // function and procedure bodies
+    .replace(/'(?:[^']|'')*'/g, "''") // string literals (comments, messages)
+    .replace(/\balter\s+publication\b[^;]*/gi, '') // Realtime membership, not data
     .toLowerCase()
   const found = DESTRUCTIVE.filter(([re]) => re.test(topLevel)).map(([, what]) => what)
   if (found.length && !/^--\s*destructive-ok:\s*\S/im.test(sql)) {

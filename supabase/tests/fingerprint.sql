@@ -1,14 +1,17 @@
--- Schema fingerprint of what the migrations own (public, private, receipt-photo policies, cron jobs):
--- one row per kind of object with a count and an md5 over every definition. Run it on production
--- (Supabase MCP execute_sql) and on the test database (`npm run db:test -- --fingerprint`, which
--- also prints the per-object rows) and compare: a different row is drift between the repo and the
--- real database. To find the object, run it on production with the last line swapped for
--- `select * from objs where kind = '<kind>' order by name;`. Read-only; never touches data.
+-- Schema fingerprint of what the migrations own: tables and views (columns, RLS, grants, options,
+-- view SQL), column grants, policies (incl. receipt photos), functions, constraints, indexes,
+-- triggers, cron jobs, schema grants, Realtime tables and storage buckets. One row per kind with a
+-- count and an md5 over every definition. Run it on production (Supabase MCP execute_sql) and on
+-- the test database (`npm run db:test -- --fingerprint`) and compare: a different row is drift
+-- between the repo and the real database. To find the object, run it on both with the last line
+-- swapped for `select * from objs where kind = '<kind>' order by name;`. Read-only.
 with objs as (
   select 'table' kind, n.nspname || '.' || c.relname name,
          md5(string_agg(a.attname || ' ' || format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull
              || ' ' || coalesce(pg_get_expr(d.adbin, d.adrelid), ''), ',' order by a.attname)
-             || c.relrowsecurity::text || coalesce(array_to_string(c.relacl, ','), '')) def
+             || c.relrowsecurity::text || c.relforcerowsecurity::text
+             || coalesce(array_to_string(c.relacl, ','), '') || coalesce(array_to_string(c.reloptions, ','), '')
+             || coalesce(pg_get_viewdef(c.oid), '')) def
   from pg_class c
   join pg_namespace n on n.oid = c.relnamespace
   join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
@@ -53,5 +56,14 @@ with objs as (
     and tgrelid in (select c.oid from pg_class c where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace))
   union all
   select 'cron job', jobname, md5(schedule || command) from cron.job
+  union all
+  select 'schema grants', nspname, md5(coalesce(array_to_string(nspacl, ','), ''))
+  from pg_namespace where nspname in ('public', 'private')
+  union all
+  select 'realtime', schemaname || '.' || tablename, md5(pubname)
+  from pg_publication_tables where pubname = 'supabase_realtime'
+  union all
+  select 'bucket', id, md5(public::text || coalesce(file_size_limit::text, '') || coalesce(array_to_string(allowed_mime_types, ','), ''))
+  from storage.buckets
 )
 select kind, count(*) n, md5(string_agg(name || ':' || def, ',' order by name collate "C")) hash from objs group by kind order by kind;
