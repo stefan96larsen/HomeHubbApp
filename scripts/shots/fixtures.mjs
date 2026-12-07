@@ -282,7 +282,7 @@ const todo_items = [
 export const TABLES = {
   households: [household],
   members,
-  app_owners: [],
+  app_owners: [{ user_id: ME }],
   categories,
   stores,
   shopping_items,
@@ -298,6 +298,40 @@ export const TABLES = {
   economy_items,
   todo_items,
 }
+
+/** Drift og brug (public.app_stats, app owners): made-up numbers across made-up families. */
+const app_stats = {
+  today: day(0),
+  db_bytes: 15_900_000,
+  storage_bytes: 1_200_000,
+  photos: 9,
+  families: 3,
+  people: 7,
+  active_day: 4,
+  active_week: 6,
+  active_month: 7,
+  keepalive_at: ago(660),
+  items_since: day(-20),
+  totals: { items: 412, receipts: 38, dishes: 24, recipes: 9, todos: 31, todos_done: 22, economy: 46 },
+  today_counts: { receipts: 2, items: 14 },
+  days: Array.from({ length: 20 }, (_, i) => ({ day: day(i - 20), active: [3, 4, 5, 4, 6][i % 5], db_bytes: 15_000_000 + i * 40_000 })),
+  months: [
+    { month: '2025-12', receipts: 4 },
+    { month: '2026-01', receipts: 11 },
+    { month: '2026-02', receipts: 15 },
+    { month: '2026-03', receipts: 8 },
+  ],
+  tables: [
+    { name: 'offers', bytes: 475_136 },
+    { name: 'shopping_items', bytes: 155_648 },
+    { name: 'economy_items', bytes: 131_072 },
+    { name: 'spending_lines', bytes: 122_880 },
+    { name: 'economy_accounts', bytes: 114_688 },
+  ],
+}
+
+/** Answers to /rest/v1/rpc/<name> (other RPCs answer null). */
+export const RPCS = { app_stats }
 
 /** The stored login: a fake, unsigned token that only this harness's fake Supabase accepts. */
 export function storedSession() {
