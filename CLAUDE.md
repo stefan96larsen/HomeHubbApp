@@ -174,7 +174,9 @@ doesn't show.
 - [ ] `delete_family` race (PR #29 review): a person added to the family in the same moment can survive as an account
       without a family. Fix (migration, needs approval): `admin_delete_household` locks the household row and returns
       the deleted members' ids, so a concurrent member insert is either included or fails its foreign key.
-- Follow-ups: `setListItems` re-inserts the plan row, so `meals_apply` bumps `use_count` on every list change (picker
+- Follow-ups: `private.usage_bump` should `set lock_timeout = '200ms'` (PR #74 review): `exception when others` doesn't
+  catch a statement timeout, so a transaction holding a day's counter row for > 8 s would make other inserts fail
+  instead of only losing the count (migration, needs approval). `setListItems` re-inserts the plan row, so `meals_apply` bumps `use_count` on every list change (picker
   order drifts); fix with a `plan_update` op (migration, needs approval). "Mest købt" counts receipt lines, not units;
   self-service password change for members; `meals_save_dish` update-only flag so a stale editor can't recreate a dish
   deleted elsewhere; two-step login for everyone, then restrictive RLS that requires `aal2` for people who turned it on

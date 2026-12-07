@@ -108,7 +108,7 @@ function Stats({ stats }: { stats: AppStats }) {
 
       <Card title="Aktive personer">
         <div className="app-stats__trio">
-          <Figure value={stats.active_day} label="i dag" />
+          <Figure value={stats.active_day} label="24 timer" />
           <Figure value={stats.active_week} label="7 dage" />
           <Figure value={stats.active_month} label="30 dage" />
         </div>
@@ -143,7 +143,7 @@ function Stats({ stats }: { stats: AppStats }) {
           label="Kvitteringer pr. måned"
           bars={monthBars(stats.months, stats.today)}
           format={(v) => (v === 1 ? '1 kvittering' : `${count(v)} kvitteringer`)}
-          empty="Ingen kvitteringer endnu."
+          empty={stats.totals.receipts ? 'Grafen kommer, når der er kvitteringer fra to måneder.' : 'Ingen kvitteringer endnu.'}
           axis="all"
         />
       </Card>
