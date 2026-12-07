@@ -34,7 +34,7 @@ doesn't show.
   `execute_sql`: `begin; <migration>; rollback;` (catches what only real data breaks, e.g. a new constraint);
   (3) `apply_migration`; (4) `get_advisors` (security + performance), fix new findings; (5) the repo must match the
   database: run `supabase/tests/fingerprint.sql` with `execute_sql` and compare with `npm run db:test -- --fingerprint`
-  (same rows = no drift; on 7 Dec production matched the repo plus 0032 from its open PR, added with `--extra=`), and
+  (same rows = no drift; production matched the repo exactly on 7 Dec, after 0032), and
   pull anything applied outside the repo. A migration that drops/truncates/deletes/retypes needs a
   `-- destructive-ok: <why; owner approved, date>` line, and a `pg_dump` first (no backups on Free).
 - **Edge Functions:** source in `supabase/functions/<name>/`, deployed with Supabase MCP `deploy_edge_function`. There
