@@ -3,7 +3,7 @@
 // order (each in one transaction, like apply_migration), loads made-up test families and runs
 // the pgTAP files in supabase/tests/*.test.sql in parallel. Nothing touches the real project.
 //
-//   npm run db:test                       everything (about 20 s; CI runs this)
+//   npm run db:test                       everything (about 5 s once the images are pulled; CI runs this)
 //   npm run db:test -- economy            only test files whose name contains "economy"
 //   npm run db:test -- --keep             leave the database running (prints how to connect)
 //   npm run db:test -- --fingerprint      print the schema fingerprint to compare with production
@@ -24,13 +24,11 @@ const TESTS = 'supabase/tests'
 const args = process.argv.slice(2)
 const keep = args.includes('--keep')
 const fingerprint = args.includes('--fingerprint')
-const extra = (
-  args
-    .find((a) => a.startsWith('--extra='))
-    ?.slice(8)
-    .split(',') ?? []
-).filter(Boolean)
-const filter = args.find((a) => !a.startsWith('--'))
+// --extra=a.sql,b.sql or --extra a.sql
+const extraAt = args.findIndex((a) => a === '--extra' || a.startsWith('--extra='))
+const extraValue = extraAt < 0 ? '' : args[extraAt] === '--extra' ? (args[extraAt + 1] ?? '') : args[extraAt].slice(8)
+const extra = extraValue.split(',').filter(Boolean)
+const filter = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--extra')
 const name = `homehubb-dbtest-${process.pid}`
 const started = Date.now()
 const secs = () => ((Date.now() - started) / 1000).toFixed(1) + ' s'
@@ -91,7 +89,7 @@ async function main() {
     '-e', 'GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:postgres@localhost:5432/postgres',
     '-e', 'GOTRUE_SITE_URL=http://localhost',
     '-e', 'API_EXTERNAL_URL=http://localhost',
-    '-e', 'GOTRUE_JWT_SECRET=test-only-not-a-secret-just-32-characters-or-more',
+    '-e', `GOTRUE_JWT_SECRET=${'x'.repeat(40)}`, // test-only, never used to sign anything
     AUTH_IMAGE, 'auth', 'migrate',
   ]) // prettier-ignore
   await psql('supabase_admin', ['-f', '/work/tests/_platform.sql'])
@@ -137,6 +135,7 @@ async function main() {
       }
       if (r.code === 0 && plan && Number(plan) !== passed + failed.length)
         problems.push(`planned ${plan} tests, ran ${passed + failed.length}`)
+      if (r.code === 0 && !plan) problems.push('no plan(): wrap the file in begin; select plan(n); … finish(); rollback;')
       return { f, passed, problems }
     }),
   )
@@ -152,6 +151,11 @@ async function main() {
   if (bad) throw new Error(`${bad} of ${results.length} test files failed`)
   console.log(`✓ ${total} database tests in ${results.length} files passed (${secs()})`)
 }
+
+// Ctrl+C: don't leave the database running
+process.on('SIGINT', () => {
+  spawn('docker', ['rm', '-f', name], { stdio: 'ignore' }).on('close', () => process.exit(130))
+})
 
 let failed = false
 try {

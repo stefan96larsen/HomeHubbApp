@@ -8,7 +8,9 @@
 //  6. a migration already on main (= applied) is never edited, renamed or removed
 //  7. a new migration that drops a table/column/schema, truncates, deletes rows or changes a
 //     column's type says so with a `-- destructive-ok: <why; owner approved, date>` line
-// 5–7 compare with origin/main (CI fetches it; set MIGRATIONS_BASE to compare with another ref).
+// 5–7 compare with origin/main, which may be ahead of a local branch. CI compares a pull request's
+// merge commit with exactly the main it merges into (MIGRATIONS_BASE=HEAD^1) and sets
+// MIGRATIONS_STRICT=1: then every migration on the base must be here, unchanged.
 // The database tests (`npm run db:test`) then apply every migration to a fresh database.
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -73,6 +75,7 @@ const git = (...args) => {
   }
 }
 const base = process.env.MIGRATIONS_BASE || 'origin/main'
+const strict = process.env.MIGRATIONS_STRICT === '1'
 const listing = git('ls-tree', base, `${MIGRATIONS}/`)
 let newFiles = []
 if (listing === null) {
@@ -99,8 +102,9 @@ if (listing === null) {
   const highestOnBase = Math.max(0, ...[...onBase.keys()].map((f) => Number(number(f) ?? 0)))
   for (const [f, hash] of onBase) {
     if (!local.has(f)) {
-      // a branch made before f landed on main simply doesn't have it yet
-      if (Number(number(f) ?? 0) <= highestHere) errors.push(`${f}: applied migration was removed or renamed (add a new one instead)`)
+      // a local branch made before f landed on main simply doesn't have it yet (never so in CI)
+      if (strict || Number(number(f) ?? 0) <= highestHere)
+        errors.push(`${f}: applied migration was removed or renamed (add a new one instead)`)
     } else if (localHash.get(f) !== hash) {
       errors.push(`${f}: applied migration was edited (it is already in the database; add a new one instead)`)
     }
@@ -116,6 +120,8 @@ if (listing === null) {
 const DESTRUCTIVE = [
   [/\bdrop\s+table\b/, 'drops a table'],
   [/\bdrop\s+column\b/, 'drops a column'],
+  // `alter table t drop c` (COLUMN is optional) — but not drop constraint/default/not null/…
+  [/\balter\s+table\b[^;]*\bdrop\s+(?!column\b|constraint\b|default\b|not\s+null\b|expression\b|identity\b)\w/, 'drops a column'],
   [/\bdrop\s+schema\b/, 'drops a schema'],
   [/\btruncate\b(?!\s*,|\s+on\b)/, 'truncates a table'],
   [/(^|;)\s*delete\s+from\b/m, 'deletes rows'],
@@ -123,7 +129,9 @@ const DESTRUCTIVE = [
 ]
 for (const f of newFiles) {
   const { sql } = all.find((m) => m.file === f)
-  const topLevel = stripComments(sql.replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, "''")).toLowerCase()
+  const topLevel = stripComments(sql)
+    .replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, "''")
+    .toLowerCase()
   const found = DESTRUCTIVE.filter(([re]) => re.test(topLevel)).map(([, what]) => what)
   if (found.length && !/^--\s*destructive-ok:\s*\S/im.test(sql)) {
     errors.push(

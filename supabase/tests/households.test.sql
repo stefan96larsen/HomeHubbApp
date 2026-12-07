@@ -1,15 +1,18 @@
--- No family can reach another family's data. Runs over EVERY table with a household_id (found in
--- the catalog), so a new table is checked without writing a test; _seed.sql must give it rows for
--- both families (the second assertion says so). Family A's admin tries to read and add family B's
--- rows and to move A's own rows into B, and every policy is evaluated against B's rows.
+-- No family can reach another family's data. Runs over EVERY table and view with a household_id
+-- (found in the catalog) and public.households itself, so a new one is checked without writing a
+-- test; _seed.sql must give it rows for both families (the second assertion says so). Family A's
+-- admin tries to read and add family B's rows and to move A's own rows into B, and every policy is
+-- evaluated against B's rows.
 begin;
 select plan(8);
 
 create temporary table t_tables on commit drop as
-select c.oid::regclass as tbl, c.relnamespace::regnamespace::text as schema
+select c.oid::regclass as tbl, c.relnamespace::regnamespace::text as schema,
+       a.attname::text as col, c.relkind in ('v', 'm') as is_view
 from pg_class c
-join pg_attribute a on a.attrelid = c.oid and a.attname = 'household_id' and not a.attisdropped
-where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind in ('r', 'p');
+join pg_attribute a on a.attrelid = c.oid and not a.attisdropped
+  and (a.attname = 'household_id' or (c.oid = 'public.households'::regclass and a.attname = 'id'))
+where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind in ('r', 'p', 'v', 'm');
 grant select on t_tables to authenticated;
 
 create temporary table t_result (tbl regclass, check_name text, outcome text) on commit drop;
@@ -27,18 +30,18 @@ declare
 begin
   for t in select * from t_tables loop
     -- seeded for both families (as the table owner, past RLS)
-    execute format('select count(*) from %s where household_id = $1', t.tbl) into n using hb;
+    execute format('select count(*) from %s where %I = $1', t.tbl, t.col) into n using hb;
     if n = 0 then insert into t_result values (t.tbl, 'seed', 'no rows for family B in _seed.sql'); end if;
-    execute format('select count(*) from %s where household_id = $1', t.tbl) into n using ha;
+    execute format('select count(*) from %s where %I = $1', t.tbl, t.col) into n using ha;
     if n = 0 then insert into t_result values (t.tbl, 'seed', 'no rows for family A in _seed.sql'); end if;
 
     -- read family B
     begin
       perform tests.login('a_admin');
-      execute format('select count(*) from %s where household_id = $1', t.tbl) into n using hb;
+      execute format('select count(*) from %s where %I = $1', t.tbl, t.col) into n using hb;
       if n > 0 then insert into t_result values (t.tbl, 'read', n || ' rows of family B visible'); end if;
       -- and its own rows are visible (a policy that hides everything would also hide a broken one)
-      execute format('select count(*) from %s where household_id = $1', t.tbl) into n using ha;
+      execute format('select count(*) from %s where %I = $1', t.tbl, t.col) into n using ha;
       if n = 0 and not exists (select 1 from tests.not_family_readable r where r.tbl = t.tbl) then
         insert into t_result values (t.tbl, 'own', 'family A''s admin sees none of A''s rows');
       end if;
@@ -49,23 +52,29 @@ begin
       end if;
     end;
 
+    continue when t.is_view; -- views: reading is what matters (catalog.test.sql checks security_invoker)
+
     -- move A's own rows to family B
     begin
       perform tests.login('a_admin');
-      execute format('with u as (update %s set household_id = $2 where household_id = $1 returning 1) select count(*) from u', t.tbl) into n using ha, hb;
+      execute format('update %1$s set %2$I = $2 where %2$I = $1', t.tbl, t.col) using ha, hb;
+      get diagnostics n = row_count;
       if n > 0 then insert into t_result values (t.tbl, 'move', n || ' rows moved from A to B'); end if;
       perform tests.logout();
-    exception when others then null; -- refused (RLS, privilege, or a same-family foreign key)
+    exception
+      when insufficient_privilege then null; -- RLS with check, or no update grant
+      when others then
+        insert into t_result values (t.tbl, 'move', 'refused, but not by RLS: ' || sqlstate || ' ' || sqlerrm);
     end;
 
     -- add a row to family B: a copy of one of A's rows, with B's household_id
     select string_agg(quote_ident(a.attname), ', ' order by a.attnum) into cols
     from pg_attribute a
     where a.attrelid = t.tbl and a.attnum > 0 and not a.attisdropped and a.attidentity = '' and a.attgenerated = '';
-    execute format('select to_jsonb(x) from %s x where household_id = $1 limit 1', t.tbl) into sample using ha;
+    execute format('select to_jsonb(x) from %s x where %I = $1 limit 1', t.tbl, t.col) into sample using ha;
     if sample is not null then
-      sample := sample || jsonb_build_object('household_id', hb);
-      if sample ? 'id' and jsonb_typeof(sample -> 'id') = 'string' and (sample ->> 'id') ~ '^[0-9a-f-]{36}$' then
+      sample := sample || jsonb_build_object(t.col, hb);
+      if t.col <> 'id' and sample ? 'id' and jsonb_typeof(sample -> 'id') = 'string' and (sample ->> 'id') ~ '^[0-9a-f-]{36}$' then
         sample := sample || jsonb_build_object('id', gen_random_uuid());
       end if;
       begin
@@ -90,7 +99,7 @@ begin
            format('%I.%I', p.schemaname, p.tablename)::regclass as tbl
     from pg_policies p
     where p.permissive = 'PERMISSIVE'
-      and (format('%I.%I', p.schemaname, p.tablename)::regclass in (select tbl from t_tables)
+      and (format('%I.%I', p.schemaname, p.tablename)::regclass in (select tbl from t_tables where not is_view)
            or (p.schemaname = 'storage' and p.tablename = 'objects'))
   loop
     foreach expr in array array[t.qual, t.with_check] loop
@@ -98,7 +107,8 @@ begin
       if t.tbl = 'storage.objects'::regclass then
         execute format('select count(*) from storage.objects where name like $1 and (%s)', expr) into n using hb || '/%';
       else
-        execute format('select count(*) from %s where household_id = $1 and (%s)', t.tbl, expr) into n using hb;
+        execute format('select count(*) from %s where %I = $1 and (%s)', t.tbl,
+          (select col from t_tables x where x.tbl = t.tbl), expr) into n using hb;
       end if;
       if n > 0 then
         insert into t_result values (t.tbl, 'policy', format('policy "%s" (%s) lets A''s admin reach %s rows of family B', t.policyname, t.cmd, n));
@@ -108,7 +118,7 @@ begin
   perform set_config('request.jwt.claims', '', true);
 end $$;
 
-select ok((select count(*) from t_tables) >= 18, 'found the household tables (' || (select count(*) from t_tables) || ')');
+select ok((select count(*) from t_tables) >= 19, 'found the household tables (' || (select count(*) from t_tables) || ')');
 select is(array(select tbl || ': ' || outcome from t_result where check_name = 'seed' order by 1), '{}', 'every household table has test rows for both families');
 select is(array(select tbl || ': ' || outcome from t_result where check_name = 'read' order by 1), '{}', 'no family reads another family''s rows');
 select is(array(select tbl || ': ' || outcome from t_result where check_name = 'own' order by 1), '{}', 'an admin reads their own family''s rows');

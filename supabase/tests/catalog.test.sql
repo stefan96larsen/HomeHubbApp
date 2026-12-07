@@ -1,7 +1,7 @@
 -- Rules that hold for every table and function, read from the catalog: a new table or function is
 -- covered the moment its migration exists, with no test to write. (CLAUDE.md → Review guidelines 1.)
 begin;
-select plan(8);
+select plan(9);
 
 select is(
   array(
@@ -24,6 +24,20 @@ select is(
   ),
   '{}'::text[],
   'anon has no privilege on any table or view'
+);
+
+-- A view normally runs with its owner's rights, past RLS: `select * from shopping_items` as a view
+-- would show every family's rows. Views must use security_invoker (RLS of the person reading).
+select is(
+  array(
+    select c.oid::regclass::text from pg_class c
+    where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind in ('v', 'm')
+      and has_table_privilege('authenticated', c.oid, 'select')
+      and not coalesce(c.reloptions @> array['security_invoker=true'], false)
+    order by 1
+  ),
+  '{}'::text[],
+  'every view signed-in users can read runs with their rights (security_invoker = true)'
 );
 
 select is(
@@ -63,17 +77,26 @@ select is(
 );
 
 -- A security definer function runs with the owner's rights, past RLS. Adding one that signed-in
--- users can call is a deliberate decision: put it here once it has been reviewed.
+-- users can call is a deliberate decision: add it to the list once it has been reviewed (what it
+-- checks before it reads or writes anything).
 select is(
   array(
     select p.oid::regprocedure::text from pg_proc p
     where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prosecdef
       and has_schema_privilege('authenticated', p.pronamespace, 'usage')
       and has_function_privilege('authenticated', p.oid, 'execute')
+    except
+    select unnest(array[
+      'ping()',                    -- keep-alive, writes only the heartbeat
+      'private.is_member(uuid)',   -- policy helpers: answer for the caller only
+      'private.is_admin(uuid)',
+      'private.is_app_owner()',
+      'private.app_stats()'        -- 0032: raises unless is_app_owner(); counts only
+    ])
     order by 1
   ),
-  array['ping()', 'private.is_admin(uuid)', 'private.is_app_owner()', 'private.is_member(uuid)'],
-  'only the reviewed security definer functions are callable by signed-in users'
+  '{}'::text[],
+  'only reviewed security definer functions are callable by signed-in users'
 );
 
 select is(
