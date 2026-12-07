@@ -1262,6 +1262,9 @@ body:has(.ui-sheet-backdrop) .ui-toast {
   background: var(--text);
 }
 
+.ui-meter--warn .ui-meter__fill {
+  background: var(--warn);
+}
 .ui-meter-wrap {
   position: relative;
   display: block;

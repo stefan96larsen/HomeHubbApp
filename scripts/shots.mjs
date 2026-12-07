@@ -16,7 +16,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { loadEnv } from 'vite'
-import { NOW, TABLES, storedSession } from './shots/fixtures.mjs'
+import { NOW, RPCS, TABLES, storedSession } from './shots/fixtures.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
 /** The VITE_ variables this checkout builds with (.env files included); the base build gets the same ones. */
@@ -71,6 +71,7 @@ const PAGES = [
   { name: 'opgaver', place: place('opgaver', 'todo') },
   { name: 'hjem', place: place('indkoeb', 'shopping'), tap: 'Hjem' },
   { name: 'indstillinger', place: place('indkoeb', 'shopping'), tap: 'Indstillinger' },
+  { name: 'drift', place: place('indkoeb', 'shopping'), tap: ['Indstillinger', 'Drift og brug'] },
 ]
 /** online: loaded and settled. offline: loaded, then the signal drops. loading: nothing cached and the page's own data never arrives. */
 const SCENARIOS = [
@@ -176,6 +177,8 @@ function answer(request, mode) {
   if (path.startsWith('/storage/v1/object/list/')) return mode === 'loading' ? null : json([])
   if (path.startsWith('/rest/v1/rpc/')) {
     if (mode === 'loading') return null
+    const name = path.slice('/rest/v1/rpc/'.length)
+    if (name in RPCS) return json(RPCS[name])
     unknownRequests.add(`${method} ${path}`)
     return json(null)
   }

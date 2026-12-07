@@ -14,6 +14,7 @@ import { MfaSheet } from './MfaSheet'
 import { AREAS } from './modules'
 import { visibleAreas } from './place'
 import { NameSheet } from './NameSheet'
+import { StatsSheet } from './StatsSheet'
 import { useAdmin } from './useAdmin'
 import { useIsOwner } from './useFamilies'
 
@@ -23,7 +24,7 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: 'auto', label: 'Automatisk' },
 ]
 
-type Open = 'name' | 'figure' | 'color' | 'mfa' | 'families' | { person: string } | 'add' | null
+type Open = 'name' | 'figure' | 'color' | 'mfa' | 'families' | 'stats' | { person: string } | 'add' | null
 
 /** Opened from the Home Screen icon (iOS sets `navigator.standalone`; other browsers match the display mode). */
 function isInstalled(): boolean {
@@ -181,6 +182,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
         <Card title="Konto" flush>
           <NavRow icon="lock" label="Totrinsbekræftelse" value={mfaOn ? 'Til' : 'Fra'} onClick={() => setOpen('mfa')} />
           {isOwner && <NavRow icon="people" label="Alle familier" onClick={() => setOpen('families')} />}
+          {isOwner && <NavRow icon="chart" label="Drift og brug" onClick={() => setOpen('stats')} />}
         </Card>
 
         <Button variant="danger" wide onClick={() => void signOut().then(setSignOutError)}>
@@ -199,6 +201,7 @@ export function SettingsPage({ householdId, onBack }: ModuleProps & { onBack: ()
       {open === 'families' && isOwner && me && (
         <FamiliesSheet meId={me.user_id} onOwnChanged={() => void refreshMembers()} onClose={closer('families')} />
       )}
+      {open === 'stats' && isOwner && <StatsSheet onClose={closer('stats')} />}
       {(open === 'add' || person) && isAdmin && me && (
         <AdminSheet
           meId={me.user_id}
