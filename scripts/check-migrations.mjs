@@ -4,11 +4,21 @@
 //  2. no table is granted to `anon` (the only anonymous entry point is ping())
 //  3. every SECURITY DEFINER function pins `search_path`
 //  4. no secret / service-role keys are committed anywhere in src/ or migrations
+//  5. migrations are named NNNN_name.sql with unique numbers, and a new one comes after main's last
+//  6. a migration already on main (= applied) is never edited, renamed or removed
+//  7. a new migration that drops a table/column/schema, truncates, deletes rows or changes a
+//     column's type says so with a `-- destructive-ok: <why; owner approved, date>` line
+// 5–7 compare with origin/main (CI fetches it; set MIGRATIONS_BASE to compare with another ref).
+// The database tests (`npm run db:test`) then apply every migration to a fresh database.
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const MIGRATIONS = 'supabase/migrations'
 const errors = []
+const notes = []
+// Applied before these rules existed (both 0027s are in production under these names).
+const DUPLICATE_NUMBERS_OK = new Set(['0027'])
 
 const files = readdirSync(MIGRATIONS)
   .filter((f) => f.endsWith('.sql'))
@@ -38,6 +48,88 @@ for (const { file, sql } of all) {
     if (/security\s+definer/.test(header) && !/set\s+search_path/.test(header)) {
       errors.push(`${file}: security definer function ${m[1]} does not set search_path`)
     }
+  }
+}
+
+// 5. Names and numbers
+const number = (f) => /^(\d{4})_[a-z0-9_]+\.sql$/.exec(f)?.[1]
+const seen = new Map()
+for (const f of files) {
+  const n = number(f)
+  if (!n) {
+    errors.push(`${f}: name it NNNN_lower_snake_case.sql`)
+    continue
+  }
+  if (seen.has(n) && !DUPLICATE_NUMBERS_OK.has(n)) errors.push(`${f}: number ${n} is already used by ${seen.get(n)}`)
+  seen.set(n, f)
+}
+
+// 6 + 7 need the migrations on main
+const git = (...args) => {
+  try {
+    return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch {
+    return null
+  }
+}
+const base = process.env.MIGRATIONS_BASE || 'origin/main'
+const listing = git('ls-tree', base, `${MIGRATIONS}/`)
+let newFiles = []
+if (listing === null) {
+  notes.push(`skipped "applied migrations unchanged" and "destructive" (no ${base} here; git fetch origin main)`)
+} else {
+  const onBase = new Map(
+    listing
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => {
+        const [meta, path] = l.split('\t')
+        return [path.split('/').pop(), meta.split(' ')[2]]
+      }),
+  )
+  const local = new Set(files)
+  const hashes = files.length
+    ? git('hash-object', ...files.map((f) => join(MIGRATIONS, f)))
+        .trim()
+        .split('\n')
+    : []
+  const localHash = new Map(files.map((f, i) => [f, hashes[i]]))
+  const highestHere = Math.max(...files.map((f) => Number(number(f) ?? 0)))
+  const highestOnBase = Math.max(0, ...[...onBase.keys()].map((f) => Number(number(f) ?? 0)))
+  for (const [f, hash] of onBase) {
+    if (!local.has(f)) {
+      // a branch made before f landed on main simply doesn't have it yet
+      if (Number(number(f) ?? 0) <= highestHere) errors.push(`${f}: applied migration was removed or renamed (add a new one instead)`)
+    } else if (localHash.get(f) !== hash) {
+      errors.push(`${f}: applied migration was edited (it is already in the database; add a new one instead)`)
+    }
+  }
+  newFiles = files.filter((f) => !onBase.has(f))
+  for (const f of newFiles) {
+    if (number(f) && Number(number(f)) <= highestOnBase)
+      errors.push(`${f}: number must come after ${String(highestOnBase).padStart(4, '0')} (main's last migration)`)
+  }
+}
+
+// 7. Destructive statements in new migrations (outside function bodies) need a stated reason
+const DESTRUCTIVE = [
+  [/\bdrop\s+table\b/, 'drops a table'],
+  [/\bdrop\s+column\b/, 'drops a column'],
+  [/\bdrop\s+schema\b/, 'drops a schema'],
+  [/\btruncate\b(?!\s*,|\s+on\b)/, 'truncates a table'],
+  [/(^|;)\s*delete\s+from\b/m, 'deletes rows'],
+  [/\balter\s+column\s+\w+\s+(set\s+data\s+)?type\b/, "changes a column's type"],
+]
+for (const f of newFiles) {
+  const { sql } = all.find((m) => m.file === f)
+  const topLevel = stripComments(sql.replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, "''")).toLowerCase()
+  const found = DESTRUCTIVE.filter(([re]) => re.test(topLevel)).map(([, what]) => what)
+  if (found.length && !/^--\s*destructive-ok:\s*\S/im.test(sql)) {
+    errors.push(
+      `${f}: ${found.join(', ')}. Real data can be lost (no backups on Free): ask the owner, ` +
+        'take a pg_dump, then add a line "-- destructive-ok: <why; owner approved, date>"',
+    )
   }
 }
 
@@ -71,4 +163,8 @@ if (errors.length) {
   console.error(`✗ ${errors.length} problem(s):\n  - ` + errors.join('\n  - '))
   process.exit(1)
 }
-console.log(`✓ ${files.length} migrations checked: RLS on every table, no anon table grants, search_path pinned; no secrets found`)
+console.log(
+  `✓ ${files.length} migrations checked (${newFiles.length} new): RLS on every table, no anon table grants, ` +
+    'search_path pinned, numbering, applied ones unchanged, destructive steps flagged; no secrets found',
+)
+for (const n of notes) console.log(`  note: ${n}`)

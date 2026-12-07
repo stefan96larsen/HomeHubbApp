@@ -27,6 +27,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Fetch main (the migration check compares with it)
+        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - name: Formatting (Prettier)
         run: npm run format:check
       - name: Lint (ESLint, no warnings allowed)
@@ -35,7 +37,7 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm test
-      - name: Database guardrails (RLS, grants, search_path, no secrets)
+      - name: Database guardrails (RLS, grants, search_path, numbering, applied migrations unchanged, no secrets)
         run: npm run check:migrations
       - name: Architecture & UI consistency guardrails
         run: npm run check:architecture
@@ -43,6 +45,20 @@ jobs:
         run: npm run build
       - name: Dependency audit (runtime dependencies, high+ severity)
         run: npm audit --omit=dev --audit-level=high
+
+  database:
+    # Runs beside the checks job: every migration on a fresh Supabase database, then the pgTAP tests
+    # in supabase/tests (leaks between families, roles, sign-up). About a minute, mostly image pulls.
+    name: Database (fresh migrations, RLS tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Migrations on a fresh database + pgTAP tests
+        run: npm run db:test
 
   secrets:
     name: Secret scan (gitleaks)

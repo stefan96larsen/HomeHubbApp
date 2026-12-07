@@ -16,7 +16,8 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run check:migrations && npm run check:architecture && npm run build",
     "check:architecture": "node scripts/check-architecture.mjs",
     "new:module": "node scripts/new-module.mjs",
-    "shots": "node scripts/shots.mjs"
+    "shots": "node scripts/shots.mjs",
+    "db:test": "node scripts/db-test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

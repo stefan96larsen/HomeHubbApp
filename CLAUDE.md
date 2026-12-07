@@ -20,23 +20,32 @@ doesn't show.
 
 - **Owner (Stefan)** decides features and priorities. **Claude** designs, builds, reviews and **merges PRs itself**
   when CI + Cloudflare checks are green and review findings are addressed; `main` deploys automatically.
-- **Review loop:** before the PR, run `npm run check` + `git fetch origin main && npm run shots -- --compare origin/main` (look at the changed screens) while one fresh review agent reads the diff
+- **Review loop:** before the PR, run `npm run check` + `git fetch origin main && npm run shots -- --compare origin/main` (look at the changed screens) + `npm run db:test` when `supabase/` changed, while one fresh review agent reads the diff
   against the guidelines below (real findings only, with a concrete failure scenario); fix in one batch. Open the PR →
   a second fresh review agent reads the whole PR diff once (Copilot reviews are off, owner 4 Dec) → fix in one commit,
   merge when green. Another round only after a large rework or a security/data-loss fix. Previously missed mediums on unchanged code: fix if quick, else follow-up.
 - **Message the owner** (don't just log) for: security issues or suspected exposure; data-loss risk; usage above ~70 %
   of a free-tier limit; outages or a broken `main`; anything that costs money; irreversible actions (dropping
   tables/columns, deleting real data, deleting deployed functions).
-- **Migrations:** new file `supabase/migrations/NNNN_name.sql` (never edit an applied one), applied with Supabase MCP
-  `apply_migration` **only with the owner's approval in chat**, committed in the same PR. The repo must match the
-  database: compare `list_migrations` with the folder and pull anything applied outside the repo. After applying, run
-  `get_advisors` (security + performance) and fix new findings.
+- **Migrations:** new file `supabase/migrations/NNNN_name.sql` (never edit an applied one; numbering, immutability
+  and destructive steps are checked by `check-migrations.mjs`), applied with Supabase MCP `apply_migration` **only with
+  the owner's approval in chat**, committed in the same PR. Order: (1) `npm run db:test` green (CI runs it too: every
+  migration on a fresh Supabase database + the pgTAP tests in `supabase/tests/`); (2) dry run on production with
+  `execute_sql`: `begin; <migration>; rollback;` (catches what only real data breaks, e.g. a new constraint);
+  (3) `apply_migration`; (4) `get_advisors` (security + performance), fix new findings; (5) the repo must match the
+  database: run `supabase/tests/fingerprint.sql` with `execute_sql` and compare with `npm run db:test -- --fingerprint`
+  (same rows = no drift; matched on 7 Dec incl. 0032), and pull anything applied outside the repo. A migration that
+  drops/truncates/deletes/retypes needs a `-- destructive-ok: <why; owner approved, date>` line, and a `pg_dump` first
+  (no backups on Free).
 - **Edge Functions:** source in `supabase/functions/<name>/`, deployed with Supabase MCP `deploy_edge_function`. There
   is no `supabase/config.toml`: `admin-users` must be deployed with **`verify_jwt: false`** (it checks the token itself).
   `fetch-offers` is still deployed as a retired stub (no source in the repo).
 - **Tests only where they earn their keep:** parsing (utterances, amounts, receipts, recipes), money and period math,
   list/plan merging, the offline queue, privacy/URL filters, permission rules. Add a regression test when fixing a bug
-  there. Data hooks: `renderHook` with the fake client in `src/test/fakeSupabase.ts` (see `useTodo.test.ts`). No tests for trivial code. New module: `npm run new:module -- <id> "<Title>"`.
+  there. Data hooks: `renderHook` with the fake client in `src/test/fakeSupabase.ts` (see `useTodo.test.ts`). Database
+  rules (RLS, grants, triggers, RPCs): pgTAP in `supabase/tests/*.test.sql` with the two made-up families in
+  `_seed.sql`; `catalog` and `households` check every table and function automatically (a new household table only
+  needs seed rows); a rule beyond "members of the family" (admins only, own rows, a new RPC) gets a test. No tests for trivial code. New module: `npm run new:module -- <id> "<Title>"`.
 - **Dependabot:** keep TypeScript on 6.x (typescript-eslint doesn't support TS 7 yet): close or pin TS 7 bumps.
 
 ## Review guidelines (priority order)
@@ -149,13 +158,16 @@ doesn't show.
   Secret, because `wrangler deploy` replaces Text variables with those in `wrangler.jsonc`). Rollback: Worker → Deployments → earlier version, or revert on `main`;
   phones update via the service worker.
 - **CI:** Prettier, ESLint `--max-warnings 0`, tsc (app + worker), Vitest, `check-migrations.mjs`,
-  `check-architecture.mjs`, build, `npm audit`, gitleaks. Copilot reviews are off (a review agent does it); `claude-code-review.yml` needs secret
+  `check-architecture.mjs`, build, `npm audit`, gitleaks; in parallel the `database` job (`npm run db:test`, ~1 min). Copilot reviews are off (a review agent does it); `claude-code-review.yml` needs secret
   `CLAUDE_CODE_OAUTH_TOKEN` (missing → skipped). No branch protection on the free plan: always branch → PR → green → merge.
 - **Stack:** Node ≥ 22, Vite + React 19 + TypeScript 6, `vite-plugin-pwa`, supabase-js with Realtime.
 - **Local:** `npm run dev` (5173). Screenshots: `npm run shots` (`scripts/shots.mjs`: builds, serves, fakes Supabase with
   the made-up family in `scripts/shots/fixtures.mjs`, frozen clock; output in `.shots/`, git-ignored); `-- --compare origin/main` (after `git fetch`)
   also shoots `main` and lists every screen that differs. Needs Playwright + Chromium (pre-installed in cloud sessions);
-  not part of `npm run check`. A new screen or table: add it to `PAGES` / the fixtures.
+  not part of `npm run check`. A new screen or table: add it to `PAGES` / the fixtures. Database tests: `npm run db:test`
+  (`scripts/db-test.mjs`: Docker, pinned `supabase/postgres` 17 + Supabase Auth's migrations, `_platform.sql` mirrors
+  the dashboard settings and storage tables; ~5 s once images are pulled; `-- <name>` runs one file, `--keep` leaves the
+  database up, `--extra=draft.sql` tries a draft). Not part of `npm run check` (Cloudflare's build has no Docker).
 
 ## Open items
 
