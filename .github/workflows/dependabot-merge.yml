@@ -106,7 +106,17 @@ jobs:
           [ -n "$list" ] || { echo "No open Dependabot npm pull requests."; exit 0; }
           mapfile -t prs <<<"$list"
 
+          # A merge made with this token doesn't start CI on main by itself: start it whenever this run
+          # merged something, even if a later step fails, so a combination that breaks is reported
+          # (ci.yml opens an issue when main is red).
           merged=0
+          start_ci() {
+            if [ "$merged" -gt 0 ]; then
+              gh api -X POST "repos/$REPO/actions/workflows/ci.yml/dispatches" -f ref=main && echo "Started CI on main."
+            fi
+          }
+          trap start_ci EXIT
+
           for n in "${prs[@]}"; do
             evaluate "$n"
             echo "#$n: $STATUS ($WHY)"
@@ -119,10 +129,3 @@ jobs:
               echo "::notice::GitHub did not merge #$n: $out"
             fi
           done
-
-          # A merge made with this token doesn't start CI on main by itself: start it, so a combination
-          # that breaks is reported (ci.yml opens an issue when main is red).
-          if [ "$merged" -gt 0 ]; then
-            gh api -X POST "repos/$REPO/actions/workflows/ci.yml/dispatches" -f ref=main
-            echo "Started CI on main."
-          fi
