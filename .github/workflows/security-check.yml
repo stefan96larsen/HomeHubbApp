@@ -1,0 +1,77 @@
+name: Weekly security check
+
+# Once a week (and on demand): are there known vulnerabilities in the installed packages, or
+# Dependabot pull requests nobody merged? If so, one issue "Sikkerhed: …" is opened or updated:
+# GitHub notifies the repository owner about it (e-mail / GitHub app). Closed again when all is fine.
+# Complements Dependabot alerts (instant e-mail) and dependabot-merge.yml (merges green updates).
+
+on:
+  schedule:
+    - cron: '23 5 * * 2' # Tuesday 05:23 UTC, the day after Dependabot's Monday run
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: security-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check packages and Dependabot pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TITLE: 'Sikkerhed: pakker skal opdateres'
+        run: |
+          set -euo pipefail
+          problems=""
+
+          # Every package in the lockfile (app and build tools), high and critical only:
+          # moderate findings in build tools are left to Dependabot alerts, so this issue stays meaningful.
+          npm audit --audit-level=high > audit.txt 2>&1 && audit_ok=1 || audit_ok=0
+          if [ "$audit_ok" = 0 ]; then
+            problems+=$'### Sårbare pakker (npm audit, high+)\n\n```\n'"$(tail -n 60 audit.txt)"$'\n```\n\n'
+          fi
+
+          week_ago=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          stale=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --jq \
+            ".[] | select(.user.login == \"dependabot[bot]\" and .created_at < \"$week_ago\") | \"- #\(.number) \(.title)\"")
+          if [ -n "$stale" ]; then
+            problems+=$'### Dependabot-opdateringer der har ventet over 7 dage\n\n'"$stale"$'\n\n'
+            problems+=$'Typisk en major-opdatering, en GitHub Actions-opdatering eller en der fik rødt i CI. Bed Claude om at se på dem.\n\n'
+          fi
+
+          issue=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+            --jq "[.[] | select(.title == \"$TITLE\" and .pull_request == null)][0].number // empty")
+
+          if [ -z "$problems" ]; then
+            echo "All fine."
+            if [ -n "$issue" ]; then
+              gh api "repos/$REPO/issues/$issue/comments" -f body="Alt er i orden igen ($(date -u +%F))." > /dev/null
+              gh api -X PATCH "repos/$REPO/issues/$issue" -f state=closed -f state_reason=completed > /dev/null
+            fi
+            exit 0
+          fi
+
+          body="Fundet af den ugentlige sikkerhedstjek ($(date -u +%F), [kørsel]($GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID)).
+
+          $problems"
+          if [ -z "$issue" ]; then
+            gh api "repos/$REPO/issues" -f title="$TITLE" -f body="$body" --jq .html_url
+          else
+            # A new comment notifies again every week until it is fixed.
+            gh api "repos/$REPO/issues/$issue/comments" -f body="$body" --jq .html_url
+          fi
+          echo "::warning::Security check found problems: see the issue."

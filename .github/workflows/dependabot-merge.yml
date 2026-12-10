@@ -1,0 +1,71 @@
+name: Merge Dependabot updates
+
+# Merges a Dependabot npm pull request as soon as CI is green on it, so security fixes and
+# patch/minor updates reach `main` (and the phones) without waiting for a person.
+# Left open for a person (and flagged by the weekly security check after 7 days):
+#   - major updates (may need code changes),
+#   - GitHub Actions updates (the built-in token may not change workflow files),
+#   - anything CI failed on, or any pull request with a commit not made by Dependabot.
+# Runs after CI via workflow_run: it never checks out or runs the pull request's code,
+# it only reads the pull request through the API and merges the exact commit CI tested.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check and merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          skip() { echo "::notice::Not merged: $1"; exit 0; }
+          [[ "$PR" =~ ^[0-9]+$ ]] || skip "no pull request on this CI run"
+
+          pr=$(gh api "repos/$REPO/pulls/$PR")
+          [ "$(jq -r .user.login <<<"$pr")" = "dependabot[bot]" ] || skip "#$PR was not opened by Dependabot"
+          [ "$(jq -r .state <<<"$pr")" = open ] || skip "#$PR is not open"
+          [ "$(jq -r .base.ref <<<"$pr")" = main ] || skip "#$PR does not target main"
+          [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$REPO" ] || skip "#$PR comes from another repository"
+          [ "$(jq -r .head.sha <<<"$pr")" = "$HEAD_SHA" ] || skip "#$PR changed after CI ran (a newer run decides)"
+
+          commits=$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100")
+          others=$(jq '[.[] | select(.author.login != "dependabot[bot]" or .commit.verification.verified != true)] | length' <<<"$commits")
+          [ "$others" = 0 ] || skip "#$PR has commits not made by Dependabot"
+
+          # Dependabot writes the update type of every package into its commit message.
+          types=$(jq -r '.[].commit.message' <<<"$commits" | sed -n 's/^ *update-type: *//p' | sort -u)
+          echo "Update types: ${types:-none}"
+          [ -n "$types" ] || skip "#$PR has no update-type metadata"
+          if grep -qv -e '^version-update:semver-patch$' -e '^version-update:semver-minor$' <<<"$types"; then
+            skip "#$PR contains a major (or unknown) update: a person decides"
+          fi
+
+          failed=$(gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | length')
+          [ "$failed" = 0 ] || skip "#$PR has a failed check"
+
+          gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$HEAD_SHA" --jq .message
+          echo "::notice::Merged #$PR ($types)"

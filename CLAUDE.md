@@ -47,7 +47,13 @@ doesn't show.
   rules (RLS, grants, triggers, RPCs): pgTAP in `supabase/tests/*.test.sql` with the two made-up families in
   `_seed.sql`; `catalog` and `households` check every table and function automatically (a new household table only
   needs seed rows); a rule beyond "members of the family" (admins only, own rows, a new RPC) gets a test. No tests for trivial code. New module: `npm run new:module -- <id> "<Title>"`.
-- **Dependabot:** keep TypeScript on 6.x (typescript-eslint doesn't support TS 7 yet): close or pin TS 7 bumps.
+- **Dependabot:** npm updates weekly (3-day cooldown against hijacked releases), security updates at once (Settings →
+  Code security: alerts + security updates on, the owner gets the alert e-mails). `dependabot-merge.yml` squash-merges a
+  Dependabot npm PR after green CI when every update is patch/minor and every commit is Dependabot's; majors and Actions
+  bumps wait for Claude (check they build, read the changelog, merge). `security-check.yml` (Tuesdays) opens/updates the
+  issue "Sikkerhed: pakker skal opdateres" for `npm audit` high+ or Dependabot PRs open > 7 days, and closes it when
+  clean. TypeScript majors are ignored (typescript-eslint doesn't support TS 7 yet). Accepted: moderate glob/minimatch
+  findings inside `vite-plugin-pwa` → workbox-build (build-time only; npm's "fix" is a downgrade).
 
 ## Review guidelines (priority order)
 
@@ -166,7 +172,7 @@ doesn't show.
   Secret, because `wrangler deploy` replaces Text variables with those in `wrangler.jsonc`). Rollback: Worker → Deployments → earlier version, or revert on `main`;
   phones update via the service worker.
 - **CI:** Prettier, ESLint `--max-warnings 0`, tsc (app + worker), Vitest, `check-migrations.mjs`,
-  `check-architecture.mjs`, build, `npm audit`, gitleaks; in parallel the `database` job (`npm run db:test`, ~1 min). Copilot reviews are off (a review agent does it); `claude-code-review.yml` needs secret
+  `check-architecture.mjs`, build, `npm audit` (runtime, high+), gitleaks; in parallel the `database` job (`npm run db:test`, ~1 min). Copilot reviews are off (a review agent does it); `claude-code-review.yml` needs secret
   `CLAUDE_CODE_OAUTH_TOKEN` (missing → skipped). No branch protection on the free plan: always branch → PR → green → merge.
 - **Stack:** Node ≥ 22, Vite + React 19 + TypeScript 6, `vite-plugin-pwa`, supabase-js with Realtime.
 - **Local:** `npm run dev` (5173). Screenshots: `npm run shots` (`scripts/shots.mjs`: builds, serves, fakes Supabase with
