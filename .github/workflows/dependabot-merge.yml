@@ -6,6 +6,9 @@ name: Merge Dependabot updates
 #   - major updates (may need code changes),
 #   - GitHub Actions updates (the built-in token may not change workflow files),
 #   - anything CI failed on, or any pull request with a commit not made by Dependabot.
+# Only a pull request built on the current main is merged, so main always holds a combination CI
+# tested (a merge made here doesn't start CI on main). One that fell behind gets "@dependabot rebase";
+# its new green CI run merges it.
 # Runs after CI via workflow_run: it never checks out or runs the pull request's code,
 # it only reads the pull request through the API and merges the exact commit CI tested.
 
@@ -17,7 +20,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: dependabot-merge
+  # One per branch: a shared group would cancel pending runs, leaving their pull requests unmerged.
+  group: dependabot-merge-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +36,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      checks: read
     steps:
       - name: Check and merge
         env:
@@ -50,15 +55,20 @@ jobs:
           [ "$(jq -r .base.ref <<<"$pr")" = main ] || skip "#$PR does not target main"
           [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$REPO" ] || skip "#$PR comes from another repository"
           [ "$(jq -r .head.sha <<<"$pr")" = "$HEAD_SHA" ] || skip "#$PR changed after CI ran (a newer run decides)"
+          [ "$(jq -r .mergeable_state <<<"$pr")" != dirty ] || skip "#$PR has a conflict (Dependabot rebases it)"
 
           commits=$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100")
           others=$(jq '[.[] | select(.author.login != "dependabot[bot]" or .commit.verification.verified != true)] | length' <<<"$commits")
           [ "$others" = 0 ] || skip "#$PR has commits not made by Dependabot"
 
-          # Dependabot writes the update type of every package into its commit message.
-          types=$(jq -r '.[].commit.message' <<<"$commits" | sed -n 's/^ *update-type: *//p' | sort -u)
-          echo "Update types: ${types:-none}"
-          [ -n "$types" ] || skip "#$PR has no update-type metadata"
+          # Dependabot writes the update type of every package into its commit message;
+          # a package without one (type unknown) counts as major.
+          messages=$(jq -r '.[].commit.message' <<<"$commits")
+          names=$(grep -c '^- dependency-name:' <<<"$messages" || true)
+          typed=$(grep -c '^ *update-type:' <<<"$messages" || true)
+          types=$(sed -n 's/^ *update-type: *//p' <<<"$messages" | sort -u)
+          echo "Packages: $names, with update type: $typed, types: ${types:-none}"
+          [ "$names" -gt 0 ] && [ "$names" = "$typed" ] || skip "#$PR has a package without update-type metadata"
           if grep -qv -e '^version-update:semver-patch$' -e '^version-update:semver-minor$' <<<"$types"; then
             skip "#$PR contains a major (or unknown) update: a person decides"
           fi
@@ -67,5 +77,14 @@ jobs:
             --jq '[.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | length')
           [ "$failed" = 0 ] || skip "#$PR has a failed check"
 
-          gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$HEAD_SHA" --jq .message
-          echo "::notice::Merged #$PR ($types)"
+          behind=$(gh api "repos/$REPO/compare/main...$HEAD_SHA" --jq .behind_by)
+          if [ "$behind" != 0 ]; then
+            gh api "repos/$REPO/issues/$PR/comments" -f body='@dependabot rebase' > /dev/null
+            skip "#$PR is $behind commit(s) behind main: asked Dependabot to rebase"
+          fi
+
+          if ! out=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$HEAD_SHA" 2>&1); then
+            echo "::warning::GitHub refused to merge #$PR: $out"
+            exit 0
+          fi
+          echo "::notice::Merged #$PR ($(tr '\n' ' ' <<<"$types"))"

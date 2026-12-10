@@ -34,6 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TITLE: 'Sikkerhed: pakker skal opdateres'
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           problems=""
@@ -47,7 +48,7 @@ jobs:
 
           week_ago=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
           stale=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --jq \
-            ".[] | select(.user.login == \"dependabot[bot]\" and .created_at < \"$week_ago\") | \"- #\(.number) \(.title)\"")
+            ".[] | select(.user.login == \"dependabot[bot]\" and .created_at < \"$week_ago\") | \"- #\(.number) \`\(.title)\`\"")
           if [ -n "$stale" ]; then
             problems+=$'### Dependabot-opdateringer der har ventet over 7 dage\n\n'"$stale"$'\n\n'
             problems+=$'Typisk en major-opdatering, en GitHub Actions-opdatering eller en der fik rødt i CI. Bed Claude om at se på dem.\n\n'
@@ -69,7 +70,8 @@ jobs:
 
           $problems"
           if [ -z "$issue" ]; then
-            gh api "repos/$REPO/issues" -f title="$TITLE" -f body="$body" --jq .html_url
+            # Assigned to the owner, so GitHub notifies them even when they don't watch the repository.
+            gh api "repos/$REPO/issues" -f title="$TITLE" -f body="$body" -f "assignees[]=$OWNER" --jq .html_url
           else
             # A new comment notifies again every week until it is fixed.
             gh api "repos/$REPO/issues/$issue/comments" -f body="$body" --jq .html_url
