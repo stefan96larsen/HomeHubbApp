@@ -7,6 +7,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: {} # started on main by dependabot-merge.yml after it merges
 
 permissions:
   contents: read
@@ -74,3 +75,40 @@ jobs:
       - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  main-status:
+    # On main only: red → an issue assigned to the owner (GitHub notifies them; a run started by
+    # dependabot-merge.yml has no person to e-mail), green again → the issue is closed.
+    name: Report a red main
+    needs: [checks, database, secrets]
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TITLE: 'main er rød: CI fejler'
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+          GREEN: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          issue=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+            --jq "[.[] | select(.title == \"$TITLE\" and .pull_request == null)][0].number // empty")
+          sha=${GITHUB_SHA:0:7}
+          if [ "$FAILED" = true ]; then
+            body="CI fejler på \`main\` ($sha, [kørsel]($RUN_URL)). Fejler \`npm run check\`, deployer Cloudflare ikke, og telefonerne beholder den forrige version. Bed Claude om at se på det."
+            if [ -z "$issue" ]; then
+              gh api "repos/$REPO/issues" -f title="$TITLE" -f body="$body" -f "assignees[]=$OWNER" --jq .html_url
+            else
+              gh api "repos/$REPO/issues/$issue/comments" -f body="$body" --jq .html_url
+            fi
+          elif [ "$GREEN" = true ] && [ -n "$issue" ]; then
+            gh api "repos/$REPO/issues/$issue/comments" -f body="\`main\` er grøn igen ($sha, [kørsel]($RUN_URL))." > /dev/null
+            gh api -X PATCH "repos/$REPO/issues/$issue" -f state=closed -f state_reason=completed > /dev/null
+          fi

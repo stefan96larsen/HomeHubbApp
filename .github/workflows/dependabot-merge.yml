@@ -6,11 +6,13 @@ name: Merge Dependabot updates
 #   - major updates (may need code changes),
 #   - GitHub Actions updates (the built-in token may not change workflow files),
 #   - anything a check failed on, or any pull request with a commit not made by Dependabot.
-# Only a pull request built on the current main is merged, at most one per run, so main always holds
-# a combination CI tested (a merge made here doesn't start CI on main). The others are asked to
-# rebase ("@dependabot rebase", once per commit); their new green checks merge them in a later run.
+# A pull request may be behind main (Dependabot ignores "@dependabot rebase" from a bot, and two
+# updates often land together), so main can get a combination its own checks never ran on: after a
+# merge this starts CI on main, and ci.yml opens an issue for the owner if main is red. Cloudflare's
+# build of main runs `npm run check` too, so a broken combination isn't deployed.
+# A pull request that conflicts after another merge is rebased by Dependabot; its new checks merge it.
 # Every run looks at all open Dependabot npm pull requests, so a lost or replaced run costs nothing:
-# it runs when CI or Cloudflare's check finishes, when main moves, and every 2 hours.
+# it runs when CI or Cloudflare's check finishes on a Dependabot branch, and every 2 hours.
 # It never checks out or runs a pull request's code: it reads them through the API and merges the
 # exact commit the checks ran on.
 
@@ -20,8 +22,6 @@ on:
     types: [completed]
   check_run:
     types: [completed]
-  push:
-    branches: [main]
   schedule:
     - cron: '37 */2 * * *'
   workflow_dispatch: {}
@@ -31,7 +31,7 @@ permissions: {}
 jobs:
   merge:
     if: >-
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' ||
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
        startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/')) ||
       (github.event_name == 'check_run' &&
@@ -48,6 +48,7 @@ jobs:
       contents: write
       pull-requests: write
       checks: read
+      actions: write # start CI on main after a merge
     steps:
       - name: Check and merge
         env:
@@ -61,9 +62,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Sets STATUS (ready | behind | wait | skip), WHY and SHA for one pull request.
+          # Sets STATUS (ready | wait | skip), WHY and SHA for one pull request.
           evaluate() {
-            local n=$1 pr commits messages names typed types checks failed ok name behind
+            local n=$1 pr commits messages names typed types checks failed ok name
             STATUS=skip
             pr=$(gh api "repos/$REPO/pulls/$n")
             SHA=$(jq -r .head.sha <<<"$pr")
@@ -88,9 +89,6 @@ jobs:
               return
             fi
 
-            behind=$(gh api "repos/$REPO/compare/main...$SHA" --jq .behind_by)
-            if [ "$behind" != 0 ]; then STATUS=behind; WHY="$behind commit(s) behind main"; return; fi
-
             checks=$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100")
             failed=$(jq '[.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | length' <<<"$checks")
             [ "$failed" = 0 ] || { WHY="a check failed"; return; }
@@ -102,50 +100,29 @@ jobs:
             STATUS=ready; WHY="$types"
           }
 
-          # "@dependabot rebase", at most once per head commit.
-          ask_rebase() {
-            local n=$1 sha=$2 since asked
-            since=$(gh api "repos/$REPO/commits/$sha" --jq .commit.committer.date)
-            asked=$(gh api "repos/$REPO/issues/$n/comments?since=$since&per_page=100" \
-              --jq '[.[] | select(.body == "@dependabot rebase")] | length')
-            if [ "$asked" != 0 ]; then echo "#$n: rebase already asked for this commit"; return; fi
-            if gh api "repos/$REPO/issues/$n/comments" -f body='@dependabot rebase' > /dev/null; then
-              echo "#$n: asked Dependabot to rebase"
-            else
-              echo "::warning::Could not ask #$n to rebase"
-            fi
-          }
-
           list=$(gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" --jq \
             ".[] | select(.user.login == \"dependabot[bot]\" and .head.repo.full_name == \"$REPO\"
                and (.head.ref | startswith(\"dependabot/npm_and_yarn/\"))) | .number")
           [ -n "$list" ] || { echo "No open Dependabot npm pull requests."; exit 0; }
           mapfile -t prs <<<"$list"
 
-          declare -A state sha
+          merged=0
           for n in "${prs[@]}"; do
             evaluate "$n"
-            state[$n]=$STATUS
-            sha[$n]=$SHA
             echo "#$n: $STATUS ($WHY)"
-          done
-
-          merged=""
-          for n in "${prs[@]}"; do
-            [ "${state[$n]}" = ready ] && [ -z "$merged" ] || continue
-            if out=$(gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=squash -f sha="${sha[$n]}" 2>&1); then
-              merged=$n
+            [ "$STATUS" = ready ] || continue
+            if out=$(gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=squash -f sha="$SHA" 2>&1); then
+              merged=$((merged + 1))
               echo "::notice::Merged #$n"
             else
-              echo "::warning::GitHub refused to merge #$n: $out"
+              # Usually a conflict with an update merged just before: Dependabot rebases it.
+              echo "::notice::GitHub did not merge #$n: $out"
             fi
           done
 
-          # Behind main (or now behind, after the merge above): ask for a rebase so the checks run again.
-          for n in "${prs[@]}"; do
-            [ "$n" != "$merged" ] || continue
-            case "${state[$n]}" in
-              behind) ask_rebase "$n" "${sha[$n]}" ;;
-              ready | wait) if [ -n "$merged" ]; then ask_rebase "$n" "${sha[$n]}"; fi ;;
-            esac
-          done
+          # A merge made with this token doesn't start CI on main by itself: start it, so a combination
+          # that breaks is reported (ci.yml opens an issue when main is red).
+          if [ "$merged" -gt 0 ]; then
+            gh api -X POST "repos/$REPO/actions/workflows/ci.yml/dispatches" -f ref=main
+            echo "Started CI on main."
+          fi
