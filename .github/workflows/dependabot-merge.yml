@@ -1,17 +1,18 @@
 name: Merge Dependabot updates
 
-# Merges a Dependabot npm pull request as soon as CI and Cloudflare's build are green on it, so
-# security fixes and patch/minor updates reach `main` (and the phones) without waiting for a person.
+# Merges Dependabot npm pull requests once CI and Cloudflare's build are green on them, so security
+# fixes and patch/minor updates reach `main` (and the phones) without waiting for a person.
 # Left open for a person (and flagged by the weekly security check after 7 days):
 #   - major updates (may need code changes),
 #   - GitHub Actions updates (the built-in token may not change workflow files),
 #   - anything a check failed on, or any pull request with a commit not made by Dependabot.
-# Only a pull request built on the current main is merged, one at a time, so main always holds a
-# combination CI tested (a merge made here doesn't start CI on main). After a merge, the other
-# Dependabot pull requests are asked to rebase ("@dependabot rebase"); their new green runs merge them.
-# Runs when CI finishes (workflow_run) and when Cloudflare's check finishes (check_run), whichever
-# is last merges. It never checks out or runs the pull request's code: it reads the pull request
-# through the API and merges the exact commit the checks ran on.
+# Only a pull request built on the current main is merged, at most one per run, so main always holds
+# a combination CI tested (a merge made here doesn't start CI on main). The others are asked to
+# rebase ("@dependabot rebase", once per commit); their new green checks merge them in a later run.
+# Every run looks at all open Dependabot npm pull requests, so a lost or replaced run costs nothing:
+# it runs when CI or Cloudflare's check finishes, when main moves, and every 2 hours.
+# It never checks out or runs a pull request's code: it reads them through the API and merges the
+# exact commit the checks ran on.
 
 on:
   workflow_run:
@@ -19,28 +20,30 @@ on:
     types: [completed]
   check_run:
     types: [completed]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '37 */2 * * *'
+  workflow_dispatch: {}
 
 permissions: {}
 
 jobs:
   merge:
     if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' ||
       (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'pull_request' &&
        startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/')) ||
       (github.event_name == 'check_run' &&
        github.event.check_run.name == 'Workers Builds: homehubb' &&
-       github.event.check_run.conclusion == 'success' &&
        startsWith(github.event.check_run.check_suite.head_branch, 'dependabot/npm_and_yarn/'))
-    # One merge at a time (on the job, so the skipped runs of other check_run events don't queue).
-    # A run that waits here can be replaced by a newer one; the rebase request after each merge
-    # re-runs the checks of every pull request that was waiting.
+    # One run at a time (on the job, so the skipped runs of unrelated check_run events don't queue).
+    # A waiting run can be replaced by a newer one; that is fine, as every run looks at every PR.
     concurrency:
       group: dependabot-merge
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
@@ -50,7 +53,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
           # Every one of these must have succeeded on the commit (CI's two jobs + Cloudflare's build).
           REQUIRED: |
             Format · lint · types · tests · build
@@ -58,66 +60,92 @@ jobs:
             Workers Builds: homehubb
         run: |
           set -euo pipefail
-          skip() { echo "::notice::Not merged: $1"; exit 0; }
-          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || skip "no commit on this event"
-          rebase_others() {
-            gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" --jq \
-              ".[] | select(.user.login == \"dependabot[bot]\" and .number != $1
-                 and (.head.ref | startswith(\"dependabot/npm_and_yarn/\"))) | .number" |
-            while read -r n; do
-              gh api "repos/$REPO/issues/$n/comments" -f body='@dependabot rebase' > /dev/null
-              echo "Asked #$n to rebase"
-            done
+
+          # Sets STATUS (ready | behind | wait | skip), WHY and SHA for one pull request.
+          evaluate() {
+            local n=$1 pr commits messages names typed types checks failed ok name behind
+            STATUS=skip
+            pr=$(gh api "repos/$REPO/pulls/$n")
+            SHA=$(jq -r .head.sha <<<"$pr")
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { WHY="no head commit"; return; }
+            [ "$(jq -r .user.login <<<"$pr")" = "dependabot[bot]" ] || { WHY="not opened by Dependabot"; return; }
+            [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$REPO" ] || { WHY="from another repository"; return; }
+            [ "$(jq -r .mergeable_state <<<"$pr")" != dirty ] || { WHY="conflict (Dependabot rebases it)"; return; }
+
+            commits=$(gh api "repos/$REPO/pulls/$n/commits?per_page=100")
+            [ "$(jq '[.[] | select(.author.login != "dependabot[bot]" or .commit.verification.verified != true)] | length' <<<"$commits")" = 0 ] ||
+              { WHY="has commits not made by Dependabot"; return; }
+
+            # Dependabot writes the update type of every package into its commit message;
+            # a package without one (type unknown) counts as major.
+            messages=$(jq -r '.[].commit.message' <<<"$commits")
+            names=$(grep -c '^- dependency-name:' <<<"$messages" || true)
+            typed=$(grep -c '^ *update-type:' <<<"$messages" || true)
+            types=$(sed -n 's/^ *update-type: *//p' <<<"$messages" | sort -u | paste -sd, -)
+            { [ "$names" -gt 0 ] && [ "$names" = "$typed" ]; } || { WHY="a package without update-type"; return; }
+            if tr , '\n' <<<"$types" | grep -qvx -e version-update:semver-patch -e version-update:semver-minor; then
+              WHY="not only patch/minor ($types): a person decides"
+              return
+            fi
+
+            behind=$(gh api "repos/$REPO/compare/main...$SHA" --jq .behind_by)
+            if [ "$behind" != 0 ]; then STATUS=behind; WHY="$behind commit(s) behind main"; return; fi
+
+            checks=$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100")
+            failed=$(jq '[.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | length' <<<"$checks")
+            [ "$failed" = 0 ] || { WHY="a check failed"; return; }
+            while read -r name; do
+              [ -n "$name" ] || continue
+              ok=$(jq --arg n "$name" '[.check_runs[] | select(.name == $n and .conclusion == "success")] | length' <<<"$checks")
+              [ "$ok" -gt 0 ] || { STATUS=wait; WHY="waiting for \"$name\""; return; }
+            done <<<"$REQUIRED"
+            STATUS=ready; WHY="$types"
           }
 
-          PR=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq \
-            "[.[] | select(.state == \"open\" and .head.sha == \"$HEAD_SHA\")][0].number // empty")
-          [[ "$PR" =~ ^[0-9]+$ ]] || skip "no open pull request has $HEAD_SHA as its head"
-
-          pr=$(gh api "repos/$REPO/pulls/$PR")
-          [ "$(jq -r .user.login <<<"$pr")" = "dependabot[bot]" ] || skip "#$PR was not opened by Dependabot"
-          [ "$(jq -r .base.ref <<<"$pr")" = main ] || skip "#$PR does not target main"
-          [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$REPO" ] || skip "#$PR comes from another repository"
-          [ "$(jq -r .head.sha <<<"$pr")" = "$HEAD_SHA" ] || skip "#$PR changed since the checks ran"
-          [ "$(jq -r .mergeable_state <<<"$pr")" != dirty ] || skip "#$PR has a conflict (Dependabot rebases it)"
-
-          commits=$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100")
-          others=$(jq '[.[] | select(.author.login != "dependabot[bot]" or .commit.verification.verified != true)] | length' <<<"$commits")
-          [ "$others" = 0 ] || skip "#$PR has commits not made by Dependabot"
-
-          # Dependabot writes the update type of every package into its commit message;
-          # a package without one (type unknown) counts as major.
-          messages=$(jq -r '.[].commit.message' <<<"$commits")
-          names=$(grep -c '^- dependency-name:' <<<"$messages" || true)
-          typed=$(grep -c '^ *update-type:' <<<"$messages" || true)
-          types=$(sed -n 's/^ *update-type: *//p' <<<"$messages" | sort -u)
-          echo "Packages: $names, with update type: $typed, types: ${types:-none}"
-          [ "$names" -gt 0 ] && [ "$names" = "$typed" ] || skip "#$PR has a package without update-type metadata"
-          if grep -qv -e '^version-update:semver-patch$' -e '^version-update:semver-minor$' <<<"$types"; then
-            skip "#$PR contains a major (or unknown) update: a person decides"
-          fi
-
-          checks=$(gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100")
-          failed=$(jq '[.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | length' <<<"$checks")
-          [ "$failed" = 0 ] || skip "#$PR has a failed check"
-          while read -r name; do
-            [ -n "$name" ] || continue
-            ok=$(jq --arg n "$name" '[.check_runs[] | select(.name == $n and .conclusion == "success")] | length' <<<"$checks")
-            [ "$ok" -gt 0 ] || skip "#$PR is waiting for \"$name\" (its completion runs this again)"
-          done <<<"$REQUIRED"
-
-          behind=$(gh api "repos/$REPO/compare/main...$HEAD_SHA" --jq .behind_by)
-          if [ "$behind" != 0 ]; then
-            last=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --jq '.[-1].body // empty')
-            if [ "$last" != '@dependabot rebase' ]; then
-              gh api "repos/$REPO/issues/$PR/comments" -f body='@dependabot rebase' > /dev/null
+          # "@dependabot rebase", at most once per head commit.
+          ask_rebase() {
+            local n=$1 sha=$2 since asked
+            since=$(gh api "repos/$REPO/commits/$sha" --jq .commit.committer.date)
+            asked=$(gh api "repos/$REPO/issues/$n/comments?since=$since&per_page=100" \
+              --jq '[.[] | select(.body == "@dependabot rebase")] | length')
+            if [ "$asked" != 0 ]; then echo "#$n: rebase already asked for this commit"; return; fi
+            if gh api "repos/$REPO/issues/$n/comments" -f body='@dependabot rebase' > /dev/null; then
+              echo "#$n: asked Dependabot to rebase"
+            else
+              echo "::warning::Could not ask #$n to rebase"
             fi
-            skip "#$PR is $behind commit(s) behind main: asked Dependabot to rebase"
-          fi
+          }
 
-          if ! out=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$HEAD_SHA" 2>&1); then
-            echo "::warning::GitHub refused to merge #$PR: $out"
-            exit 0
-          fi
-          echo "::notice::Merged #$PR ($(tr '\n' ' ' <<<"$types"))"
-          rebase_others "$PR"
+          list=$(gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" --jq \
+            ".[] | select(.user.login == \"dependabot[bot]\" and .head.repo.full_name == \"$REPO\"
+               and (.head.ref | startswith(\"dependabot/npm_and_yarn/\"))) | .number")
+          [ -n "$list" ] || { echo "No open Dependabot npm pull requests."; exit 0; }
+          mapfile -t prs <<<"$list"
+
+          declare -A state sha
+          for n in "${prs[@]}"; do
+            evaluate "$n"
+            state[$n]=$STATUS
+            sha[$n]=$SHA
+            echo "#$n: $STATUS ($WHY)"
+          done
+
+          merged=""
+          for n in "${prs[@]}"; do
+            [ "${state[$n]}" = ready ] && [ -z "$merged" ] || continue
+            if out=$(gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=squash -f sha="${sha[$n]}" 2>&1); then
+              merged=$n
+              echo "::notice::Merged #$n"
+            else
+              echo "::warning::GitHub refused to merge #$n: $out"
+            fi
+          done
+
+          # Behind main (or now behind, after the merge above): ask for a rebase so the checks run again.
+          for n in "${prs[@]}"; do
+            [ "$n" != "$merged" ] || continue
+            case "${state[$n]}" in
+              behind) ask_rebase "$n" "${sha[$n]}" ;;
+              ready | wait) if [ -n "$merged" ]; then ask_rebase "$n" "${sha[$n]}"; fi ;;
+            esac
+          done
