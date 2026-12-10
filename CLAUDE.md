@@ -48,11 +48,12 @@ doesn't show.
   `_seed.sql`; `catalog` and `households` check every table and function automatically (a new household table only
   needs seed rows); a rule beyond "members of the family" (admins only, own rows, a new RPC) gets a test. No tests for trivial code. New module: `npm run new:module -- <id> "<Title>"`.
 - **Dependabot:** npm updates weekly (3-day cooldown against hijacked releases), security updates at once (Settings →
-  Code security: alerts + security updates on, the owner gets the alert e-mails). `dependabot-merge.yml` squash-merges a
-  Dependabot npm PR once CI's two jobs and Cloudflare's build are green, every update is patch/minor, every commit is
-  Dependabot's and it is on the current main. Each run (CI or Cloudflare done, push to main, every 2 h) looks at
-  every open Dependabot npm PR, merges at most one and asks the ones behind main for `@dependabot rebase` (once per
-  commit; whether Dependabot obeys a bot's comment is unverified, the weekly check catches a stuck PR); majors and Actions
+  Code security: alerts + security updates on, the owner gets the alert e-mails). `dependabot-merge.yml` squash-merges every
+  Dependabot npm PR whose CI jobs and Cloudflare build are green, every update patch/minor and every commit Dependabot's.
+  It runs when CI or Cloudflare finishes on a Dependabot branch and every 2 h, and looks at all open ones. A PR may be
+  behind main (Dependabot ignores `@dependabot rebase` from `github-actions[bot]`: "only users with push access", seen
+  10 Dec; owner chose this over a PAT), so after a merge it starts CI on main (`workflow_dispatch`); CI's `main-status`
+  job opens the issue "main er rød: CI fejler" (assigned to the owner) when main is red and closes it when green; majors and Actions
   bumps wait for Claude (check they build, read the changelog, merge). `security-check.yml` (Tuesdays) opens/updates the
   issue "Sikkerhed: pakker skal opdateres" for `npm audit` high+ or Dependabot PRs open > 7 days, and closes it when
   clean. TypeScript majors are ignored (typescript-eslint doesn't support TS 7 yet). Accepted: moderate glob/minimatch
