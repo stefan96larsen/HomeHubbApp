@@ -49,7 +49,9 @@ doesn't show.
   needs seed rows); a rule beyond "members of the family" (admins only, own rows, a new RPC) gets a test. No tests for trivial code. New module: `npm run new:module -- <id> "<Title>"`.
 - **Dependabot:** npm updates weekly (3-day cooldown against hijacked releases), security updates at once (Settings →
   Code security: alerts + security updates on, the owner gets the alert e-mails). `dependabot-merge.yml` squash-merges a
-  Dependabot npm PR after green CI when every update is patch/minor and every commit is Dependabot's; majors and Actions
+  Dependabot npm PR once CI's two jobs and Cloudflare's build are green, every update is patch/minor, every commit is
+  Dependabot's and it is on the current main (one at a time; behind → `@dependabot rebase`, also asked of the others after
+  each merge; whether Dependabot obeys a bot's comment is unverified, the weekly check catches it); majors and Actions
   bumps wait for Claude (check they build, read the changelog, merge). `security-check.yml` (Tuesdays) opens/updates the
   issue "Sikkerhed: pakker skal opdateres" for `npm audit` high+ or Dependabot PRs open > 7 days, and closes it when
   clean. TypeScript majors are ignored (typescript-eslint doesn't support TS 7 yet). Accepted: moderate glob/minimatch
